@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which shop? · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated map of a pizza dispatcher sending order tickets to two shops of different sizes, each lane with its line, cooks, ovens and served counter. Switch the rule between round robin, random, least busy and weighted, break Shop B's oven, turn on simple or deep health checks with an adjustable interval, draw incidents such as a gray failure, flapping, a stadium rush or a sick dispatcher, and read blameless postmortems. Teaches load balancing, health checks and redundant load balancers.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.flow{stroke-dasharray:5 6;animation:flow 1.1s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+.rng{display:flex;align-items:center;gap:8px}.rng label{color:var(--mute);font-size:13px}.rng output{min-width:44px;font-weight:700;font-variant-numeric:tabular-nums}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 8 · Load balancing</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 8 · Act 3 · The second shop</div><h1>Which shop?</h1>
+<p class="lede">The owner opens a second shop across town. Every phone and web order now goes to one dispatcher, who decides which shop makes it: Shop A has 2 ovens and bakes 8 pizzas a minute, newer Shop B has 1 oven and bakes 4. Pick the dispatcher's rule, then break Shop B and see how fast the dispatcher notices.</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Load balancer <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Orders from a phone and a laptop go to one dispatcher desk, which sends them to Shop A (bakes 8 a minute) or Shop B (bakes 4 a minute)">
+   <g font-size="20" text-anchor="middle"><text x="34" y="86">📱</text><text x="34" y="122">💻</text></g>
+   <text x="34" y="144" text-anchor="middle" font-size="11" fill="#8b9ab3">orders</text>
+   <g stroke="#60a5fa" stroke-width="2" fill="none"><path class="flow" d="M58 100 H118"/><path class="flow" d="M202 88 L252 58"/><path class="flow" d="M202 112 L252 142"/></g>
+   <rect x="120" y="70" width="82" height="60" rx="10" fill="#182131" stroke="#60a5fa" stroke-width="2"/>
+   <text x="161" y="100" text-anchor="middle" font-size="20">🧑‍💼</text><text x="161" y="120" text-anchor="middle" font-size="11" fill="#cbd5e1">dispatcher</text>
+   <rect x="254" y="24" width="96" height="66" rx="10" fill="#182131" stroke="#60a5fa"/><text x="302" y="44" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">Shop A</text><text x="302" y="66" text-anchor="middle" font-size="16">🔥🔥</text><text x="302" y="83" text-anchor="middle" font-size="11" fill="#8b9ab3">bakes 8 / min</text>
+   <rect x="254" y="110" width="96" height="66" rx="10" fill="#182131" stroke="#2dd4bf"/><text x="302" y="130" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">Shop B</text><text x="302" y="152" text-anchor="middle" font-size="16">🔥</text><text x="302" y="169" text-anchor="middle" font-size="11" fill="#8b9ab3">bakes 4 / min</text>
+   <text class="hl" style="--d:.3s" x="161" y="50" text-anchor="middle" font-size="12" fill="#4ade80">one desk picks a shop</text>
+  </svg>
+  <p class="def">A <b>load balancer</b> (our dispatcher) sits in front of several shops and picks one to make each order.</p>
+  <p class="ex"><b>Example:</b> a web order for a Margherita arrives; the dispatcher sends it to Shop A. If there is only one dispatcher and they go home sick, no order reaches either kitchen: the dispatcher is a <b>single point of failure</b> (lesson 5).</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Balancing rules <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Four rows of order chips labelled A or B: round robin alternates A B A B, random is mixed, least busy picks the shorter line, weighted gives A two of every three" id="rules"></svg>
+  <p class="def">The rule the dispatcher uses to pick a shop for each order.</p>
+  <p class="ex"><b>Example:</b> <b>round robin</b> takes turns, so B gets half the orders even though it bakes half as fast. <b>Random</b> flips a coin. <b>Least busy</b> sends each order to the shop with fewer orders in it. <b>Weighted</b> gives A 2 of every 3 because A has 2 ovens.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · Health check <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="A timeline of checks every 15 seconds: pass, pass, the oven breaks, fail, fail, Shop B is taken out of rotation, the oven is fixed, pass, pass, and B is back in">
+   <text x="180" y="26" text-anchor="middle" font-size="12" fill="#cbd5e1">📞 every 15 s: “Shop B, can you bake?”</text>
+   <rect class="hl" style="--d:.9s" x="112" y="84" width="78" height="40" rx="6" fill="#f87171" fill-opacity=".18"/>
+   <rect class="hl" style="--d:1.3s" x="190" y="84" width="100" height="40" rx="6" fill="#334155" fill-opacity=".6"/>
+   <line x1="20" y1="104" x2="340" y2="104" stroke="#3a4a63" stroke-width="2"/>
+   <g font-size="16" text-anchor="middle" font-weight="700">
+    <text class="hl" style="--d:.1s" x="40" y="74" fill="#4ade80">✓</text><text class="hl" style="--d:.3s" x="90" y="74" fill="#4ade80">✓</text>
+    <text class="hl" style="--d:.7s" x="140" y="74" fill="#f87171">✗</text><text class="hl" style="--d:.9s" x="190" y="74" fill="#f87171">✗</text>
+    <text class="hl" style="--d:1.6s" x="240" y="74" fill="#4ade80">✓</text><text class="hl" style="--d:1.8s" x="290" y="74" fill="#4ade80">✓</text></g>
+   <g fill="#8b9ab3">
+    <circle cx="40" cy="104" r="4"/><circle cx="90" cy="104" r="4"/><circle cx="140" cy="104" r="4"/><circle cx="190" cy="104" r="4"/><circle cx="240" cy="104" r="4"/><circle cx="290" cy="104" r="4"/></g>
+   <text class="hl" style="--d:.5s" x="114" y="44" font-size="11" fill="#fbbf24">⚡ oven breaks</text>
+   <text class="hl" style="--d:1.4s" x="214" y="44" font-size="11" fill="#4ade80">🔧 fixed</text>
+   <text class="hl" style="--d:1s" x="128" y="142" text-anchor="middle" font-size="11" fill="#fca5a5">detection window:</text>
+   <text class="hl" style="--d:1s" x="128" y="156" text-anchor="middle" font-size="11" fill="#fca5a5">orders still go to B</text>
+   <text class="hl" style="--d:1.4s" x="250" y="142" text-anchor="middle" font-size="11" fill="#cbd5e1">out of rotation</text>
+   <text class="hl" style="--d:2s" x="324" y="142" text-anchor="middle" font-size="11" fill="#4ade80">back in</text>
+  </svg>
+  <p class="def">The dispatcher phones each shop every few seconds. After 2 failed checks it stops sending orders there (<b>out of rotation</b>); after 2 good checks it sends them again.</p>
+  <p class="ex"><b>Example:</b> B's oven dies just after a check. The next two checks fail 15 s apart, and until the second one, orders still go to B: the <b>detection window</b>. A shop that keeps breaking and recovering makes the dispatcher switch back and forth: <b>flapping</b>.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · Gray failure <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Shop B with a long line and a slow oven answers yes to can you bake, but answers 12 minutes to how long is your wait">
+   <rect x="16" y="40" width="160" height="120" rx="12" fill="#182131" stroke="#fbbf24" stroke-width="1.5"/>
+   <text x="30" y="62" font-size="12" font-weight="700" fill="#e2e8f0">Shop B</text>
+   <text x="124" y="96" font-size="22">🔥</text><text x="150" y="96" font-size="16">🐌</text><text x="124" y="114" font-size="11" fill="#fbbf24">1 / min</text>
+   <g fill="#f1f5f9"><rect x="30" y="126" width="12" height="16" rx="2"/><rect x="46" y="126" width="12" height="16" rx="2"/><rect x="62" y="126" width="12" height="16" rx="2"/><rect x="78" y="126" width="12" height="16" rx="2"/><rect x="94" y="126" width="12" height="16" rx="2"/><rect x="110" y="126" width="12" height="16" rx="2"/><rect x="30" y="80" width="12" height="16" rx="2"/><rect x="46" y="80" width="12" height="16" rx="2"/><rect x="62" y="80" width="12" height="16" rx="2"/></g>
+   <text x="190" y="40" font-size="12" fill="#cbd5e1">“Can you bake?”</text>
+   <text class="hl" style="--d:.4s" x="190" y="60" font-size="13" font-weight="700" fill="#4ade80">“Yes!” ✓</text>
+   <text class="hl" style="--d:.4s" x="190" y="76" font-size="11" fill="#4ade80">simple check passes</text>
+   <text class="hl" style="--d:1s" x="190" y="112" font-size="12" fill="#cbd5e1">“How long is your wait?”</text>
+   <text class="hl" style="--d:1.4s" x="190" y="132" font-size="13" font-weight="700" fill="#f87171">“12 min” ✗</text>
+   <text class="hl" style="--d:1.4s" x="190" y="148" font-size="11" fill="#f87171">deep check fails</text>
+  </svg>
+  <p class="def">Half broken: the shop says “I'm fine” but works badly or very slowly.</p>
+  <p class="ex"><b>Example:</b> B's oven runs at a quarter speed. B still answers the phone, so a <b>simple check</b> (“can you bake?”) passes while customers wait ages. A <b>deep check</b> that also asks “how long is your wait?” catches it.</p>
+ </div>
+</div></section>
+
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="10" aria-pressed="true">10×</button><button data-sp="30">30×</button><button data-sp="60">60×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 440" role="img" aria-label="Animated map: order tickets arrive at the dispatcher's desk on the left and travel to Shop A (top lane: 2 cooks, 2 ovens) or Shop B (bottom lane: 1 cook, 1 oven). Each lane shows its line, cooks, ovens, pizzas served, orders cancelled and its health-check status."></svg></div></div>
+    <p class="note">Tickets turn blue when sent to Shop A and teal when sent to Shop B. Times are sped up like lesson 1: a cook preps a pizza in 10 s and an oven bakes one in 15 s; real pizzas take minutes, but the arithmetic is the same.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="Dispatcher rule"><span class="lbl">Dispatcher rule</span>
+        <button class="pol" data-strat="rr">Round robin<small>take turns: A, B, A, B</small></button>
+        <button class="pol" data-strat="rand">Random<small>flip a coin</small></button>
+        <button class="pol" data-strat="least">Least busy<small>fewer orders in the shop</small></button>
+        <button class="pol" data-strat="w">Weighted 2:1<small>A gets 2 of every 3</small></button></div>
+      <div class="row" role="group" aria-label="Health checks"><span class="lbl">Health checks</span>
+        <button class="pol" data-hc="off">Off<small>never phones the shops</small></button>
+        <button class="pol" data-hc="simple">Simple<small>“Can you bake?” · $20 / month</small></button>
+        <button class="pol" data-hc="deep">Deep<small>…“and is your wait under 4 min?” · $20 / month</small></button></div>
+      <div class="row"><span class="lbl">Check settings</span>
+        <span class="rng"><label for="iv">Phone every</label><input id="iv" type="range" min="5" max="60" step="5" value="15"><output id="ivo">15 s</output></span>
+        <span class="grp" role="group" aria-label="Good checks needed to come back"><span class="lbl">Back in after</span><button data-rise="2">2 good checks</button><button data-rise="6">6 good checks</button></span></div>
+      <div class="row" role="group" aria-label="Fixes you can pay for"><span class="lbl">Fixes</span>
+        <button class="pol" data-fix="backup">Backup dispatcher<small>$250 / month · takes over in 5 s</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws the next one about 45 shop-seconds after the last one ends</span></div>
+      <p class="note">10 orders arrive a minute; both shops together bake 12. Customers cancel if their pizza isn't in an oven within 3 minutes, and a call nobody routes rings out after 30 s. Money is illustrative: $15 per lost order.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Wait now at Shop A</span><strong id="sA">—</strong><small id="sAb">for a new order, prep and bake included</small></div>
+  <div class="stat"><span>Wait now at Shop B</span><strong id="sB">—</strong><small id="sBb">for a new order, prep and bake included</small></div>
+  <div class="stat"><span>Time to pizza, both shops</span><strong id="sAvg">—</strong><small id="sAvgB">average, last 3 shop minutes</small></div>
+  <div class="stat"><span>Money lost</span><strong id="sMoney" style="color:var(--red)">$0</strong><small id="sLostB">0 orders lost</small></div>
+  <div class="stat"><span>Your fixes cost</span><strong id="sFix">$0/mo</strong><small id="sFixB">no fixes bought</small></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>Share orders by how much each shop can really bake, not by turns. Phone each shop often, stop sending to one that can't bake, and wait for a few good answers before trusting it again. Ask how long the wait is, not just “are you open?”. Keep a second dispatcher: if the only one goes home, two good kitchens sit idle.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>load balancer</b> spreads requests over servers: <b>L4</b> by connection (IP and port), <b>L7</b> by reading the request (URL, headers). Rules: <b>round robin</b>, <b>random</b>, <b>least connections / least outstanding requests</b>, <b>weighted</b>; <b>session affinity</b> or <b>consistent hashing</b> keep a user on one server. <b>Active health checks</b> probe on an interval with fail/pass <b>thresholds</b> (too eager and they <b>flap</b>); <b>passive</b> ones (<b>outlier detection</b>) watch real responses. <b>Readiness</b> means “send me traffic”, <b>liveness</b> “I'm not stuck”. A <b>gray failure</b> passes shallow checks. Run <b>redundant load balancers</b>.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Spread work by how much each server can really do, check health often, and never trust a single dispatcher.</p></div>
+</section>
+<nav class="pn"><a href="charged-twice.html">← Lesson 7: Charged twice</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const COOK=10,BAKE=15,PRICE=15,TO=180,DESK=2,HANG=30,SHELF=2,DEEP=240,D0=10,FALL=2,BACKUP=250,HCC=20,TAKEOVER=5;
+const DUR={oven:360,gray:360,flap:300,rush:180,disp:180};
+const SH={A:{cooks:2,ovens:2},B:{cooks:1,ovens:1}};
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+
+// ---------- simulation (no drawing in here)
+function makeSim(cfg){
+  const R=Math.random;
+  const s={t:0,cfg,seq:0,all:[],desk:[],rr:0,wq:0,dispOut:0,rush:0,waits:[],
+    st:{served:0,earned:0,cancel:0,hung:0,lost:0},shops:{}};
+  for(const k of["A","B"]){const c=SH[k];s.shops[k]={k,line:[],shelf:[],cooks:Array.from({length:c.cooks},()=>({cur:null})),ovens:Array.from({length:c.ovens},()=>({cur:null})),
+    dead:0,slow:0,flap:0,up:true,fails:0,goods:0,next:cfg.iv*(k==="A"?.5:1),flips:0,served:0,cancel:0,sent:[]}}
+  const SS=Object.values(s.shops),cb=(n,...a)=>{if(s[n])s[n](...a)};
+  s.ok=sh=>sh.dead<=0&&!(sh.flap>0&&(DUR.flap-sh.flap)%70<40);
+  s.bakeF=sh=>sh.slow>0?4:1;
+  s.rate=sh=>s.ok(sh)?sh.ovens.length*60/(BAKE*s.bakeF(sh)):0;
+  s.out=sh=>sh.line.length+sh.shelf.length+sh.cooks.filter(c=>c.cur).length+sh.ovens.filter(c=>c.cur).length;
+  s.est=sh=>{const r=s.rate(sh);return r?s.out(sh)/r*60+COOK+BAKE*s.bakeF(sh):Infinity};
+  s.D=()=>D0*(s.rush>0?2:1);
+  s.disp=()=>s.dispOut<=0||(s.cfg.backup&&DUR.disp-s.dispOut>=TAKEOVER);
+  function lose(o,why,sh){o.stage=why;o.endT=s.t;s.st[why]++;s.st.lost+=PRICE;if(sh)sh.cancel++;cb("onEnd",o)}
+  function serve(o,sh){o.stage="served";o.endT=s.t;o.wait=s.t-o.arr;sh.served++;s.st.served++;s.st.earned+=PRICE;s.waits.push([s.t,o.wait]);cb("onEnd",o)}
+  function check(sh){const pass=s.ok(sh)&&(s.cfg.hc!=="deep"||s.est(sh)<DEEP);
+    if(pass){sh.fails=0;if(!sh.up&&++sh.goods>=s.cfg.rise){sh.up=true;sh.goods=0;sh.flips++;cb("onEv","up",sh)}}
+    else{sh.goods=0;if(sh.up&&++sh.fails>=FALL){sh.up=false;sh.fails=0;sh.flips++;cb("onEv","down",sh)}}
+    cb("onChk",sh.k,pass)}
+  function route(o){const c=s.cfg,sh=s.shops;let cand=["A","B"].filter(k=>c.hc==="off"||sh[k].up);if(!cand.length)cand=["A","B"];let k;
+    if(c.strat==="rr")k=cand[(s.rr++)%cand.length];
+    else if(c.strat==="rand")k=cand[Math.floor(R()*cand.length)];
+    else if(c.strat==="least"){k=cand[0];for(const x of cand){const a=s.out(sh[x]),b=s.out(sh[k]);if(a<b||(a===b&&x!==k&&R()<.5))k=x}}
+    else{const p=["A","A","B"][(s.wq++)%3];k=cand.includes(p)?p:cand[0]}
+    o.shop=k;o.stage="q";sh[k].line.push(o);sh[k].sent.push(s.t);cb("onRoute",o)}
+  s.nextArr=-Math.log(1-R())*60/D0;
+  s.step=dt=>{s.t+=dt;
+    while(s.t>=s.nextArr){const o={id:++s.seq,arr:s.t,stage:"desk"};s.all.push(o);s.desk.push(o);cb("onArrive",o);s.nextArr+=-Math.log(1-R())*60/s.D()}
+    for(const sh of SS)for(const f of["dead","slow","flap"])if(sh[f]>0)sh[f]=Math.max(0,sh[f]-dt);
+    if(s.dispOut>0)s.dispOut=Math.max(0,s.dispOut-dt);if(s.rush>0)s.rush=Math.max(0,s.rush-dt);
+    const disp=s.disp(),keep=[];
+    for(const o of s.desk){if(disp&&s.t-o.arr>=DESK)route(o);else if(!disp&&s.t-o.arr>HANG)lose(o,"hung");else keep.push(o)}s.desk=keep;
+    for(const sh of SS){
+      if(s.cfg.hc==="off"){sh.up=true;sh.fails=sh.goods=0;sh.next=s.t+s.cfg.iv*(sh.k==="A"?.5:1)}
+      else if(!disp)sh.next=Math.max(sh.next,s.t);
+      else if(s.t>=sh.next){sh.next=s.t+s.cfg.iv;check(sh)}
+      const old=o=>s.t-o.arr>TO;
+      sh.line=sh.line.filter(o=>old(o)?(lose(o,"cancel",sh),false):true);
+      sh.shelf=sh.shelf.filter(o=>old(o)?(lose(o,"cancel",sh),false):true);
+      for(const c of sh.cooks)if(c.cur&&old(c.cur)){lose(c.cur,"cancel",sh);c.cur=null}
+      const ok=s.ok(sh),f=s.bakeF(sh);
+      sh.ovens.forEach((v,i)=>{if(v.cur&&ok){v.cur.rem-=dt/f;if(v.cur.rem<=0){const o=v.cur;v.cur=null;serve(o,sh)}}
+        if(!v.cur&&ok&&sh.shelf.length){const o=sh.shelf.shift();o.stage="oven";o.rem=BAKE;o.slot=i;v.cur=o}});
+      sh.cooks.forEach((c,i)=>{if(c.cur){c.cur.rem-=dt;if(c.cur.rem<=0&&sh.shelf.length<SHELF){const o=c.cur;c.cur=null;o.stage="shelf";sh.shelf.push(o)}}
+        if(!c.cur&&sh.line.length){const o=sh.line.shift();o.stage="cook";o.rem=COOK;o.slot=i;c.cur=o}});
+      while(sh.sent.length&&s.t-sh.sent[0]>120)sh.sent.shift()}
+    while(s.waits.length&&s.t-s.waits[0][0]>180)s.waits.shift();
+    s.all=s.all.filter(o=>!(o.endT!=null&&s.t-o.endT>20))};
+  return s}
+
+// ---------- incident cards and postmortem text (x = settings when the incident ended)
+const SN={rr:"round robin",rand:"random",least:"least busy",w:"weighted 2:1"};
+const BK=["oven","gray","flap"];
+const det=(r,x)=>x.hc==="off"?"":r.det!=null?` Health checks took B out of rotation ${Math.round(r.det)} s after it started; ${r.gap} order${r.gap===1?" was":"s were"} sent to B in that window.`:` Health checks never took B out; ${r.gap} orders went to B meanwhile.`;
+const KIND={
+ oven:{ic:"🔥",t:"Shop B's oven dies",d:"B's only oven breaks. Repair takes 6 shop minutes. Orders sent to B can't be baked.",
+  what:r=>`Shop B's only oven broke at ${clk(r.t0)} and was fixed 6 minutes later.`,
+  root:(r,x)=>x.hc==="off"?`There were no health checks, so the dispatcher couldn't tell and kept sending B ${x.strat==="least"?"orders whenever its line looked shorter. Least busy saw B's line grow and sent it fewer, which limited the damage, but orders already there were stuck.":"its usual share under "+SN[x.strat]+". Those orders waited for an oven that didn't work, and customers cancelled after 3 minutes."}`
+    :`The dispatcher phoned every ${x.iv} s. B failed 2 checks in a row and was taken out of rotation, but orders sent before that, and those already waiting at B, were stuck behind a dead oven.`,
+  prev:(r,x)=>x.hc==="off"?"Health checks ($20 a month): phone each shop every few seconds and stop sending to one that can't bake.":"A shorter check interval shrinks the window (more calls). A spare oven at B (lesson 5) avoids the outage. Stuck orders could be re-sent to A: a retry, made safe by idempotency (lesson 7).",
+  sw:"An unhealthy backend. Active health checks probe each server on an interval and eject it after N failures in a row; time to detect ≈ interval × threshold. Passive checks (outlier detection) eject a server whose real responses fail."},
+ gray:{ic:"🐌",t:"Shop B gets slow",d:"B's oven runs at a quarter speed (1 pizza a minute) for 6 minutes. B still answers the phone and says it can bake.",
+  what:r=>`From ${clk(r.t0)} Shop B's oven ran at a quarter speed for 6 minutes. B kept answering the phone.`,
+  root:(r,x)=>x.hc==="deep"?"The deep check asked how long B's wait was. Once it passed 4 minutes, B failed 2 checks and was taken out, so only the window before that hurt.":x.hc==="simple"?"B could still bake, so “Can you bake?” got a yes every time. The simple check passed while customers waited: a gray failure, not dead and not healthy.":"With no health checks nothing noticed; B kept getting orders while its line grew.",
+  prev:(r,x)=>x.hc==="deep"?"Working as designed. Set the wait limit with care: too strict and a busy but healthy shop gets taken out.":"A deep check that asks for the wait (or a passive check on slow answers), or Least busy, which sends fewer orders to a shop whose line keeps growing.",
+  sw:"A gray failure: the server passes a shallow health check (process up, port open) but serves badly. Deep health checks that do real work, latency-aware balancing (least outstanding requests) and outlier detection on slow responses catch it."},
+ flap:{ic:"🔁",t:"B's oven keeps tripping",d:"For 5 minutes B's oven cuts out for 40 s, comes back for 30 s, and cuts out again.",
+  what:r=>`From ${clk(r.t0)} Shop B's oven cut out for 40 s, came back for 30 s, and repeated for 5 minutes. B was switched in or out of rotation ${r.flips} time${r.flips===1?"":"s"}.`,
+  root:(r,x)=>x.hc==="off"?"With no checks B kept getting orders through every cut-out.":x.rise<=2?"Two good checks were enough to come back, so B was put back in rotation during short recoveries, then taken out again: flapping. Orders sent in each “up” window were caught by the next cut-out.":`Asking for 6 good checks (${6*x.iv} s of good answers) kept B out until it had really recovered, so it switched far less.`,
+  prev:(r,x)=>x.hc!=="off"&&x.rise>2?"Working as designed. Then fix the loose wire.":"Ask for more good checks before trusting a shop again (or a hold-down timer), then fix the loose wire.",
+  sw:"Flapping. Health-check thresholds (how many failures take a server out, how many passes bring it back) and dampening trade reaction speed against how often traffic shifts."},
+ rush:{ic:"🏟️",t:"Stadium rush",d:"The game ends: orders double to 20 a minute for 3 minutes. Both shops together bake 12.",
+  what:r=>`A stadium emptied at ${clk(r.t0)}: 20 orders a minute for 3 minutes.`,
+  root:(r,x)=>"Demand (20 a minute) was above what both shops can bake together (12). No rule can fix that; the dispatcher can only share the wait."+(x.strat==="rr"||x.strat==="rand"?" Splitting half and half made it worse: B got about 10 a minute but bakes 4.":" Sharing by capacity kept both lines growing at the same pace."),
+  prev:()=>"More capacity for big days (a third shop or extra staff: autoscaling, lesson 13) or turning some orders away early (lesson 4).",
+  sw:"Load balancing spreads load; it doesn't create capacity. When total demand exceeds total capacity, add servers (autoscaling) or shed load (rate limiting, backpressure)."},
+ disp:{ic:"🤒",t:"The dispatcher goes home sick",d:"Nobody at the desk for 3 minutes. Both kitchens work fine.",
+  what:(r,x)=>`The dispatcher went home sick at ${clk(r.t0)} for 3 minutes.`+(x.backup?" The backup dispatcher took over.":""),
+  root:(r,x)=>x.backup?"The backup dispatcher picked up after 5 seconds, so orders kept flowing.":"There was only one dispatcher. With nobody at the desk every call rang out after 30 s, while both kitchens sat idle. The load balancer was itself a single point of failure.",
+  prev:(r,x)=>x.backup?"Working as designed. Practise the handover now and then.":"A second dispatcher ($250 a month) who takes over when the first is out.",
+  sw:"A load balancer needs redundancy too: an active–passive pair sharing a floating IP (for example VRRP), or several load balancers behind DNS or anycast. Managed cloud load balancers do this for you."},
+ over:{ic:"📈",t:"Shop B falls behind",
+  what:()=>"Nothing broke. Shop B's customers began cancelling after waiting more than 3 minutes.",
+  root:(r,x)=>x.strat==="rr"?"Round robin sent every other order to B: about 5 a minute to a shop that bakes 4. B's line grew by about 1 a minute while A had room to spare.":x.strat==="rand"?"Random sent about half the orders to B: about 5 a minute to a shop that bakes 4, with unlucky streaks on top.":"Both shops were busy and a burst of orders pushed waits past 3 minutes.",
+  prev:()=>"Share by real capacity: Weighted 2:1, or Least busy, which notices B's longer line.",
+  sw:"Round robin assumes every server is equal. For unequal servers use weighted round robin or least outstanding requests."}};
+const DECK=[
+ {k:"oven",ok:s=>BK.every(f=>!(f==="oven"?s.shops.B.dead:s.shops.B[f])),go:s=>{s.shops.B.dead=DUR.oven}},
+ {k:"gray",ok:s=>BK.every(f=>!(f==="oven"?s.shops.B.dead:s.shops.B[f])),go:s=>{s.shops.B.slow=DUR.gray}},
+ {k:"flap",ok:s=>BK.every(f=>!(f==="oven"?s.shops.B.dead:s.shops.B[f])),go:s=>{s.shops.B.flap=DUR.flap}},
+ {k:"rush",ok:s=>s.rush<=0,go:s=>{s.rush=DUR.rush}},
+ {k:"disp",ok:s=>s.dispOut<=0,go:s=>{s.dispOut=DUR.disp}}];
+const ENDED={oven:s=>s.shops.B.dead<=0,gray:s=>s.shops.B.slow<=0,flap:s=>s.shops.B.flap<=0,rush:s=>s.rush<=0,disp:s=>s.dispOut<=0};
+
+// ---------- picture guide: rules chips
+{const g=$("rules"),rows=[["Round robin","take turns","ABABAB"],["Random","flip a coin","AABABB"],["Least busy","shorter line","ABAABA"],["Weighted 2:1","2 ovens : 1","AABAAB"]];
+ rows.forEach(([a,b,seq],r)=>{const y=22+r*42;S("text",{x:12,y:y+8,"font-size":"12","font-weight":"700",fill:"#e2e8f0"},g,a);S("text",{x:12,y:y+22,"font-size":"11",fill:"#8b9ab3"},g,b);
+  [...seq].forEach((c,i)=>{const e=S("g",{class:"hl",style:`--d:${(r*.15+i*.12).toFixed(2)}s`},g);const A=c==="A";
+   S("rect",{x:120+i*38,y:y-4,width:28,height:24,rx:5,fill:A?"#1e3a5f":"#134e4a",stroke:A?"#60a5fa":"#2dd4bf"},e);S("text",{x:134+i*38,y:y+13,"text-anchor":"middle","font-size":"12","font-weight":"700",fill:"#e2e8f0"},e,c)})})}
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+
+// ---------- drawing: static layer
+const svg=$("map"),LY={A:28,B:236},LH=184,COL={A:"#60a5fa",B:"#2dd4bf"};
+const boxPos=(k,kind,i)=>{const n=SH[k][kind==="cook"?"cooks":"ovens"],y0=LY[k];return{x:kind==="cook"?498:668,y:n===2?y0+52+i*56:y0+80,w:kind==="cook"?122:140,h:46}};
+S("text",{x:46,y:222,"text-anchor":"middle","font-size":"22"},svg,"📱💻");S("text",{x:46,y:246,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"orders");
+S("line",{x1:84,y1:230,x2:116,y2:230,stroke:"#3a4a63","stroke-width":"2"},svg);
+const chkL={A:S("line",{x1:250,y1:220,x2:296,y2:LY.A+44,stroke:"#60a5fa","stroke-dasharray":"3 4"},svg),B:S("line",{x1:250,y1:240,x2:296,y2:LY.B+44,stroke:"#2dd4bf","stroke-dasharray":"3 4"},svg)};
+function desk(y,h,title){const g=S("g",{},svg);const box=S("rect",{x:118,y,width:132,height:h,rx:12,fill:"#182131",stroke:"#60a5fa","stroke-width":"1.5"},g);
+  const em=S("text",{x:130,y:y+h/2+8,"font-size":"22"},g,"🧑‍💼");S("text",{x:160,y:y+20,"font-size":"12",fill:"#8b9ab3"},g,title);
+  const t=S("text",{x:160,y:y+h/2+6,"font-size":"12.5","font-weight":"650",fill:"#e2e8f0"},g,"");const t2=S("text",{x:160,y:y+h/2+22,"font-size":"11",fill:"#8b9ab3"},g,"");return{g,box,em,t,t2}}
+const dA=desk(190,80,"Dispatcher"),dB=desk(104,62,"Backup");
+const pileT=S("text",{x:185,y:400,"text-anchor":"middle","font-size":"12",fill:"#f87171"},svg,"");
+const L={};
+for(const k of["A","B"]){const y0=LY[k],c=SH[k],o={};
+  o.lane=S("rect",{x:290,y:y0,width:700,height:LH,rx:14,fill:"#111826",stroke:"#263247","stroke-width":"1.5"},svg);
+  S("text",{x:306,y:y0+24,"font-size":"15","font-weight":"700",fill:COL[k]},svg,"Shop "+k);
+  S("text",{x:372,y:y0+24,"font-size":"12",fill:"#8b9ab3"},svg,`${c.cooks} cook${c.cooks>1?"s":""} · ${c.ovens} oven${c.ovens>1?"s":""} · bakes ${c.ovens*4} / min`);
+  o.badge=S("text",{x:306,y:y0+46,"font-size":"12.5","font-weight":"600",fill:"#8b9ab3"},svg,"");
+  o.lineN=S("text",{x:306,y:y0+156,"font-size":"12",fill:"#8b9ab3"},svg,"");
+  o.strip=S("text",{x:306,y:y0+176,"font-size":"12.5","font-weight":"600",fill:"#fca5a5"},svg,"");
+  for(let i=0;i<SHELF;i++)S("rect",{x:632,y:y0+(i?104:78),width:24,height:24,rx:6,fill:"none",stroke:"#334155","stroke-dasharray":"3 3"},svg);
+  o.box={cook:[],oven:[]};
+  for(const kind of["cook","oven"])for(let i=0;i<c[kind+"s"];i++){const b=boxPos(k,kind,i),g=S("g",{},svg);
+    const box=S("rect",{x:b.x,y:b.y,width:b.w,height:b.h,rx:10,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},g);
+    S("text",{x:b.x+8,y:b.y+15,"font-size":"11",fill:"#8b9ab3"},g,(kind==="cook"?"Cook ":"Oven ")+(i+1));
+    const em=S("text",{x:b.x+8,y:b.y+36,"font-size":"16"},g,kind==="cook"?"👩‍🍳":"🔥");
+    const st=S("text",{x:b.x+32,y:b.y+34,"font-size":"11",fill:"#8b9ab3"},g,"");
+    S("rect",{x:b.x+8,y:b.y+b.h-8,width:b.w-16,height:4,rx:2,fill:"#263247"},g);
+    const bar=S("rect",{x:b.x+8,y:b.y+b.h-8,width:0,height:4,rx:2,fill:kind==="cook"?"#60a5fa":"#fb923c"},g);
+    o.box[kind].push({box,em,st,bar,w:b.w})}
+  o.served=S("text",{x:900,y:y0+76,"text-anchor":"middle","font-size":"34","font-weight":"700",fill:"#e2e8f0"},svg,"0");
+  S("text",{x:900,y:y0+96,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"pizzas served");
+  o.cancel=S("text",{x:900,y:y0+122,"text-anchor":"middle","font-size":"13","font-weight":"650",fill:"#f87171"},svg,"");
+  o.share=S("text",{x:900,y:y0+144,"text-anchor":"middle","font-size":"12",fill:"#cbd5e1"},svg,"");
+  o.pulse=S("circle",{r:5,fill:COL[k],opacity:0},svg);
+  L[k]=o}
+const tokL=S("g",{},svg);
+
+// ---------- live state
+let sim,toks=new Map(),speed=10,playing=true,outs=[],recId=0,over=null,overDone=false,nextSurp=null,surp=false,lastDraw="",incTimer=0,snap=false,msg="",msgT=0;
+const pulses={A:null,B:null};
+const UI={strat:"w",hc:"off",iv:15,rise:2,backup:false};
+const ctx=()=>Object.assign({},sim.cfg);
+function newSim(){tokL.replaceChildren();toks=new Map();outs=[];over=null;overDone=false;nextSurp=null;$("pm").hidden=true;
+  sim=makeSim(Object.assign({},UI));snap=true;
+  sim.onArrive=o=>{for(const r of outs)if(r.t1==null&&(r.kind==="rush"||r.kind==="disp"))return tag(o,r)};
+  sim.onRoute=o=>{if(o.shop!=="B")return;for(const r of outs)if(r.t1==null&&BK.includes(r.kind)){if(r.det==null)r.gap++;if(!o.inc)tag(o,r);return}};
+  sim.onEnd=o=>{const r=o.inc&&outs.find(x=>x.id===o.inc);
+    if(r){if(o.stage==="served"){r.served++;r.wsum+=o.wait}else r.lost++;return}
+    if(o.stage!=="cancel")return;
+    if(over&&sim.t<=over.t1)over.lost++;
+    else if(!over&&!overDone&&!outs.length){over={kind:"over",t0:sim.t,t1:sim.t+60,lost:1,x:ctx()}}};
+  sim.onEv=(type,sh)=>{if(type==="down"&&sh.k==="B")for(const r of outs)if(r.t1==null&&BK.includes(r.kind)&&r.det==null)r.det=sim.t-r.t0};
+  sim.onChk=(k,ok)=>{if(!pulses[k]||performance.now()-pulses[k].born>500)pulses[k]={ok,born:performance.now()}}}
+function tag(o,r){o.inc=r.id;r.tagged++}
+function warm(sec){for(let i=0;i<sec/.25;i++)sim.step(.25);snap=true}
+function makeTok(o){const g=S("g",{},tokL),tk=S("g",{},g);
+  const paper=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:"#f1f5f9"},tk);
+  [-5,0].forEach(y=>S("line",{x1:-4,y1:y,x2:4,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
+  const stripe=S("rect",{x:-8,y:4,width:16,height:4,fill:"#94a3b8"},tk);
+  const pz=S("g",{opacity:"0"},g),base=S("circle",{r:10,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},pz);
+  [[-3,-3],[4,-1],[-1,4]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:1.8,fill:"#c2410c"},pz));
+  const t={el:g,tk,pz,base,paper,stripe,x:60,y:230,op:0};toks.set(o.id,t);return t}
+function target(o){const y0=LY[o.shop];switch(o.stage){
+  case"desk":return sim.disp()?[262,230]:[130+(o.di%6)*22,296+Math.floor(o.di/6)*22];
+  case"q":return o.qi<21?[322+(o.qi%7)*24,y0+72+Math.floor(o.qi/7)*26]:[394,y0+124];
+  case"cook":case"oven":{const b=boxPos(o.shop,o.stage,o.slot);return[b.x+b.w-18,b.y+b.h/2-2]}
+  case"shelf":return[644,y0+(o.si?116:90)];
+  case"served":return[828,y0+70];case"cancel":return[966,y0+166];case"hung":return[185,420];
+  default:return[60,230]}}
+function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
+const activeB=()=>outs.find(r=>r.t1==null&&BK.includes(r.kind));
+function render(rdt,now){const s=sim;
+  s.desk.forEach((o,i)=>o.di=i);for(const sh of Object.values(s.shops)){sh.line.forEach((o,i)=>o.qi=i);sh.shelf.forEach((o,i)=>o.si=i)}
+  const k=reduced||snap?1:Math.min(1,rdt*8),seen=new Set();
+  for(const o of s.all){seen.add(o.id);const t=toks.get(o.id)||makeTok(o);const[tx,ty]=target(o);
+    const end=o.endT!=null,age=end?s.t-o.endT:0;
+    const top=o.stage==="q"&&o.qi>=21?0:o.stage==="desk"&&o.di>=24?0:end?Math.max(0,1-age/(o.stage==="served"?5:15)):1;
+    t.x+=(tx-t.x)*k;t.y+=(ty-t.y)*k;t.op+=(top-t.op)*(snap?1:Math.min(1,rdt*10));
+    t.el.setAttribute("transform",`translate(${t.x.toFixed(1)},${t.y.toFixed(1)})`);t.el.setAttribute("opacity",t.op.toFixed(2));
+    const pizza=o.stage==="shelf"||o.stage==="oven"||o.stage==="served"||(o.stage==="cook"&&o.rem<COOK*.6);
+    t.tk.setAttribute("opacity",pizza?0:1);t.pz.setAttribute("opacity",pizza?1:0);
+    const bake=o.stage==="oven"?1-o.rem/BAKE:o.stage==="served"?1:0;t.base.setAttribute("fill",mix("#f3e2b8","#e9a23b",Math.max(0,Math.min(1,bake))));
+    t.stripe.setAttribute("fill",o.shop?COL[o.shop]:"#94a3b8");
+    t.paper.setAttribute("fill",o.stage==="cancel"||o.stage==="hung"?"#f87171":"#f1f5f9")}
+  for(const[id,t]of toks)if(!seen.has(id)){t.el.remove();toks.delete(id)}
+  snap=false;
+  // dispatcher desks
+  const out=s.dispOut>0,bk=s.cfg.backup,on=s.disp(),SL={rr:"Round robin",rand:"Random",least:"Least busy",w:"Weighted 2:1"};
+  dA.box.setAttribute("stroke",out?"#f87171":"#60a5fa");dA.box.setAttribute("fill",out?"#2a1416":"#182131");dA.em.setAttribute("opacity",out?.25:1);
+  dA.t.textContent=out?"Home sick":SL[s.cfg.strat];dA.t2.textContent=out?"back in "+clk(s.dispOut):"rule";
+  dB.g.setAttribute("opacity",bk?1:.35);dB.box.setAttribute("stroke-dasharray",bk?"none":"5 4");
+  dB.box.setAttribute("stroke",bk&&out?(on?"#4ade80":"#fbbf24"):"#263247");
+  dB.t.textContent=!bk?"not hired":out?(on?"on duty":"coming…"):"standing by";dB.t2.textContent=bk?"$250 / month":"";
+  pileT.textContent=s.st.hung?s.st.hung+" call"+(s.st.hung>1?"s":"")+" rang out":"";
+  const ab=activeB();
+  for(const kk of["A","B"]){const sh=s.shops[kk],o=L[kk],okv=s.ok(sh);
+    chkL[kk].setAttribute("opacity",s.cfg.hc==="off"?0:.6);
+    let b,col;
+    if(s.cfg.hc==="off"){b="No health checks: always gets orders";col="#8b9ab3"}
+    else if(sh.up){b=sh.fails?`⚠ ${sh.fails} failed check (2 in a row take it out)`:"✓ In rotation · last check passed";col=sh.fails?"#fbbf24":"#4ade80"}
+    else{b=sh.goods?`↻ Out · ${sh.goods} of ${s.cfg.rise} good checks to come back`:"✖ Out of rotation: no new orders";col=sh.goods?"#fbbf24":"#f87171"}
+    o.badge.textContent=b;o.badge.setAttribute("fill",col);
+    o.lane.setAttribute("stroke",!okv?"#f87171":sh.slow>0?"#fbbf24":"#263247");o.lane.setAttribute("stroke-dasharray",sh.up||s.cfg.hc==="off"?"none":"8 6");
+    o.lane.setAttribute("fill",!sh.up&&s.cfg.hc!=="off"?"#0d121b":"#111826");
+    const q=sh.line.length;o.lineN.textContent=q+" in line"+(q>21?" (+"+(q-21)+" more)":"");o.lineN.setAttribute("fill",q>8?"#fbbf24":"#8b9ab3");
+    let strip="",sc="#fca5a5";
+    if(kk==="B"&&ab){const word=ab.kind==="gray"?"Slow":ab.kind==="flap"?"Tripping":"Broken";
+      if(s.cfg.hc==="off")strip=`${word} for ${clk(s.t-ab.t0)} · ${ab.gap} order${ab.gap===1?"":"s"} sent here since · no checks to notice`;
+      else if(ab.det==null)strip=`${word} for ${clk(s.t-ab.t0)} · ${ab.gap} order${ab.gap===1?"":"s"} sent here since · not noticed yet`;
+      else{strip=`Noticed ${Math.round(ab.det)} s after it started · ${ab.gap} order${ab.gap===1?"":"s"} sent here in that window`;sc="#fbbf24"}}
+    else if(kk==="A"&&!s.shops.B.up&&s.cfg.hc!=="off"){strip=`Gets every order: ${s.D()} a minute for a shop that bakes 8`;sc="#fbbf24"}
+    o.strip.textContent=strip;o.strip.setAttribute("fill",sc);
+    o.box.cook.forEach((bx,i)=>{const c=sh.cooks[i];bx.st.textContent=c.cur?(c.cur.rem<=0?"waiting for oven":"prepping"):"free";bx.box.setAttribute("stroke",c.cur?"#3b5b8a":"#263247");
+      bx.bar.setAttribute("width",c.cur?(bx.w-16)*Math.min(1,1-c.cur.rem/COOK):0)});
+    o.box.oven.forEach((bx,i)=>{const v=sh.ovens[i];let st=v.cur?"baking":"free",stroke=v.cur?"#9a5a22":"#263247",fill="#182131";
+      if(!okv){st=sh.flap>0?"✖ cut out":"✖ broken · fix in "+clk(sh.dead);stroke="#f87171";fill="#2a1416"}else if(sh.slow>0){st="🐌 slow · 1 / min";stroke="#fbbf24"}
+      bx.st.textContent=st;bx.box.setAttribute("stroke",stroke);bx.box.setAttribute("fill",fill);bx.em.setAttribute("opacity",okv?1:.3);
+      bx.bar.setAttribute("width",v.cur?(bx.w-16)*Math.max(0,Math.min(1,1-v.cur.rem/BAKE)):0)});
+    o.served.textContent=sh.served;o.cancel.textContent=sh.cancel?sh.cancel+" cancelled":"";
+    const n=s.shops.A.sent.length+s.shops.B.sent.length;o.share.textContent=n?`gets ${Math.round(100*sh.sent.length/n)}% of orders`:"";
+    const p=pulses[kk],pc=o.pulse;
+    if(p&&s.cfg.hc!=="off"){const f=Math.min(1,(now-p.born)/350),[x1,y1,x2,y2]=[250,kk==="A"?220:240,296,LY[kk]+44];
+      pc.setAttribute("cx",x1+(x2-x1)*f);pc.setAttribute("cy",y1+(y2-y1)*f);pc.setAttribute("fill",f<1?"#e2e8f0":p.ok?"#4ade80":"#f87171");
+      pc.setAttribute("r",f<1?4:7);pc.setAttribute("opacity",f<1?1:Math.max(0,1-(now-p.born-350)/600))}else pc.setAttribute("opacity",0)}
+  $("clock").textContent="Shop clock "+clk(s.t)}
+
+// ---------- incidents and postmortems
+function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(k){const c=DECK.find(d=>d.k===k);if(!c.ok(sim))return false;c.go(sim);
+  const r={id:++recId,kind:k,t0:sim.t,t1:null,det:null,gap:0,tagged:0,lost:0,served:0,wsum:0,fl0:sim.shops.B.flips};outs.push(r);
+  if(BK.includes(k))for(const o of sim.all)if(o.shop==="B"&&o.endT==null&&!o.inc)tag(o,r);
+  lastDraw=k;const K=KIND[k];showCard(K.ic,K.t,K.d);return true}
+function draw(){const pool=DECK.filter(d=>d.k!==lastDraw).sort(()=>Math.random()-.5);for(const d of pool)if(fire(d.k))return true;
+  msg="Everything that can break is already broken: wait for a repair.";msgT=performance.now();return false}
+function checkOuts(){const s=sim;
+  for(const r of outs.slice()){if(r.t1==null&&ENDED[r.kind](s)){r.t1=s.t;r.x=ctx();r.flips=s.shops.B.flips-r.fl0}
+    if(r.t1!=null&&s.t>=r.t1+20&&r.lost+r.served>=r.tagged){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  if(over&&s.t>=over.t1){const r=over;over=null;overDone=true;postmortem(r)}
+  if(surp){if(outs.some(r=>r.t1==null))nextSurp=null;else if(nextSurp==null)nextSurp=s.t+45;else if(s.t>=nextSurp){nextSurp=null;draw()}}}
+function postmortem(r){const K=KIND[r.kind],x=r.x;
+  const imp=r.kind==="over"?`In the minute from ${clk(r.t0)}: ${r.lost} order${r.lost===1?"":"s"} cancelled at the shops (${money(r.lost*PRICE)} lost).`
+    :`${r.tagged} orders affected: ${r.lost} ${r.kind==="disp"?"rang out or were cancelled":"cancelled"} (${money(r.lost*PRICE)} lost) and ${r.served} served${r.served?`, taking ${fmtS(r.wsum/r.served)} on average`:""}.`+(BK.includes(r.kind)?(x.hc==="off"?` ${r.gap} orders were sent to B while it had the problem.`:det(r,x)):"");
+  const rows=[["What happened",K.what(r,x)],["Impact",imp],["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)],["The software name",K.sw]];
+  $("pmt").textContent=`${K.ic} ${K.t} · ${SN[x.strat]}, health checks ${x.hc==="off"?"off":x.hc+" every "+x.iv+" s"}${x.backup?", backup dispatcher":""}`;
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Ovens break and people get sick; nobody did anything wrong. The question is how the dispatcher was set up to cope.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=sim,c=s.cfg,A=s.shops.A,B=s.shops.B,D=s.D(),parts=[];
+  const n=A.sent.length+B.sent.length,shB=n?Math.round(100*B.sent.length/n):0;
+  if(s.dispOut>0)parts.push(c.backup?(s.disp()?"The dispatcher is home sick, but the backup picked up: orders keep flowing. That's what $250 a month buys.":"The dispatcher just went home sick. The backup is walking to the desk…"):"The dispatcher is home sick and there's no backup. Calls pile up at the desk and ring out after 30 s while both kitchens sit idle: the dispatcher is a single point of failure.");
+  if(s.rush>0)parts.push(`Stadium rush: ${D} orders a minute, but both shops together bake 12. No rule can make room that isn't there; it can only share the wait.`);
+  const bad=!s.ok(B)||B.slow>0||B.flap>0;
+  if(bad){const what=B.slow>0?"Shop B's oven is slow: 1 pizza a minute instead of 4":B.flap>0?(s.ok(B)?"Shop B's oven is working again, for now":"Shop B's oven has cut out again"):"Shop B's oven is broken";
+    if(c.hc==="off")parts.push(`${what}. With no health checks the dispatcher can't tell, so B still gets ${c.strat==="least"?"orders whenever its line is shorter (Least busy notices the growing line and sends fewer)":"its usual share"}. Orders there wait, and after 3 minutes customers cancel.`);
+    else if(B.up)parts.push(what+"."+(c.hc==="simple"&&s.ok(B)?" B still answers “yes, I can bake”, so the simple check keeps passing: a gray failure. Try the deep check.":` ${B.fails} failed check${B.fails===1?"":"s"} so far; 2 in a row take B out. Until then orders still go to B: the detection window.`));
+    else parts.push(`${what}. B failed 2 checks and is out of rotation, so every order goes to A: ${D} a minute for a shop that bakes 8, so A's line ${D>8?"grows":"holds"}. Health checks move orders; they don't add ovens.`)}
+  else if(c.hc!=="off"&&!B.up)parts.push(`B works again, but the dispatcher waits for ${c.rise} good checks in a row (${B.goods} so far) before sending it orders.`);
+  if(!parts.length)parts.push({rr:`Round robin: A, B, A, B. B gets half the orders, about ${D/2} a minute, but bakes 4, so its line slowly grows while A has room to spare.`,
+    rand:`Random: a coin flip for every order. B gets about half, ${D/2} a minute for 4 a minute of baking, and unlucky streaks make it worse.`,
+    least:`Least busy: each order goes to the shop with fewer orders in it. B fills up faster, so it gets fewer (${shB}% lately). Unequal shops balance on their own.`,
+    w:`Weighted 2:1: A gets 2 of every 3 orders (about ${(D*2/3).toFixed(1)} a minute of its 8), B gets 1 (about ${(D/3).toFixed(1)} of its 4). Both shops are equally busy.`}[c.strat]);
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<5000)t=msg+" "+t;$("caption").textContent=t;
+  const act=outs.filter(r=>r.t1==null),ic=$("ichip");ic.hidden=!act.length;if(act.length){ic.className="chip "+(act.some(r=>r.kind==="oven"||(r.kind==="disp"&&!c.backup))?"over":"cap");ic.textContent=act.map(r=>KIND[r.kind].ic).join(" ")+" "+act.length+" incident"+(act.length>1?"s":"")}
+  for(const k of["A","B"]){const e=s.est(s.shops[k]),el=$("s"+k);el.textContent=e===Infinity?"no oven":fmtS(e);el.style.color=e>TO?"var(--red)":e>90?"var(--amber)":"var(--acc)"}
+  const w=s.waits;$("sAvg").textContent=w.length?fmtS(w.reduce((a,b)=>a+b[1],0)/w.length):"—";$("sAvgB").textContent=`average, last 3 shop min · ${s.st.served} served`;
+  $("sMoney").textContent=money(s.st.lost);$("sLostB").textContent=`${s.st.cancel+s.st.hung} orders: ${s.st.cancel} cancelled, ${s.st.hung} rang out`;
+  const fc=(c.backup?BACKUP:0)+(c.hc!=="off"?HCC:0);$("sFix").textContent=money(fc)+"/mo";
+  $("sFixB").textContent=fc?[c.hc!=="off"&&"checks $20",c.backup&&"backup $250"].filter(Boolean).join(" · "):"no fixes bought"}
+
+// ---------- controls
+function syncUI(){const on=(sel,f)=>document.querySelectorAll(sel).forEach(b=>b.setAttribute("aria-pressed",f(b)));
+  on("[data-strat]",b=>b.dataset.strat===UI.strat);on("[data-hc]",b=>b.dataset.hc===UI.hc);on("[data-rise]",b=>+b.dataset.rise===UI.rise);on("[data-fix]",()=>UI.backup);
+  $("iv").value=UI.iv;$("ivo").textContent=UI.iv+" s"}
+const live=()=>{Object.assign(sim.cfg,UI);syncUI();explain()};
+document.querySelectorAll("[data-strat]").forEach(b=>b.onclick=()=>{UI.strat=b.dataset.strat;live()});
+document.querySelectorAll("[data-hc]").forEach(b=>b.onclick=()=>{UI.hc=b.dataset.hc;live()});
+document.querySelectorAll("[data-rise]").forEach(b=>b.onclick=()=>{UI.rise=+b.dataset.rise;live()});
+document.querySelectorAll("[data-fix]").forEach(b=>b.onclick=()=>{UI.backup=!UI.backup;live()});
+$("iv").oninput=()=>{UI.iv=+$("iv").value;for(const sh of Object.values(sim.shops))sh.next=Math.min(sh.next,sim.t+UI.iv);live()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",surp);nextSurp=surp?sim.t+10:null};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();warm(60);playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"Take turns",d:"Round robin: A, B, A, B. No health checks.",try:"Watch every other ticket turn teal and go to B. A has room; B's line creeps up. Switch to 60× and watch Wait now at Shop B climb until customers cancel.",cfg:{strat:"rr"},warm:120},
+ {t:"Send to the least busy",d:"Least busy: the shop with fewer orders in it.",try:"B fills faster, so it gets fewer orders. Watch the “gets X% of orders” line under each shop and compare both waits with step 1.",cfg:{strat:"least"},warm:120},
+ {t:"Weighted by ovens",d:"Weighted 2:1: A gets 2 of every 3.",try:"A gets about 67%, B about 33%, and both shops are equally busy. Try Random too: on average it's like round robin.",cfg:{strat:"w"},warm:120},
+ {t:"B's oven dies, no checks",d:"Weighted 2:1, health checks off. B's oven breaks for 6 minutes.",try:"The dispatcher keeps sending B 1 order in 3. Watch the red line in B's lane count orders sent there, and the cancellations and money lost pile up at 60×.",cfg:{strat:"w"},warm:60,inc:"oven"},
+ {t:"Turn on health checks",d:"Same break, simple checks every 15 s.",try:"Watch the dots fly from the desk to each shop: green passed, red failed. After 2 red ones B is out and every order goes to A. Count the orders sent in the window, then set Phone every to 5 s or 60 s and click this step again.",cfg:{strat:"w",hc:"simple"},warm:60,inc:"oven"},
+ {t:"Gray failure",d:"B's oven turns slow, not dead. Simple checks.",try:"B keeps answering “yes, I can bake”, so it stays in rotation while its wait grows. Now click Deep under Health checks and watch B get taken out once its wait passes 4 minutes.",cfg:{strat:"w",hc:"simple"},warm:60,inc:"gray"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===2);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));Object.assign(UI,{strat:"w",hc:"off",iv:UI.iv,rise:2,backup:false},st.cfg);
+    syncUI();newSim();warm(st.warm);if(st.inc)fire(st.inc);surp=false;$("surp").setAttribute("aria-pressed",false);
+    playing=true;$("play").textContent="❚❚ Pause";explain()}});
+syncUI();newSim();warm(120);
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

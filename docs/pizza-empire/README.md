@@ -17,8 +17,12 @@ build step, no backend. Once merged to `main`, GitHub Pages serves this folder a
 | 5 | `oven-breaks.html` | Single points of failure, N+1, blast radius |
 | 6 | `call-back.html` | Retries, backoff, jitter, thundering herd |
 | 7 | `charged-twice.html` | Idempotency |
+| 8 | `which-shop.html` | Load balancing, health checks |
+| 9 | `one-menu.html` | Replication, consistency, network splits |
+| 10 | `warehouse.html` | Shared dependencies, timeouts, bulkheads |
+| 11 | `order-ready.html` | Queues, pub/sub, offsets, replay |
 
-Lessons 8–18 show as "coming soon" on the hub.
+Lessons 12–18 show as "coming soon" on the hub.
 
 These pages are copies of a Claude artifact. Changes made in one place do not
 reach the other automatically.

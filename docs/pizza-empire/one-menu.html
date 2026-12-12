@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two shops, one menu · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated map of two pizza shops: Shop A keeps the master menu board and Shop B has a copy that a courier updates along a road. Change the Margherita price, switch between async copy, sync copy, read from primary and read your own writes, set the courier and road trip time, close the road, and watch customers pay right or wrong prices. Draw incidents such as a network split, a traffic jam, a write conflict or the master board falling, and read blameless postmortems. Teaches database replication, replication lag, consistency and CAP.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.flow{stroke-dasharray:5 6;animation:flow 1.1s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+.pic.play .ho{animation:fadeout .4s ease forwards;animation-delay:var(--d,0s)}@keyframes fadeout{to{opacity:0}}
+.ride{transform-box:view-box}.pic.play .ride{animation:ride 1.4s ease-in-out .2s both}@keyframes ride{to{transform:translateX(var(--dx,80px))}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.ho{opacity:0}.ride{transform:translateX(var(--dx,80px))}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+.rng{display:flex;align-items:center;gap:8px}.rng label{color:var(--mute);font-size:13px}.rng output{min-width:44px;font-weight:700;font-variant-numeric:tabular-nums}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 9 · Replication</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 9 · Act 3 · The second shop</div><h1>Two shops, one menu</h1>
+<p class="lede">Shop A keeps the master menu board. Shop B has a copy, and a courier drives each price change across town. When the owner drops the Margherita from $15 to $12 at Shop A, Shop B keeps charging $15 until the courier arrives. How long may the copy be wrong, and what happens when the road closes?</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Primary and replica <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Shop A's master board says $12. A courier carries a $12 card along the road to Shop B, whose copy says $15 until the card arrives and then says $12.">
+   <text x="70" y="24" text-anchor="middle" font-size="12" font-weight="700" fill="#60a5fa">Shop A · primary</text>
+   <text x="290" y="24" text-anchor="middle" font-size="12" font-weight="700" fill="#2dd4bf">Shop B · replica</text>
+   <g fill="#10231a" stroke="#7c5a32" stroke-width="3"><rect x="14" y="34" width="112" height="76" rx="8"/><rect x="234" y="34" width="112" height="76" rx="8"/></g>
+   <g font-size="10" fill="#a7c4b5" text-anchor="middle"><text x="70" y="54">MARGHERITA</text><text x="290" y="54">MARGHERITA</text></g>
+   <g font-size="28" font-weight="700" text-anchor="middle"><text x="70" y="94" fill="#f1f5f9">$12</text><text class="ho" style="--d:1.6s" x="290" y="94" fill="#fbbf24">$15</text><text class="hl" style="--d:1.6s" x="290" y="94" fill="#f1f5f9">$12</text></g>
+   <path class="flow" d="M130 72 H230" stroke="#3a4a63" stroke-width="2" fill="none"/>
+   <g class="ride" style="--dx:76px"><rect x="132" y="50" width="24" height="15" rx="3" fill="#f8fafc"/><text x="144" y="61" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0b0f16">$12</text><text x="134" y="86" font-size="16">🛵</text></g>
+   <text class="hl" style="--d:.2s" x="180" y="138" text-anchor="middle" font-size="12" fill="#fbbf24">replication lag: B still charges $15</text>
+   <text class="hl" style="--d:1.8s" x="180" y="162" text-anchor="middle" font-size="12" fill="#4ade80">the card lands: B catches up</text>
+  </svg>
+  <p class="def">The <b>primary</b> (Shop A's master board) is where prices are changed. A <b>replica</b> (Shop B's board) is a copy kept up to date by sending it every change: <b>replication</b>. The delay before the copy catches up is <b>replication lag</b>.</p>
+  <p class="ex"><b>Example:</b> the owner drops the Margherita to $12 at A. The courier needs 40 s to reach B, so for 40 s B still charges $15. B is right in the end, just not right away: <b>eventual consistency</b>.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Async or sync copy <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Two timelines. Async: the change is done at once and B is wrong until the card arrives. Sync: the owner waits while the card goes to B and an OK comes back, then the change is done; if the road is closed it is never done.">
+   <text x="12" y="24" font-size="12" font-weight="700" fill="#e2e8f0">Async</text>
+   <rect class="hl" style="--d:.4s" x="92" y="36" width="180" height="22" rx="5" fill="#f87171" fill-opacity=".18"/>
+   <line x1="60" y1="58" x2="350" y2="58" stroke="#3a4a63" stroke-width="2"/>
+   <text x="62" y="50" font-size="15">✏️</text>
+   <text class="hl" style="--d:.2s" x="88" y="76" font-size="11" fill="#4ade80">✓ done at once</text>
+   <text class="hl" style="--d:.4s" x="182" y="51" text-anchor="middle" font-size="11" fill="#fca5a5">B charges the old price</text>
+   <text class="hl" style="--d:1s" x="276" y="76" font-size="11" fill="#cbd5e1">🛵 B updated</text>
+   <text x="12" y="112" font-size="12" font-weight="700" fill="#e2e8f0">Sync</text>
+   <rect class="hl" style="--d:.3s" x="88" y="124" width="200" height="22" rx="5" fill="#fbbf24" fill-opacity=".16"/>
+   <line x1="60" y1="146" x2="350" y2="146" stroke="#3a4a63" stroke-width="2"/>
+   <text x="62" y="138" font-size="15">✏️</text>
+   <text class="hl" style="--d:.3s" x="188" y="139" text-anchor="middle" font-size="11" fill="#fbbf24">⏳ owner waits</text>
+   <text class="hl" style="--d:.7s" x="96" y="164" font-size="11" fill="#cbd5e1">🛵 → B</text>
+   <text class="hl" style="--d:1.1s" x="196" y="164" font-size="11" fill="#cbd5e1">OK ← B</text>
+   <text class="hl" style="--d:1.5s" x="292" y="164" font-size="11" fill="#4ade80">✓ done</text>
+   <text class="hl" style="--d:2s" x="180" y="184" text-anchor="middle" font-size="11" fill="#fca5a5">road closed? never done</text>
+  </svg>
+  <p class="def"><b>Asynchronous</b> copy: the change is done at A at once and B hears about it later. <b>Synchronous</b> copy: the change isn't done until B has it and sends back “OK”.</p>
+  <p class="ex"><b>Example:</b> async, the owner's change takes no time but B is wrong for a while. Sync, B is never behind, but every change waits for the courier's round trip, and if the road is closed the owner can't change prices at all.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · Where to read the price <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Three ways to read: a customer at B reads B's old board and pays $15, wrong; a customer at B phones A and pays $12, right but 20 seconds slower; the owner at B sees the $12 they just set while customers still see $15.">
+   <g font-size="11.5" font-weight="700" fill="#e2e8f0" text-anchor="middle"><text x="60" y="22">Read the copy</text><text x="180" y="22">Read the primary</text><text x="300" y="22">Your own writes</text></g>
+   <g fill="#10231a" stroke="#7c5a32" stroke-width="2"><rect x="24" y="34" width="72" height="44" rx="6"/><rect x="264" y="34" width="72" height="44" rx="6"/></g>
+   <g font-size="20" font-weight="700" text-anchor="middle"><text x="60" y="64" fill="#fbbf24">$15</text><text x="300" y="64" fill="#fbbf24">$15</text></g>
+   <text x="60" y="112" text-anchor="middle" font-size="22">🧍</text><text class="hl" style="--d:.3s" x="60" y="140" text-anchor="middle" font-size="12" font-weight="700" fill="#f87171">pays $15 ✗</text>
+   <text class="hl" style="--d:.3s" x="60" y="158" text-anchor="middle" font-size="11" fill="#8b9ab3">fast, maybe old</text>
+   <text x="160" y="112" text-anchor="middle" font-size="22">🧍</text><text x="206" y="66" text-anchor="middle" font-size="12" fill="#60a5fa">A: $12</text>
+   <path class="flow" d="M172 98 L200 72" stroke="#fbbf24" stroke-width="2" fill="none"/><text x="186" y="104" font-size="14">☎</text>
+   <text class="hl" style="--d:.8s" x="180" y="140" text-anchor="middle" font-size="12" font-weight="700" fill="#4ade80">pays $12 ✓</text>
+   <text class="hl" style="--d:.8s" x="180" y="158" text-anchor="middle" font-size="11" fill="#8b9ab3">+20 s, phone bill</text>
+   <text x="300" y="112" text-anchor="middle" font-size="22">🧑‍💼</text>
+   <text class="hl" style="--d:1.3s" x="300" y="140" text-anchor="middle" font-size="12" font-weight="700" fill="#4ade80">owner sees $12 ✓</text>
+   <text class="hl" style="--d:1.3s" x="300" y="158" text-anchor="middle" font-size="11" fill="#8b9ab3">others still see $15</text>
+  </svg>
+  <p class="def"><b>Read from the primary</b>: B phones A for every price, so it's always right but slower, and the phone line costs money. <b>Read your own writes</b>: whoever made a change always sees it, even at a copy that hasn't caught up.</p>
+  <p class="ex"><b>Example:</b> the owner, standing at Shop B, phones in a drop to $12 and looks up. B's board still says $15, and the owner thinks the change was lost. With read-your-own-writes, the owner's view checks with A until B catches up.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · When the link breaks <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="The road between the shops is closed. Shop B must choose: keep selling at a maybe-old price (available) or stop selling until the road opens (consistent).">
+   <g fill="#10231a" stroke="#7c5a32" stroke-width="2"><rect x="14" y="26" width="80" height="50" rx="6"/><rect x="266" y="26" width="80" height="50" rx="6"/></g>
+   <g font-size="22" font-weight="700" text-anchor="middle"><text x="54" y="60" fill="#f1f5f9">$12</text><text x="306" y="60" fill="#fbbf24">$15</text></g>
+   <g font-size="11" text-anchor="middle" fill="#8b9ab3"><text x="54" y="92">A · primary</text><text x="306" y="92">B · replica</text></g>
+   <rect x="98" y="44" width="164" height="16" fill="#1a2130"/><text x="180" y="58" text-anchor="middle" font-size="18">🚧</text>
+   <text class="hl" style="--d:.2s" x="180" y="34" text-anchor="middle" font-size="11" fill="#f87171">road and phone line cut</text>
+   <rect class="hl" style="--d:.6s" x="14" y="108" width="160" height="56" rx="8" fill="#182131" stroke="#fbbf24"/>
+   <rect class="hl" style="--d:1s" x="186" y="108" width="160" height="56" rx="8" fill="#182131" stroke="#60a5fa"/>
+   <g class="hl" style="--d:.6s" text-anchor="middle"><text x="94" y="128" font-size="12" font-weight="700" fill="#fbbf24">Keep B selling</text><text x="94" y="146" font-size="11" fill="#cbd5e1">maybe the old price</text><text x="94" y="159" font-size="10.5" fill="#8b9ab3">available</text></g>
+   <g class="hl" style="--d:1s" text-anchor="middle"><text x="266" y="128" font-size="12" font-weight="700" fill="#60a5fa">Stop B selling</text><text x="266" y="146" font-size="11" fill="#cbd5e1">never wrong, lose sales</text><text x="266" y="159" font-size="10.5" fill="#8b9ab3">consistent</text></g>
+   <text class="hl" style="--d:1.5s" x="180" y="182" text-anchor="middle" font-size="11.5" fill="#e2e8f0">CAP: during a split, pick one</text>
+  </svg>
+  <p class="def">A <b>network split</b> (partition) cuts the road and phone line between the shops. Then B must choose: keep selling, maybe at an old price (<b>available</b>), or stop until the link is back (<b>consistent</b>). <b>CAP</b> says that during a split you can't have both.</p>
+  <p class="ex"><b>Example:</b> if both managers change the price at once, the later change wins (<b>last write wins</b>) and the other is silently lost; two boards that both take changes, each acting as the master, is <b>split brain</b>. If A's master board breaks, B is <b>promoted</b> to primary (<b>failover</b>), and changes the courier hadn't picked up yet are lost. How much recent change you can afford to lose is the <b>RPO</b>.</p>
+ </div>
+</div></section>
+
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="5" aria-pressed="true">5×</button><button data-sp="10">10×</button><button data-sp="30">30×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 400" role="img" aria-label="Animated map: Shop A on the left and Shop B on the right, each with a Margherita price board and customers paying the price on their shop's board (green tick if right, red cross if wrong). A road between them carries courier cards with price changes; a phone line runs above it. The owner stands in one shop."></svg></div></div>
+    <p class="note">Times are sped up like the other lessons: a 20 s courier trip stands for a much longer drive, but the arithmetic is the same. Receipts turn green when the customer paid the master board's price and red when they didn't.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="Owner changes the price"><span class="lbl">Owner sets price</span><button data-price="12">$12</button><button data-price="15">$15</button><button data-price="16">$16</button>
+        <span class="grp" role="group" aria-label="Where the owner stands"><span class="lbl">Owner stands at</span><button data-at="A">Shop A</button><button data-at="B">Shop B</button></span></div>
+      <div class="row" role="group" aria-label="How Shop B gets prices"><span class="lbl">How B gets prices</span>
+        <button class="pol" data-mode="async">Async copy<small>owner done at once · B lags</small></button>
+        <button class="pol" data-mode="sync">Sync copy<small>owner waits for B's OK</small></button>
+        <button class="pol" data-mode="rfp">Read from primary<small>B phones A · $80 / month</small></button>
+        <button class="pol" data-mode="ryw">Read your own writes<small>async; owner sees own change · $80 / month</small></button></div>
+      <div class="row" role="group" aria-label="Courier"><span class="lbl">Courier</span>
+        <button class="pol" data-ded="0">Shared<small>free · one round a minute</small></button>
+        <button class="pol" data-ded="1">Dedicated<small>$200 / month · leaves at once</small></button>
+        <span class="rng"><label for="trip">Road trip</label><input id="trip" type="range" min="5" max="60" step="5" value="20"><output id="tripo">20 s</output></span></div>
+      <div class="row" role="group" aria-label="During a split"><span class="lbl">During a split</span>
+        <button class="pol" data-split="keep">Keep B selling<small>available · maybe old price</small></button>
+        <button class="pol" data-split="stop">Stop B selling<small>consistent · lose sales</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws the next one about 45 shop-seconds after the last one ends</span></div>
+      <p class="note">5 customers a minute come into each shop. Money is illustrative: an overcharged customer gets the difference back plus a $5 apology voucher, an undercharge loses the difference, and a customer turned away is a lost $15 sale.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Orders at the wrong price, both shops</span><strong id="sW">0</strong><small id="sWb">0 overcharged · 0 undercharged</small></div>
+  <div class="stat"><span>Money lost (illustrative)</span><strong id="sM" style="color:var(--red)">$0</strong><small id="sMb">vouchers, undercharges, lost sales</small></div>
+  <div class="stat"><span>Replica behind by</span><strong id="sL">in sync</strong><small id="sLb">how long the copy has shown an old price</small></div>
+  <div class="stat"><span>Owner's wait, last price change</span><strong id="sO">—</strong><small id="sOb">from click to done</small></div>
+  <div class="stat"><span>Your fixes cost</span><strong id="sF">$0/mo</strong><small id="sFb">no fixes bought</small></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>A copy of the menu is only as fresh as the last courier trip. Decide which prices may be a little old and for how long. If a price must be right, phone the master board or make each change wait for the copy. Let only one board take changes. Decide in advance what Shop B does when the road closes, and which board becomes the master if A's breaks.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>primary</b> (leader) takes writes and streams them to <b>replicas</b> (followers). <b>Asynchronous replication</b> confirms at once and leaves <b>replication lag</b>, so replica reads are <b>eventually consistent</b>. <b>Synchronous replication</b> waits for a replica's acknowledgement: slower writes, and they stall when no synchronous replica is reachable. <b>Read-your-writes</b> sends a user's reads to the primary or to a replica that has caught up; critical reads can always go to the primary. In a <b>network partition</b>, <b>CAP</b> means choosing consistency or availability. With more than one writer, <b>last-write-wins</b> silently drops one write; two primaries at once is <b>split brain</b>, prevented by fencing and quorums. <b>Failover</b> promotes a replica; with async replication, unreplicated writes are lost (<b>RPO</b> above zero).</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Copies drift. Decide what may be stale, for how long, and what you'll do when the link breaks.</p></div>
+</section>
+<nav class="pn"><a href="which-shop.html">← Lesson 8: Which shop?</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const P0=15,RATE=5,WALK=3,PHONE=20,VOUCH=5,ROUND=60,COURIER=200,LINE=80,PROMOTE=15,REHANG=45,SETTLE=10;
+const DUR={split:300,traffic:240,happy:180};
+const OT=k=>k==="A"?"B":"A";
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+
+// ---------- simulation (no drawing in here)
+function makeSim(cfg){
+  const R=Math.random;
+  const s={t:0,cfg,P:"A",seq:0,cards:[],bag:{A:[],B:[]},cust:[],sched:[],
+    board:{A:{price:P0,ts:0},B:{price:P0,ts:0}},linkDown:0,traffic:0,rush:0,down:null,lastTruth:P0,promoteAt:null,rehangAt:null,
+    pend:null,lastWait:null,my:null,lagSince:null,slot:{A:0,B:0},
+    st:{sold:0,wrong:0,over:0,under:0,underUSD:0,away:0,awayUSD:0},shop:{A:{sold:0,wrong:0,away:0},B:{sold:0,wrong:0,away:0}},nextArr:{}};
+  const cb=(n,...a)=>{if(s[n])s[n](...a)};
+  const gap=()=>-Math.log(1-R())*60/(RATE*(s.rush>0?2:1));
+  s.nextArr.A=gap();s.nextArr.B=gap();
+  s.Rk=()=>OT(s.P);
+  s.truth=()=>s.down===s.P?s.lastTruth:s.board[s.P].price;
+  s.lag=()=>{const k=s.Rk(),b=s.board[k];return s.down!==k&&b.price!==s.truth()&&!b.ahead};
+  s.cost=st=>st.over*VOUCH+st.underUSD+st.awayUSD;
+  function setB(k,price,ts,o){s.board[k]={price,ts,ahead:!!(o&&o.ahead),rogue:!!(o&&o.rogue)};cb("onBoard",k)}
+  function send(from,kind,price,ts,ch,rogue){const c={id:++s.seq,from,to:OT(from),kind,price,ts,ch,rogue:!!rogue,p:0,state:"bag"};s.bag[from].push(c);s.cards.push(c);return c}
+  s.setB=setB;s.send=send;
+  s.write=price=>{const P=s.P;
+    if(s.down===P)return"The master board is on the floor: nobody can change prices until a new primary is chosen.";
+    if(s.cfg.at!==P&&s.linkDown>0)return`The owner is at Shop ${s.cfg.at} and the phone line to the master board is cut, so the change can't be made.`;
+    if(s.cfg.mode==="sync"){if(s.pend)return"The owner is still waiting for Shop "+s.Rk()+" to confirm the last change.";
+      if(price===s.board[P].price)return null;
+      const ch={price,t:s.t,ts:s.t};s.pend=ch;send(P,"sync",price,s.t,ch);cb("onWrite",ch);return null}
+    if(price===s.board[P].price)return null;
+    const ch={price,t:s.t,ts:s.t};setB(P,price,s.t);s.lastWait=0;s.my={price,ts:s.t};send(P,"upd",price,s.t,ch);cb("onWrite",ch);return null};
+  function arrive(c){c.state="done";c.end=s.t;const b=s.board[c.to];
+    if(c.kind==="ack"){const ch=c.ch;if(ch!==s.pend)return;s.pend=null;
+      if(s.down===c.to||c.to!==s.P){ch.failed=true;return}
+      if(ch.ts>b.ts)setB(c.to,ch.price,ch.ts);s.board[c.from].ahead=false;
+      ch.done=s.t;s.lastWait=s.t-ch.t;s.my={price:ch.price,ts:ch.ts};cb("onWrite",ch);return}
+    if(s.down===c.to||(c.ch&&c.ch.failed)){c.state="lost";return}
+    if(c.ts>b.ts){setB(c.to,c.price,c.ts,{ahead:c.kind==="sync"&&c.to!==s.P,rogue:c.rogue&&c.to!==s.P});if(c.kind==="upd"&&c.to===s.P&&!c.rogue)send(s.P,"upd",c.price,c.ts)}else c.ignored=true;
+    if(c.kind==="sync")send(c.to,"ack",c.price,c.ts,c.ch)}
+  s.fall=()=>{const k=s.P;s.lastTruth=s.board[k].price;s.down=k;let lost=0;
+    for(const c of s.bag[k]){c.state="lost";c.end=s.t;if(c.kind==="upd")lost++;if(c.ch&&c.ch===s.pend){c.ch.failed=true;s.pend=null}}
+    s.bag[k]=[];s.promoteAt=s.t+PROMOTE;s.rehangAt=s.t+REHANG;return lost};
+  function pay(c,price,ahead){const tr=s.truth(),w=price!==tr&&!ahead,sh=s.shop[c.shop];
+    c.state="paid";c.price=price;c.ok=!w;c.end=s.t;s.st.sold++;sh.sold++;
+    if(w){s.st.wrong++;sh.wrong++;if(price>tr){s.st.over++;c.over=true}else{s.st.under++;s.st.underUSD+=tr-price}}}
+  function away(c){c.state="away";c.end=s.t;s.st.away++;s.st.awayUSD+=s.truth();s.shop[c.shop].away++}
+  function decide(c){const k=c.shop,m=s.cfg.mode,split=s.linkDown>0,pUp=s.down!==s.P;
+    if(s.down===k)return away(c);
+    if(k!==s.P){
+      if(c.state==="walk"&&m==="rfp"&&!split&&pUp){c.state="phone";c.until=s.t+PHONE;return}
+      if(split&&m!=="sync"&&s.cfg.split==="stop")return away(c);
+      if(c.state==="phone"&&!split&&pUp)return pay(c,s.board[s.P].price,false)}
+    const b=s.board[k];pay(c,b.price,b.ahead)}
+  s.step=dt=>{const t0=s.t;s.t+=dt;
+    for(const f of["linkDown","traffic","rush"])if(s[f]>0)s[f]=Math.max(0,s[f]-dt);
+    s.sched=s.sched.filter(e=>!(s.t>=e.at&&e.fn()!==false));
+    if(s.promoteAt!=null&&s.t>=s.promoteAt){s.promoteAt=null;const old=s.down,np=OT(old),b=s.board[np],wasAhead=!!b.ahead;s.P=np;b.ahead=false;b.rogue=false;
+      if(s.pend){s.pend.failed=true;s.pend=null}cb("onEv","promote",{old,np,before:s.lastTruth,after:b.price,wasAhead})}
+    if(s.rehangAt!=null&&s.t>=s.rehangAt){s.rehangAt=null;const k=s.down;s.down=null;const b=s.board[s.P];setB(k,b.price,b.ts);cb("onEv","rehang",k)}
+    const tick=Math.floor(s.t/ROUND)>Math.floor(t0/ROUND);
+    for(const k of["A","B"])if(s.bag[k].length&&s.linkDown<=0&&s.down!==k&&(s.cfg.ded||tick)){for(const c of s.bag[k]){c.state="road";c.dep=s.t}s.bag[k]=[]}
+    if(s.linkDown<=0)for(const c of s.cards.slice())if(c.state==="road"){c.p+=dt/(s.cfg.trip*(s.traffic>0?4:1));if(c.p>=1){c.p=1;arrive(c)}}
+    s.cards=s.cards.filter(c=>c.end==null||s.t-c.end<1.5);
+    for(const k of["A","B"])while(s.t>=s.nextArr[k]){s.cust.push({id:++s.seq,shop:k,slot:(s.slot[k]++)%6,state:"walk",until:s.nextArr[k]+WALK});s.nextArr[k]+=gap()}
+    for(const c of s.cust)if((c.state==="walk"||c.state==="phone")&&s.t>=c.until)decide(c);
+    s.cust=s.cust.filter(c=>c.end==null||s.t-c.end<5);
+    if(s.lag()){if(s.lagSince==null)s.lagSince=s.t}else s.lagSince=null};
+  return s}
+
+// ---------- incident cards and postmortem text (x = settings when it ended)
+const MN={async:"async copy",sync:"sync copy",rfp:"read from primary",ryw:"read your own writes"};
+const alt=s=>s.board[s.P].price===15?12:15;
+const KIND={
+ split:{ic:"🚧",t:"The road closes",d:"The road and the phone line between the shops are cut for 5 minutes. The owner will change a price in the middle of it.",
+  what:(r,x)=>`The road and phone line between the shops were cut at ${clk(r.t0)} for 5 minutes. `+(x.mode==="sync"?"The owner tried to change the price 20 s in; with sync copy the change could not finish until the road reopened.":`The owner changed the price 20 s in${r.err?", or tried to: "+r.err:"."}`),
+  root:(r,x)=>x.mode==="sync"?"Sync copy can't finish a change without B's OK. With the road closed, prices stayed right everywhere, but the owner couldn't change any of them: consistency chosen over availability for changes."
+    :x.split==="stop"?"Shop B couldn't hear from the master board, so it stopped selling. No one paid a wrong price, but every B customer was turned away: consistency chosen over availability."
+    :`Shop B had no way to hear about the change, so it kept selling at its board's old price${x.mode==="rfp"?" (it couldn't phone A, so it fell back to its own board)":""}: availability chosen over consistency.`,
+  prev:()=>"There is no free answer, only a choice made in advance: which prices may be old, and for how long. A second route (another road, a backup phone line) makes splits rarer; a rule like “B stops selling after 2 minutes without news” caps how stale it can get.",
+  sw:"A network partition. CAP: while the network is split, a replicated system must either refuse some requests (consistent) or answer with possibly stale data (available). Many databases let you choose per request, for example quorum reads versus reading any replica."},
+ traffic:{ic:"🚗",t:"Courier stuck in traffic",d:"For 4 minutes every courier trip takes 4× longer, and the owner has just changed the price.",
+  what:r=>`From ${clk(r.t0)} courier trips took 4× longer for 4 minutes, right as the owner changed the price to $${r.price}.`,
+  root:(r,x)=>x.mode==="sync"?"With sync copy no customer paid a wrong price, but the owner's change waited for the slow round trip.":x.mode==="rfp"?"B's customers phoned A for the price, so the slow road didn't reach them; B's own board was late but nobody read it.":"With async copy B kept charging the old price until the slow courier arrived, so the lag grew 4× and so did the wrong prices.",
+  prev:()=>"Watch the lag itself, not just whether the courier is working: alert when B is more than a minute behind, and send price questions to A (read from primary) while it is.",
+  sw:"A replication lag spike: a congested network, a busy replica or a big write. Monitor lag (seconds behind the primary) and stop routing reads to a replica that falls too far behind."},
+ conflict:{ic:"⚔️",t:"Both managers change the price",d:"At the same moment, A's manager sets $13 and B's manager sets $14, each on their own board.",
+  what:r=>`At ${clk(r.t0)} A's manager set $13 on the master board and B's manager set $14 on B's board, half a second apart.`,
+  root:(r,x)=>`Two boards took changes. When the cards crossed, each board kept the change with the later time (B's, by half a second): last write wins. A's $13 was thrown away without anyone being told, and both shops now charge $${r.after==null?14:r.after}.`,
+  prev:()=>"Let only the master board take changes: B's manager phones changes in to A. Or put a version number on each card and ask a person when two changes clash, instead of silently dropping one.",
+  sw:"A write conflict in multi-leader replication, a form of split brain. Last-write-wins by timestamp converges but silently loses data; alternatives are a single leader for writes, version vectors that detect conflicts, or CRDTs that merge them."},
+ fall:{ic:"💥",t:"The master board falls off the wall",d:"The owner changes the price; 5 s later the master board crashes to the floor. The other shop is promoted to primary 15 s later.",
+  what:(r,x)=>`The owner ${x.mode==="sync"?"started a price change to":"changed the price to"} $${r.price} at ${clk(r.t0)}; 5 s later Shop ${r.k}'s master board fell. Shop ${OT(r.k)} was promoted to primary 15 s later, and a new board at ${r.k} was copied from it.`,
+  root:(r,x)=>r.lost?`The change to $${r.price} was still in the courier's bag when the board fell, so it never reached Shop ${OT(r.k)}. After failover both shops charge $${r.after}: a change the owner was told was done is gone.`
+    :x.mode==="sync"?"With sync copy a change only counts as done once the copy has it, so nothing the owner was told was done could be lost."
+    :`The card was already on the road, so Shop ${OT(r.k)} had the change before it was promoted. Nothing was lost this time.`,
+  prev:r=>r.lost?"A dedicated courier (the card leaves at once) shrinks the window; sync copy closes it, at the cost of waiting on every change. A spare board avoids the outage.":"Working as designed. Practise the promotion now and then, and keep a spare board.",
+  sw:"Failover: promote a replica when the primary fails. With asynchronous replication, writes not yet replicated are lost, so the RPO (how much recent data you can afford to lose) is above zero; synchronous replication gives RPO zero for confirmed writes. Fence the old primary so it can't take writes when it returns (no split brain)."},
+ happy:{ic:"🍻",t:"Happy hour during a rush",d:"The owner drops the price to $10 for 3 minutes, and twice as many customers come in.",
+  what:r=>`Happy hour at ${clk(r.t0)}: the price dropped to $10 for 3 minutes and went back to $${r.prev}, while customers doubled.`,
+  root:(r,x)=>x.mode==="sync"?"Prices were right everywhere; the change and the change back each waited for a round trip.":x.mode==="rfp"?"B phoned A for every price: right every time, at 20 s extra per order with twice the calls.":"Every B customer between a change and the card's arrival paid the old price, and there were twice as many of them. It happened twice: at the start and at the end.",
+  prev:()=>"Put a start time on the card (“$10 from 6:00”) so both boards flip together, or read prices from the primary while changes are in flight.",
+  sw:"Lag hurts most when writes and reads peak together. Scheduled (time-stamped) changes, reading critical data from the primary, or synchronous replication for that data."},
+ stale:{ic:"📋",t:"Shop B charged the old price",
+  what:r=>`The owner changed the price to $${r.price} at ${clk(r.t0)}. Shop B showed the old price for ${fmtS(r.lag)} until the courier arrived.`,
+  root:(r,x)=>`Async copy: the change was done at A at once, and B only learned about it when the card arrived.${x.ded?"":" With the shared courier the card first waited for the next round, up to a minute."}`,
+  prev:()=>"A dedicated courier ($200 / month) shortens the lag; reading from the primary ($80 / month) or sync copy makes B right every time, at the cost of slower orders or slower changes.",
+  sw:"Replication lag on an asynchronous replica: reads from it are eventually consistent, not immediately consistent."}};
+const DECK=[
+ {k:"split",ok:s=>s.linkDown<=0,go:(s,r)=>{s.linkDown=DUR.split;s.sched.push({at:s.t+20,fn:()=>{r.err=s.write(alt(s))}})}},
+ {k:"traffic",ok:s=>s.traffic<=0,go:(s,r)=>{s.traffic=DUR.traffic;r.price=s.board[s.P].price<16?16:12;r.err=s.write(r.price)}},
+ {k:"conflict",ok:s=>s.down==null&&!outs.some(o=>o.kind==="conflict"),go:(s,r)=>{const P=s.P,Rk=OT(P);s.setB(P,13,s.t);s.setB(Rk,14,s.t+.5,{rogue:true});
+   r.cards=[s.send(P,"upd",13,s.t),s.send(Rk,"upd",14,s.t+.5,null,true)]}},
+ {k:"fall",ok:s=>s.down==null&&!outs.some(o=>o.kind==="fall"),go:(s,r)=>{r.k=s.P;r.price=alt(s);r.err=s.write(r.price);s.sched.push({at:s.t+5,fn:()=>{r.fell=true;r.committed=s.board[s.P].price===r.price;s.fall()}})}},
+ {k:"happy",ok:s=>s.rush<=0,go:(s,r)=>{const c=s.board[s.P].price;r.prev=c===10?15:c;s.rush=DUR.happy;r.err=s.write(10);
+   s.sched.push({at:s.t+DUR.happy,fn:()=>{const e=s.write(r.prev);if(e&&s.pend)return false;r.done=true}})}}];
+const ENDED={split:s=>s.linkDown<=0,traffic:s=>s.traffic<=0,conflict:(s,r)=>r.cards.every(c=>c.state==="done"||c.state==="lost"),
+  fall:(s,r)=>{if(!r.fell||s.down!=null||s.cards.some(c=>c.state==="road"))return false;r.after=s.truth();r.lost=r.committed&&r.after!==r.price;return true},happy:(s,r)=>r.done&&s.rush<=0};
+
+// ---------- picture guide
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+
+// ---------- drawing: static layer
+const svg=$("map"),SX={A:20,B:650},XA=362,XB=638,LANE={A:196,B:230};
+S("rect",{x:350,y:176,width:300,height:72,fill:"#1a2130"},svg);
+S("line",{x1:350,y1:212,x2:650,y2:212,stroke:"#3a4a63","stroke-width":"2","stroke-dasharray":"12 10"},svg);
+const tripT=S("text",{x:500,y:266,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"");
+S("line",{x1:350,y1:128,x2:650,y2:128,stroke:"#64748b","stroke-width":"1.5"},svg);
+const wireT=S("text",{x:500,y:120,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"phone line");
+const wireX=S("text",{x:500,y:134,"text-anchor":"middle","font-size":"16","font-weight":"700",fill:"#f87171",opacity:0},svg,"✖");
+const ring=S("circle",{r:4,fill:"#fbbf24",opacity:0},svg);
+const block=S("g",{opacity:0},svg);
+S("rect",{x:476,y:200,width:48,height:10,fill:"#f87171"},block);[482,494,506].forEach(x=>S("rect",{x,y:200,width:6,height:10,fill:"#f1f5f9"},block));
+S("text",{x:500,y:240,"text-anchor":"middle","font-size":"20"},block,"🚧");
+const alertT=S("text",{x:500,y:160,"text-anchor":"middle","font-size":"13","font-weight":"650",fill:"#f87171"},svg,"");
+const lagT=S("text",{x:500,y:304,"text-anchor":"middle","font-size":"16","font-weight":"700"},svg,"");
+const lagS=S("text",{x:500,y:324,"text-anchor":"middle","font-size":"12",fill:"#cbd5e1"},svg,"");
+const bagT=S("text",{x:500,y:352,"text-anchor":"middle","font-size":"12",fill:"#cbd5e1"},svg,"");
+const bagS=S("text",{x:500,y:370,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"");
+const L={},flash={A:-1e9,B:-1e9};
+for(const k of["A","B"]){const x0=SX[k],o={};
+  o.box=S("rect",{x:x0,y:40,width:330,height:352,rx:14,fill:"#111826",stroke:"#263247","stroke-width":"1.5"},svg);
+  S("text",{x:x0+16,y:66,"font-size":"15","font-weight":"700",fill:"#e2e8f0"},svg,"Shop "+k);
+  o.role=S("text",{x:x0+314,y:66,"text-anchor":"end","font-size":"12.5","font-weight":"650"},svg,"");
+  o.bg=S("g",{},svg);
+  o.frame=S("rect",{x:x0+30,y:80,width:270,height:112,rx:8,fill:"#10231a",stroke:"#7c5a32","stroke-width":"4"},o.bg);
+  S("text",{x:x0+165,y:104,"text-anchor":"middle","font-size":"12","letter-spacing":"2",fill:"#a7c4b5"},o.bg,"MARGHERITA");
+  o.price=S("text",{x:x0+165,y:156,"text-anchor":"middle","font-size":"46","font-weight":"700",fill:"#f1f5f9"},o.bg,"$15");
+  o.sub=S("text",{x:x0+165,y:180,"text-anchor":"middle","font-size":"11.5",fill:"#8fb3a0"},o.bg,"");
+  o.fallT=S("text",{x:x0+165,y:142,"text-anchor":"middle","font-size":"14","font-weight":"700",fill:"#f87171"},svg,"");
+  o.closed=S("text",{x:x0+16,y:216,"font-size":"12.5","font-weight":"650",fill:"#fbbf24"},svg,"");
+  S("rect",{x:x0+24,y:256,width:226,height:6,rx:3,fill:"#263247"},svg);
+  o.foot=S("text",{x:x0+16,y:384,"font-size":"12",fill:"#8b9ab3"},svg,"");
+  L[k]=o}
+const custL=S("g",{},svg),cardL=S("g",{},svg);
+const own=S("g",{},svg),ownE=S("text",{x:0,y:0,"text-anchor":"middle","font-size":"24"},own,"🧑‍💼");
+const ownA=S("text",{x:18,y:22,"text-anchor":"end","font-size":"12","font-weight":"650"},own,""),ownB=S("text",{x:18,y:36,"text-anchor":"end","font-size":"11",fill:"#8b9ab3"},own,"");
+const ownP={x:SX.A+300,y:244};
+
+// ---------- live state
+let sim,toks=new Map(),ctoks=new Map(),speed=5,playing=true,outs=[],recId=0,watch=null,staleDone=false,nextSurp=null,surp=false,lastDraw="",incTimer=0,snap=false,msg="",msgT=0;
+const UI={mode:"async",ded:false,trip:20,split:"keep",at:"A"};
+const ctx=()=>Object.assign({},sim.cfg);
+function newSim(){custL.replaceChildren();cardL.replaceChildren();toks=new Map();ctoks=new Map();outs=[];watch=null;staleDone=false;nextSurp=null;$("pm").hidden=true;msg="";
+  sim=makeSim(Object.assign({},UI));snap=true;
+  sim.onBoard=k=>{flash[k]=performance.now()};
+  sim.onWrite=ch=>{if(!watch&&!staleDone&&!outs.length)watch={t0:sim.t,price:ch.price,w0:Object.assign({},sim.st),x:null}};
+}
+function warm(sec){for(let i=0;i<sec/.25;i++)sim.step(.25);snap=true}
+
+function cardTok(c){const g=S("g",{},cardL),flip=S("g",{},g);S("text",{x:-11,y:10,"font-size":"18"},flip,"🛵");
+  const ack=c.kind==="ack";
+  S("rect",{x:-14,y:-26,width:28,height:17,rx:3,fill:ack?"#4ade80":"#f8fafc",stroke:c.rogue?"#fbbf24":"none","stroke-width":"2"},g);
+  S("text",{x:0,y:-13,"text-anchor":"middle","font-size":"10.5","font-weight":"700",fill:"#0b0f16"},g,ack?"OK":"$"+c.price);
+  if(c.from==="B")flip.setAttribute("transform","scale(-1,1)");
+  return{g,x:c.from==="A"?XA:XB,y:LANE[c.from],op:0}}
+function custTok(c){const g=S("g",{},custL),x0=SX[c.shop];
+  S("circle",{cx:0,cy:-14,r:6,fill:"#cbd5e1"},g);const torso=S("rect",{x:-7,y:-6,width:14,height:16,rx:5,fill:"#64748b"},g);
+  const ph=S("text",{x:9,y:-14,"font-size":"12",opacity:0},g,"☎");const lab=S("text",{x:0,y:26,"text-anchor":"middle","font-size":"11.5","font-weight":"700"},g,"");
+  return{g,torso,ph,lab,x:x0+150,y:372,op:0}}
+const lerp=(t,k,tx,ty)=>{t.x+=(tx-t.x)*k;t.y+=(ty-t.y)*k};
+function ownerView(){const s=sim,at=s.cfg.at,b=s.board[at];
+  if(s.down===at)return{p:null,how:"the board is on the floor"};
+  if(at===s.P)return{p:b.price,how:"the master board"};
+  if(s.cfg.mode==="ryw"&&s.my&&s.my.ts>b.ts&&s.linkDown<=0&&s.down!==s.P)return{p:s.my.price,how:"checked with the master board"};
+  return{p:b.price,how:"this shop's board"}}
+function render(rdt,now){const s=sim,k=reduced||snap?1:Math.min(1,rdt*7),Rk=s.Rk(),tr=s.truth();
+  // cards
+  const seen=new Set(),bi={A:0,B:0};
+  for(const c of s.cards){seen.add(c.id);const t=toks.get(c.id)||(toks.set(c.id,cardTok(c)),toks.get(c.id));
+    let tx,ty=LANE[c.from];const x1=c.from==="A"?XA:XB,x2=c.from==="A"?XB:XA;
+    if(c.state==="bag"){const i=bi[c.from]++;tx=x1+(c.from==="A"?1:-1)*i*10}else tx=x1+(x2-x1)*c.p;
+    lerp(t,c.state==="road"?Math.max(k,.6):k,tx,ty);const top=c.end!=null?Math.max(0,1-(s.t-c.end)/1.5):1;t.op+=(top-t.op)*(snap?1:Math.min(1,rdt*10));
+    t.g.setAttribute("transform",`translate(${t.x.toFixed(1)},${t.y.toFixed(1)})`);t.g.setAttribute("opacity",c.state==="lost"?Math.min(t.op,.3):t.op.toFixed(2))}
+  for(const[id,t]of toks)if(!seen.has(id)){t.g.remove();toks.delete(id)}
+  // customers
+  const cs=new Set();
+  for(const c of s.cust){cs.add(c.id);const t=ctoks.get(c.id)||(ctoks.set(c.id,custTok(c)),ctoks.get(c.id)),x0=SX[c.shop];
+    const tx=x0+40+c.slot*38,ty=c.state==="phone"?334:c.state==="away"?360:286;lerp(t,k,tx,ty);
+    const top=c.end!=null?Math.max(0,1-(s.t-c.end)/5):1;t.op+=(top-t.op)*(snap?1:Math.min(1,rdt*8));
+    t.g.setAttribute("transform",`translate(${t.x.toFixed(1)},${t.y.toFixed(1)})`);t.g.setAttribute("opacity",t.op.toFixed(2));
+    t.ph.setAttribute("opacity",c.state==="phone"?1:0);
+    if(c.state==="paid"){t.lab.textContent="$"+c.price+(c.ok?"✓":"✗");t.lab.setAttribute("fill",c.ok?"#4ade80":"#f87171");t.torso.setAttribute("fill",c.ok?"#15803d":"#b91c1c")}
+    else if(c.state==="away"){t.lab.textContent="⛔";t.torso.setAttribute("fill","#78350f")}}
+  for(const[id,t]of ctoks)if(!cs.has(id)){t.g.remove();ctoks.delete(id)}
+  snap=false;
+  // shops
+  for(const kk of["A","B"]){const o=L[kk],b=s.board[kk],isP=kk===s.P,down=s.down===kk,lagging=!isP&&s.lag();
+    o.role.textContent=isP?(down?"primary · board down":"primary · master board"):"replica · a copy";o.role.setAttribute("fill",isP?"#60a5fa":"#2dd4bf");
+    o.bg.setAttribute("opacity",down?.15:1);o.fallT.textContent=down?"💥 the board fell off the wall":"";
+    o.price.textContent="$"+b.price;o.price.setAttribute("fill",lagging||b.rogue?"#fbbf24":"#f1f5f9");
+    o.sub.textContent=isP?"master board · changed at "+clk(b.ts):b.ahead?"new price · waiting for A to confirm":b.rogue?"changed here by B's manager":lagging?`old price · master says $${tr}`:"copy · up to date";
+    o.frame.setAttribute("stroke",now-flash[kk]<1200?"#4ade80":"#7c5a32");
+    const stop=!isP&&s.linkDown>0&&s.cfg.mode!=="sync"&&s.cfg.split==="stop";
+    o.closed.textContent=down?"⛔ Not selling until a board is back":stop?"⛔ Not selling: no news from the master":"";
+    o.box.setAttribute("stroke",down?"#f87171":stop?"#fbbf24":"#263247");o.box.setAttribute("stroke-dasharray",stop?"8 6":"none");
+    const sh=s.shop[kk];o.foot.textContent=`sold ${sh.sold} · ${sh.wrong} at the wrong price`+(sh.away?` · ${sh.away} turned away`:"")}
+  // road, phone, courier
+  const split=s.linkDown>0;block.setAttribute("opacity",split?1:0);wireX.setAttribute("opacity",split?1:0);
+  alertT.textContent=split?`Road and phone line cut · ${clk(s.linkDown)} left`:s.traffic>0?`🚗🚕 Traffic jam: trips take 4× longer · ${clk(s.traffic)} left`:"";alertT.setAttribute("fill",split?"#f87171":"#fbbf24");
+  tripT.textContent=`road trip ${s.cfg.trip} s each way`+(s.traffic>0?` (now ${s.cfg.trip*4} s)`:"");
+  const usesLine=s.cfg.mode==="rfp"||s.cfg.mode==="ryw";wireT.textContent=usesLine?"phone line · $80 / month":"phone line";
+  const calling=s.cust.some(c=>c.state==="phone");
+  if(calling&&!split){const f=(now/700)%2,u=f<1?f:2-f;ring.setAttribute("cx",XA+(XB-XA)*u);ring.setAttribute("cy",128);ring.setAttribute("opacity",1)}else ring.setAttribute("opacity",0);
+  if(s.down===s.P){lagT.textContent="Master board down";lagT.setAttribute("fill","#f87171");lagS.textContent=s.promoteAt!=null?`Shop ${Rk} becomes primary in ${clk(s.promoteAt-s.t)}`:""}
+  else if(s.lag()){lagT.textContent=`Shop ${Rk} behind by ${clk(s.t-s.lagSince)}`;lagT.setAttribute("fill","#fbbf24");lagS.textContent=`its board says $${s.board[Rk].price}, the master says $${tr}`+(s.cfg.mode==="rfp"?" (but B phones A)":"")}
+  else if(s.pend){lagT.textContent="Owner waiting for B's OK";lagT.setAttribute("fill","#fbbf24");lagS.textContent=`$${s.pend.price} · waiting ${clk(s.t-s.pend.t)}`+(split?" · the road is closed":"")}
+  else{lagT.textContent="Boards agree ✓";lagT.setAttribute("fill","#4ade80");lagS.textContent=`both show $${tr}`}
+  const nb=s.bag.A.length+s.bag.B.length;
+  bagT.textContent=nb?(split?`📦 ${nb} card${nb>1?"s":""} waiting for the road to open`:s.cfg.ded?"📦 card leaving now":`📦 ${nb} card${nb>1?"s":""} waiting · courier's next round in ${clk(ROUND-s.t%ROUND)}`):"";
+  bagS.textContent=s.cfg.ded?"Dedicated courier: leaves as soon as there's a card":"Shared courier: one round a minute";
+  // owner
+  const ox=SX[s.cfg.at]+300;lerp(ownP,reduced?1:Math.min(1,rdt*3),ox,244);own.setAttribute("transform",`translate(${ownP.x.toFixed(1)},${ownP.y.toFixed(1)})`);
+  const v=ownerView(),mine=s.my&&v.p!=null&&v.p!==s.my.price&&s.cfg.at!==s.P&&s.my.price===tr;
+  ownA.textContent=v.p==null?"Owner sees: nothing":`Owner sees $${v.p}`+(mine?" 😕":"");ownA.setAttribute("fill",mine?"#fbbf24":"#e2e8f0");
+  ownB.textContent=mine?"“did my change get lost?”":v.how;
+  $("clock").textContent="Shop clock "+clk(s.t)}
+
+// ---------- incidents and postmortems
+function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(k){const c=DECK.find(d=>d.k===k);if(!c.ok(sim))return false;
+  const r={id:++recId,kind:k,t0:sim.t,t1:null,w0:Object.assign({},sim.st),maxLag:0};outs.push(r);watch=null;c.go(sim,r);
+  lastDraw=k;const K=KIND[k];showCard(K.ic,K.t,K.d);return true}
+function draw(){const pool=DECK.filter(d=>d.k!==lastDraw).sort(()=>Math.random()-.5);for(const d of pool)if(fire(d.k))return true;
+  msg="Every incident that can happen is already happening: wait for one to end.";msgT=performance.now();return false}
+function checkOuts(){const s=sim,lag=s.lag()?s.t-s.lagSince:0;
+  for(const r of outs.slice()){r.maxLag=Math.max(r.maxLag,lag);
+    if(r.t1==null&&ENDED[r.kind](s,r)){r.t1=s.t;r.x=ctx()}
+    if(r.t1!=null&&s.t>=r.t1+SETTLE&&(!s.lag()||s.t>=r.t1+90)){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  if(watch){if(outs.length)watch=null;else if(!s.lag()&&!s.pend&&s.t>watch.t0+.5){const d=s.st.wrong-watch.w0.wrong;
+    if(d>=2){staleDone=true;postmortem(Object.assign(watch,{kind:"stale",lag:s.t-watch.t0,x:ctx()}))}watch=null}}
+  if(surp){if(outs.some(r=>r.t1==null))nextSurp=null;else if(nextSurp==null)nextSurp=s.t+45;else if(s.t>=nextSurp){nextSurp=null;draw()}}}
+function postmortem(r){const K=KIND[r.kind],x=r.x||ctx(),st=sim.st,w0=r.w0,d=f=>st[f]-w0[f];
+  const cost=sim.cost(st)-sim.cost(w0);
+  let imp=`${d("wrong")} order${d("wrong")===1?"":"s"} at the wrong price (${d("over")} overcharged, ${d("under")} undercharged)`+(d("away")?`, ${d("away")} sale${d("away")===1?"":"s"} turned away`:"")+`: ${money(cost)} lost.`;
+  if(r.maxLag>=1)imp+=` The copy was behind for up to ${fmtS(r.maxLag)}.`;
+  if(r.kind==="fall")imp+=r.lost?` The owner's change to $${r.price} was lost.`:" No confirmed change was lost.";
+  if(r.kind==="conflict")imp+=" A's change to $13 was silently lost.";
+  const rows=[["What happened",K.what(r,x)],["Impact",imp],["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)],["The software name",K.sw]];
+  $("pmt").textContent=`${K.ic} ${K.t} · ${MN[x.mode]}, ${x.ded?"dedicated":"shared"} courier, ${x.trip} s trip`+(r.kind==="split"&&x.mode!=="sync"?`, B ${x.split==="stop"?"stops":"keeps selling"} in a split`:"");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Roads close and boards fall; nobody did anything wrong. The question is how the shops were set up to cope.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=sim,c=s.cfg,Rk=s.Rk(),tr=s.truth(),parts=[],split=s.linkDown>0,v=ownerView();
+  if(s.down)parts.push(s.down===s.P?`Shop ${s.P}'s master board fell. Nobody can change prices and Shop ${s.P}'s customers are turned away; in ${clk(s.promoteAt-s.t)} Shop ${Rk} is promoted to primary (failover). Any change still in the courier's bag is gone.`
+    :`Shop ${s.P} is the primary now: price changes go there. Shop ${s.down} gets a new board copied from it in ${clk(s.rehangAt-s.t)}.`);
+  if(split)parts.push(c.mode==="sync"?`The road and phone line are cut: a network split. With sync copy B's price is guaranteed current, so B keeps selling, but the owner can't finish any price change until the road reopens.`
+    :c.split==="stop"?`The road and phone line are cut: a network split. Shop ${Rk} stops selling until it hears from the master (consistent): no wrong prices, but every customer there is a lost sale. CAP: during a split you pick one.`
+    :`The road and phone line are cut: a network split. Shop ${Rk} keeps selling at whatever its board says (available)${c.mode==="rfp"?", since it can't phone A":""}. If the owner changes the price now, ${Rk} is wrong until the road reopens. CAP: during a split you pick one.`);
+  if(s.traffic>0)parts.push("Traffic jam: every courier trip takes 4× longer, so the copy stays behind 4× longer.");
+  if(s.rush>0)parts.push("Happy hour: twice the customers, so the same lag means twice the wrong prices.");
+  if(outs.some(r=>r.kind==="conflict"&&r.t1==null))parts.push("Both managers changed the price at once. Watch the two cards cross: each board keeps the change with the later time (last write wins), so one change disappears and nobody is told.");
+  if(!parts.length){
+    if(c.at!==s.P&&s.my&&v.p!==s.my.price&&s.my.price===tr&&c.mode!=="ryw")parts.push(`The owner, at Shop ${c.at}, set $${s.my.price}, but ${c.at}'s board still says $${v.p}: “did my change get lost?” Read your own writes fixes that for the owner only.`);
+    else if(c.mode==="ryw"&&c.at!==s.P&&s.lag())parts.push(`The owner at Shop ${c.at} sees their own $${s.my?s.my.price:tr} (checked with the master board), while customers there still pay $${s.board[Rk].price} until the card lands. Read-your-writes protects the writer, not everyone.`);
+    else if(c.mode==="sync")parts.push(s.pend?`The owner is waiting for Shop ${Rk}'s OK (${fmtS(s.t-s.pend.t)} so far). Customers pay the old price everywhere until it's done, so nobody pays a wrong price; the cost is the owner's wait.`
+      :`Sync copy: every change waits for a round trip (2 × ${c.trip} s${c.ded?"":", plus up to a minute for each courier round"}). Shop ${Rk} is never behind. Try changing the price.`);
+    else if(c.mode==="rfp")parts.push(`Every Shop ${Rk} customer phones the master board for the price: always right, but each order takes ${PHONE} s longer and Shop ${s.P} answers every call.`+(s.lag()?` ${Rk}'s own board is behind, but nobody reads it.`:""));
+    else if(s.lag())parts.push(`Shop ${Rk} is ${fmtS(s.t-s.lagSince)} behind: its board says $${s.board[Rk].price}, the master says $${tr}. Its customers pay the old price: ${s.board[Rk].price>tr?"overcharged":"undercharged"}.`+(s.bag[s.P].length&&!c.ded?" The card is waiting for the shared courier's next round.":""));
+    else parts.push(`Both boards say $${tr}. Change the price and watch Shop ${Rk} fall behind: ${c.ded?"the card leaves at once":"the card waits for the courier's next round, up to a minute"}, then the ${c.trip} s trip.`+(c.mode==="ryw"?" Move the owner to Shop B to see read-your-own-writes.":""))}
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<6000)t=msg+" "+t;$("caption").textContent=t;
+  const act=outs.filter(r=>r.t1==null),ic=$("ichip");ic.hidden=!act.length;if(act.length){ic.className="chip "+(act.some(r=>r.kind==="fall"||r.kind==="split")?"over":"cap");ic.textContent=act.map(r=>KIND[r.kind].ic).join(" ")+" "+act.length+" incident"+(act.length>1?"s":"")}
+  const st=s.st;$("sW").textContent=st.wrong;$("sWb").textContent=`${st.over} overcharged · ${st.under} undercharged · of ${st.sold} sold`;
+  $("sM").textContent=money(s.cost(st));$("sMb").textContent=`${money(st.over*VOUCH)} vouchers · ${money(st.underUSD)} undercharged · ${st.away} sale${st.away===1?"":"s"} turned away`;
+  const lg=s.lag();$("sL").textContent=lg?fmtS(s.t-s.lagSince):"in sync";$("sL").style.color=lg?"var(--amber)":"var(--acc)";
+  $("sO").textContent=s.pend?"waiting "+fmtS(s.t-s.pend.t):s.lastWait==null?"—":s.lastWait<.5?"0 s":fmtS(s.lastWait);$("sO").style.color=s.pend?"var(--amber)":"";
+  $("sOb").textContent=c.mode==="sync"?"sync: done when B's OK is back":"from click to done";
+  const fc=(c.ded?COURIER:0)+(c.mode==="rfp"||c.mode==="ryw"?LINE:0);$("sF").textContent=money(fc)+"/mo";
+  $("sFb").textContent=fc?[c.ded&&"courier $200",(c.mode==="rfp"||c.mode==="ryw")&&"phone line $80"].filter(Boolean).join(" · "):"no fixes bought"}
+
+// ---------- controls
+function syncUI(){const on=(sel,f)=>document.querySelectorAll(sel).forEach(b=>b.setAttribute("aria-pressed",f(b)));
+  on("[data-mode]",b=>b.dataset.mode===UI.mode);on("[data-ded]",b=>(b.dataset.ded==="1")===UI.ded);on("[data-split]",b=>b.dataset.split===UI.split);on("[data-at]",b=>b.dataset.at===UI.at);
+  $("trip").value=UI.trip;$("tripo").textContent=UI.trip+" s"}
+const live=()=>{Object.assign(sim.cfg,UI);syncUI();explain()};
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{UI.mode=b.dataset.mode;live()});
+document.querySelectorAll("[data-ded]").forEach(b=>b.onclick=()=>{UI.ded=b.dataset.ded==="1";live()});
+document.querySelectorAll("[data-split]").forEach(b=>b.onclick=()=>{UI.split=b.dataset.split;live()});
+document.querySelectorAll("[data-at]").forEach(b=>b.onclick=()=>{UI.at=b.dataset.at;live()});
+document.querySelectorAll("[data-price]").forEach(b=>b.onclick=()=>{const e=sim.write(+b.dataset.price);if(e){msg=e;msgT=performance.now()}else msg="";explain()});
+$("trip").oninput=()=>{UI.trip=+$("trip").value;live()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",surp);nextSurp=surp?sim.t+10:null};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();warm(20);playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"The copy falls behind",d:"Async copy, shared courier (one round a minute).",try:"The owner has just dropped the Margherita to $12. A's board changed at once; the card waits for the courier's round, then rides over. Until it lands, B's customers pay $15: red receipts. Watch “Replica behind by”.",cfg:{},act:12},
+ {t:"Hire a dedicated courier",d:"Same, with a courier who leaves at once ($200 / month).",try:"Click $15, then $12, under Owner sets price. The card leaves at once, so B is behind only for the trip. Drag Road trip to 5 s, then 60 s: the lag shrinks but never reaches zero.",cfg:{ded:true},act:12},
+ {t:"Wait for B: sync copy",d:"The change isn't done until B sends back OK.",try:"Watch the card ride to B and the green OK ride back before A's board changes. No red receipts, but look at “Owner's wait”. Then draw incidents until the road closes and try to change the price.",cfg:{mode:"sync",ded:true},act:12},
+ {t:"B phones A",d:"Read from the primary: B asks A for every price.",try:"B's board is behind, yet every receipt is green: customers wait on the phone (☎, +20 s each) and the line costs $80 / month. Watch the call bounce along the phone line.",cfg:{mode:"rfp"},act:12},
+ {t:"The owner at Shop B",d:"Async copy; the owner stands at B.",try:"The owner phoned in $12 and looks up: B's board still says $15. Now click Read your own writes and set $15 again: the owner sees the new price at once while customers still pay the old one until the card lands.",cfg:{at:"B"},act:12},
+ {t:"The road closes",d:"Async copy. Road and phone line cut for 5 minutes.",try:"20 s in, the owner changes the price and B goes stale. Switch During a split between Keep B selling and Stop B selling and compare wrong prices with lost sales. Then click Sync copy and try to change the price.",cfg:{ded:true},inc:"split"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));Object.assign(UI,{mode:"async",ded:false,trip:UI.trip,split:"keep",at:"A"},st.cfg);
+    syncUI();newSim();warm(20);if(st.act)sim.write(st.act);if(st.inc)fire(st.inc);surp=false;$("surp").setAttribute("aria-pressed",false);msg="";
+    playing=true;$("play").textContent="❚❚ Pause";explain()}});
+syncUI();newSim();warm(20);sim.write(12);
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h;checkOuts()}}
+  render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>“Order ready!” · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza kitchen that must tell four listeners (the counter, the pickup screen, a text-message service and a loyalty-points system) every time an order is ready. Switch between the kitchen phoning everyone and a shared order board where each listener keeps its own bookmark, send delivery tickets to one driver or to all three, add a new listener that replays history, draw incidents such as an outage, a burst of 50 orders, a crash mid-message or a poison message, and read blameless postmortems. Teaches messaging and events: tight vs loose coupling, message queues and competing consumers, publish/subscribe, Kafka-style logs, offsets, consumer lag, replay, at-least-once delivery, idempotent consumers and dead-letter queues.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}.note a,.caption a{color:var(--blue)}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.flow{stroke-dasharray:5 6;animation:flow 1.1s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1.2s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+.pic.play .ho{animation:fadeout .4s ease forwards;animation-delay:var(--d,0s)}@keyframes fadeout{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.ho{opacity:0}.draw{stroke-dashoffset:0}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+.rng{display:flex;align-items:center;gap:8px}.rng output{min-width:96px;font-weight:700;font-variant-numeric:tabular-nums}
+.slide{transform:none}.pic.play .slide{animation:slide 2.2s cubic-bezier(.3,.7,.3,1) forwards;animation-delay:var(--d,0s)}@keyframes slide{to{transform:translateX(280px)}}
+@media (prefers-reduced-motion:reduce){.slide{transform:translateX(280px)}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 11 · Messaging and events</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 11 · Act 3 · The second shop</div><h1>“Order ready!”</h1>
+<p class="lede">When a pizza is ready, four places need to know: the counter, the pickup screen, the text-message service and the loyalty-points system. At first the kitchen phones each one in turn and waits for an answer. So the evening the text service goes down, the whole kitchen stops.</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Calling vs announcing <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Left: the kitchen phones four listeners; the text service is down and the kitchen is stuck. Right: the kitchen pins a note to a board that the four listeners read; the text service is down but the kitchen keeps cooking.">
+   <line x1="180" y1="8" x2="180" y2="182" stroke="#263247"/>
+   <g font-size="12.5" font-weight="700" text-anchor="middle" fill="#e2e8f0"><text x="90" y="22">Calling everyone</text><text x="270" y="22">Announcing</text></g>
+   <g stroke="#3a4a63" stroke-width="2"><line x1="66" y1="96" x2="140" y2="45"/><line x1="66" y1="96" x2="140" y2="78"/><line x1="66" y1="96" x2="140" y2="111"/><line x1="66" y1="96" x2="140" y2="144"/>
+    <line class="flow" x1="236" y1="96" x2="256" y2="96"/><line x1="292" y1="96" x2="320" y2="45"/><line x1="292" y1="96" x2="320" y2="78"/><line x1="292" y1="96" x2="320" y2="111"/><line x1="292" y1="96" x2="320" y2="144"/></g>
+   <line class="hl" style="--d:.5s" x1="66" y1="96" x2="140" y2="111" stroke="#f87171" stroke-width="2.5"/>
+   <rect x="14" y="78" width="52" height="36" rx="8" fill="#182131" stroke="#263247"/><text x="40" y="102" text-anchor="middle" font-size="18">👩‍🍳</text>
+   <rect x="196" y="78" width="40" height="36" rx="8" fill="#182131" stroke="#263247"/><text x="216" y="102" text-anchor="middle" font-size="17">👩‍🍳</text>
+   <rect x="256" y="70" width="36" height="52" rx="6" fill="#151c2a" stroke="#3a4a63"/><text x="274" y="101" text-anchor="middle" font-size="16">📌</text>
+   <g font-size="15"><text x="144" y="50">🧾</text><text x="144" y="83">📺</text><text x="144" y="116">📱</text><text x="144" y="149">⭐</text><text x="324" y="50">🧾</text><text x="324" y="83">📺</text><text x="324" y="116">📱</text><text x="324" y="149">⭐</text></g>
+   <g class="hl" style="--d:.5s" font-size="15" font-weight="700" fill="#f87171"><text x="164" y="117">✕</text><text x="344" y="117">✕</text></g>
+   <text class="hl" style="--d:1.1s" x="90" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f87171">⏳ rings… kitchen stops</text>
+   <text class="hl" style="--d:1.1s" x="270" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#4ade80">🍕 keeps cooking</text>
+  </svg>
+  <p class="def">An <b>event</b> is a short note that something happened: “Order #12 ready”. The kitchen is the <b>producer</b>; the places that care are <b>consumers</b>, or listeners. Phoning each one and waiting is <b>tight coupling</b>: if one can't answer, the caller is stuck. Pinning the note to a board that holds messages, a <b>message broker</b>, is <b>loose coupling</b>.</p>
+  <p class="ex"><b>Example:</b> the text service is down. Calling: the kitchen stands at the phone and stops cooking. Announcing: the kitchen pins “Order #12 ready” and goes back to the oven; the text service reads it when it's back.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Queue vs publish/subscribe <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Top: three delivery tickets each go to a different driver. Bottom: one order-ready event goes to all four listeners.">
+   <text x="14" y="20" font-size="12" font-weight="700" fill="#e2e8f0">Queue: each ticket → one driver</text>
+   <g fill="#f1f5f9"><rect x="16" y="36" width="26" height="32" rx="3"/><rect x="48" y="36" width="26" height="32" rx="3"/><rect x="80" y="36" width="26" height="32" rx="3"/></g>
+   <g font-size="10" font-weight="700" fill="#0b0f16" text-anchor="middle"><text x="29" y="56">#7</text><text x="61" y="56">#8</text><text x="93" y="56">#9</text></g>
+   <g stroke="#60a5fa" stroke-width="2" fill="none"><path class="draw" style="--d:.2s" d="M29 68 Q120 90 222 40"/><path class="draw" style="--d:.6s" d="M61 68 Q140 80 222 62"/><path class="draw" style="--d:1s" d="M93 68 Q150 84 222 84"/></g>
+   <g font-size="16"><text x="226" y="46">🛵</text><text x="226" y="68">🛵</text><text x="226" y="90">🛵</text></g>
+   <g font-size="11" fill="#60a5fa" font-weight="700"><text class="hl" style="--d:.8s" x="252" y="44">#7</text><text class="hl" style="--d:1.2s" x="252" y="66">#8</text><text class="hl" style="--d:1.6s" x="252" y="88">#9</text></g>
+   <line x1="10" y1="102" x2="350" y2="102" stroke="#263247"/>
+   <text x="14" y="120" font-size="12" font-weight="700" fill="#e2e8f0">Publish/subscribe: everyone gets a copy</text>
+   <rect x="16" y="136" width="52" height="34" rx="4" fill="#f1f5f9"/><text x="42" y="157" text-anchor="middle" font-size="10" font-weight="700" fill="#0b0f16">#7 ready</text>
+   <g stroke="#2dd4bf" stroke-width="2" fill="none"><path class="draw" style="--d:.3s" d="M68 153 L150 160"/><path class="draw" style="--d:.3s" d="M68 153 Q150 130 200 156"/><path class="draw" style="--d:.3s" d="M68 153 Q170 120 250 156"/><path class="draw" style="--d:.3s" d="M68 153 Q190 110 300 156"/></g>
+   <g font-size="15"><text x="152" y="170">🧾</text><text x="202" y="170">📺</text><text x="252" y="170">📱</text><text x="302" y="170">⭐</text></g>
+   <g class="hl" style="--d:1.3s" font-size="10" fill="#2dd4bf" font-weight="700"><text x="152" y="186">#7</text><text x="202" y="186">#7</text><text x="252" y="186">#7</text><text x="302" y="186">#7</text></g>
+  </svg>
+  <p class="def">In a <b>message queue</b> each message goes to exactly one worker: the workers take turns at one pile, <b>competing consumers</b>. In <b>publish/subscribe</b> every subscriber gets every event on a <b>topic</b>, a named stream such as “orders ready”. Workers that share one pile are a <b>consumer group</b>.</p>
+  <p class="ex"><b>Example:</b> delivery ticket #7 needs one driver, not three. “Order #7 ready” needs the counter, the screen, the text service and the points system all to hear it.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · The board, bookmarks and replay <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Eight event cards pinned in order. The pickup screen's bookmark is on the newest card, loyalty points' bookmark is three behind, and a new weekly report starts at the first card and slides to the end.">
+   <g fill="#f1f5f9"><rect x="20" y="18" width="34" height="40" rx="3"/><rect x="60" y="18" width="34" height="40" rx="3"/><rect x="100" y="18" width="34" height="40" rx="3"/><rect x="140" y="18" width="34" height="40" rx="3"/><rect x="180" y="18" width="34" height="40" rx="3"/><rect x="220" y="18" width="34" height="40" rx="3"/><rect x="260" y="18" width="34" height="40" rx="3"/><rect class="hl" style="--d:.2s" x="300" y="18" width="34" height="40" rx="3"/></g>
+   <g font-size="10.5" font-weight="700" fill="#0b0f16" text-anchor="middle"><text x="37" y="42">#1</text><text x="77" y="42">#2</text><text x="117" y="42">#3</text><text x="157" y="42">#4</text><text x="197" y="42">#5</text><text x="237" y="42">#6</text><text x="277" y="42">#7</text><text class="hl" style="--d:.2s" x="317" y="42">#8</text></g>
+   <text x="342" y="14" text-anchor="end" font-size="10" fill="#8b9ab3">newest →</text>
+   <g stroke="#263247"><line x1="20" y1="84" x2="334" y2="84"/><line x1="20" y1="114" x2="334" y2="114"/><line x1="20" y1="144" x2="334" y2="144"/></g>
+   <g font-size="13"><text x="0" y="89">📺</text><text x="0" y="119">⭐</text><text class="hl" style="--d:.6s" x="0" y="149">📊</text></g>
+   <path d="M317 76 l7 8 l-7 8 l-7 -8z" fill="#2dd4bf"/><text x="304" y="88" text-anchor="end" font-size="10.5" fill="#4ade80">up to date</text>
+   <path d="M197 106 l7 8 l-7 8 l-7 -8z" fill="#a78bfa"/><text x="210" y="118" font-size="10.5" fill="#fbbf24">3 behind (lag)</text>
+   <g class="hl" style="--d:.6s"><g class="slide" style="--d:1.2s"><path d="M37 136 l7 8 l-7 8 l-7 -8z" fill="#cbd5e1"/></g></g>
+   <text class="hl" style="--d:.6s" x="60" y="166" font-size="10.5" fill="#cbd5e1">new listener starts at #1 and reads it all: replay</text>
+   <text x="180" y="184" text-anchor="middle" font-size="10.5" fill="#8b9ab3">cards stay after they're read, for 7 days (retention)</text>
+  </svg>
+  <p class="def">A <b>log</b> is a board where events stay pinned in order for a set time, its <b>retention</b>; reading doesn't remove them. Each listener keeps its own bookmark, its <b>offset</b>: how far it has read. How far that is behind the newest event is its <b>consumer lag</b>. A new listener can start from the first card: <b>replay</b>. Big systems split one topic into several boards read side by side, <b>partitions</b>.</p>
+  <p class="ex"><b>Example:</b> the pickup screen has read up to #8. Loyalty points, slower, is on #5: 3 behind, and nobody minds. A new weekly report starts at #1 and reads the whole evening.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · Repeats and bad messages <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Top: the text service sends a text for order 12, crashes before moving its bookmark, and on restart sends the same text again; with a memory of texted orders it skips it. Bottom: a poison message fails three tries and goes to the problem tray, and the next orders flow on.">
+   <g fill="#182131" stroke="#263247"><rect x="8" y="12" width="78" height="40" rx="7"/><rect class="hl" style="--d:.4s" x="96" y="12" width="78" height="40" rx="7"/><rect class="hl" style="--d:.8s" x="184" y="12" width="78" height="40" rx="7"/><rect class="hl" style="--d:1.2s" x="272" y="12" width="80" height="40" rx="7"/></g>
+   <g font-size="10.5" text-anchor="middle"><text x="47" y="29" fill="#e2e8f0">✉️ text #12</text><text x="47" y="44" fill="#4ade80">sent</text>
+    <g class="hl" style="--d:.4s"><text x="135" y="29" fill="#f87171">💥 crash</text><text x="135" y="44" fill="#8b9ab3">before bookmark</text></g>
+    <g class="hl" style="--d:.8s"><text x="223" y="29" fill="#e2e8f0">🔖 still at #11</text><text x="223" y="44" fill="#8b9ab3">reads #12 again</text></g>
+    <g class="hl" style="--d:1.2s"><text x="312" y="29" fill="#f87171">✉️ #12 again</text><text x="312" y="44" fill="#f87171">duplicate</text></g></g>
+   <text class="hl" style="--d:1.7s" x="180" y="74" text-anchor="middle" font-size="11" fill="#4ade80">with a list of orders already texted: “#12? done” → skip ✓</text>
+   <line x1="8" y1="90" x2="352" y2="90" stroke="#263247"/>
+   <rect x="10" y="114" width="46" height="40" rx="3" fill="#fca5a5"/><text x="33" y="138" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b0f16">☠️ #20</text>
+   <g font-size="10.5" fill="#f87171"><text class="hl" style="--d:.3s" x="68" y="130">try 1 ✕</text><text class="hl" style="--d:.7s" x="126" y="130">try 2 ✕</text><text class="hl" style="--d:1.1s" x="184" y="130">try 3 ✕</text></g>
+   <path class="draw" style="--d:1.3s" d="M70 146 L262 146" stroke="#fbbf24" stroke-width="2" fill="none"/>
+   <rect x="266" y="104" width="86" height="58" rx="8" fill="#151c2a" stroke="#fbbf24"/><text x="309" y="122" text-anchor="middle" font-size="11" fill="#fbbf24">🗃️ Problem tray</text>
+   <rect class="hl" style="--d:1.8s" x="292" y="128" width="34" height="28" rx="3" fill="#fca5a5"/><text class="hl" style="--d:1.8s" x="309" y="146" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0b0f16">#20</text>
+   <text class="hl" style="--d:2s" x="12" y="180" font-size="11" fill="#4ade80">#21, #22, #23… flow on</text>
+  </svg>
+  <p class="def">A listener moves its bookmark only after the work is done, so nothing gets skipped. But a crash in between means it reads the same event again: <b>at-least-once delivery</b>. So make repeats harmless: an <b>idempotent</b> listener remembers what it already did (lesson 7). A <b>poison message</b> fails every time; after a few tries it goes to a problem tray, a <b>dead-letter queue</b>, so the rest can flow.</p>
+  <p class="ex"><b>Example:</b> the text service texts order #12 and crashes. On restart it texts #12 again, unless it keeps a list of orders already texted. An order with an unreadable phone number goes to the problem tray instead of blocking every text behind it.</p>
+ </div>
+</div></section>
+
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="5" aria-pressed="true">5×</button><button data-sp="10">10×</button><button data-sp="30">30×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="Animated shop: the kitchen on the left with its line, oven, pass and phone; in the middle the order board with event cards and one bookmark per listener (shown only when the board is in use); on the right four listeners (counter, pickup screen, text service, loyalty points) and an optional weekly report, each with its status and how far behind it is; along the bottom the delivery ticket rail and three scooter drivers."></svg></div></div>
+    <p class="note">White cards are “order ready” events. The board shows the newest 13; a bookmark further back shows ◀. Times are sped up like the other lessons: the kitchen still turns out at most one pizza every 15 s (the oven, lesson 1), and a phone call of 1 to 3 s stands for a much longer one.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="How the kitchen tells everyone"><span class="lbl">Kitchen</span>
+        <button class="pol" data-mode="A">📞 Kitchen calls everyone<small>$0 · waits for each answer</small></button>
+        <button class="pol" data-mode="B">📌 Shared order board<small>$150 / month · a message broker</small></button></div>
+      <div class="row" role="group" aria-label="Options"><span class="lbl">Options</span>
+        <button class="pol" data-fx="dedupe">Remember who was texted<small>$10 / month · skip repeats (lesson 7)</small></button>
+        <button class="pol" data-fx="tray">Problem tray<small>$0 · set aside after 3 failed tries</small></button>
+        <button class="pol" data-fx="report">Weekly report listener<small>$0 · a brand-new listener</small></button></div>
+      <div class="row" role="group" aria-label="Delivery tickets"><span class="lbl">Delivery tickets</span>
+        <button class="pol" data-bc="0">One driver per ticket<small>a work queue</small></button>
+        <button class="pol" data-bc="1">Every driver gets every ticket<small>publish/subscribe: wrong here</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws the next one about 45 shop-seconds after the last one ends</span></div>
+      <p class="note">3 orders a minute; 1 in 3 is a delivery. Listeners take 1 s (counter, screen), 2 s (texts) and 3 s (points) per event. Money is illustrative: a customer who walks out of the line is a lost $15 sale; a counter, screen or text notice more than 1 minute late costs $2 (the customer waits and the pizza cools); a duplicate text $0.50 (the fee and an annoyed customer); a wasted delivery trip $3.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Orders lost (walked out of the line)</span><strong id="sL" style="color:var(--red)">0</strong><small id="sLb">kitchen stuck 0 s</small></div>
+  <div class="stat"><span>Money lost (illustrative)</span><strong id="sM" style="color:var(--red)">$0</strong><small id="sMb"></small></div>
+  <div class="stat"><span>Late notices (counter, screen, texts)</span><strong id="sN">0</strong><small id="sNb">0 duplicate texts</small></div>
+  <div class="stat"><span>Furthest behind now (events)</span><strong id="sG">0</strong><small id="sGb"></small></div>
+  <div class="stat"><span>Your setup costs</span><strong id="sF">$0/mo</strong><small id="sFb"></small></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>The kitchen used to phone everyone about every pizza and wait, so one listener that couldn't answer stopped the kitchen. Now it pins “Order ready” to a board and goes back to the oven. Each listener reads at its own pace and keeps its own bookmark, so it can be slow, restart or join late and still catch up. Delivery tickets still go to one driver each. Repeated texts are skipped, and a bad order goes to the problem tray.</p></div>
+  <div class="card"><div class="tag">In software</div><p>Direct synchronous calls are <b>tight coupling</b>; publishing <b>events</b> to a <b>broker</b> decouples producers from consumers. A <b>message queue</b> (RabbitMQ, Amazon SQS) hands each message to one of several <b>competing consumers</b>; <b>publish/subscribe</b> gives every subscriber a copy. <b>Log-based messaging</b> (Kafka) keeps <b>topics</b> split into <b>partitions</b>, and each <b>consumer group</b> tracks its own <b>offsets</b>, so <b>retention</b> allows <b>replay</b>; order is kept per partition, so give one order's events the same key. Watch <b>consumer lag</b>. Delivery is usually <b>at-least-once</b>, so make consumers <b>idempotent</b>, and send <b>poison messages</b> to a <b>dead-letter queue</b>.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Announce events instead of calling everyone. Let each listener keep its own place, and make repeats harmless.</p></div>
+</section>
+<nav class="pn"><a href="warehouse.html">← Lesson 10: The shared warehouse</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const BAKE=15,PRICE=15,DEM=3,PASS=3,PAT=120,LATE=60,TRIP=60,DELIV=1/3,RETRY=2,CRASH=20,WIN=13;
+const COST={late:2,dup:.5,trip:3},FXC={dedupe:10,tray:0,report:0},BOARD=150;
+const LS=[{k:"counter",ic:"🧾",name:"Counter",svc:1,face:1,col:"#60a5fa"},{k:"screen",ic:"📺",name:"Pickup screen",svc:1,face:1,col:"#2dd4bf"},
+ {k:"text",ic:"📱",name:"Text service",svc:2,face:1,col:"#f472b6"},{k:"points",ic:"⭐",name:"Loyalty points",svc:3,face:0,col:"#a78bfa"},
+ {k:"report",ic:"📊",name:"Weekly report",svc:.5,face:0,col:"#cbd5e1",opt:1}];
+const money=n=>"$"+(n%1&&n<100?n.toFixed(2):Math.round(n).toLocaleString("en-US"));
+const lc=n=>n.toLowerCase(),pl=(n,w)=>n+" "+w+(n===1?"":"s");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+
+// ---------- simulation (no drawing in here)
+function makeSim(o){const R=Math.random;
+  const s={t:0,mode:o.mode,fx:Object.assign({},o.fx),bc:!!o.bc,log:[],line:[],oven:null,stuck:false,eff:[],tray:[],texted:new Set(),poisonNext:false,poisonEv:null,
+    st:{made:0,lost:0,stuck:0,late:0,dup:0,dupSaved:0,texts:0,wasted:0,deliv:0,fails:0,crashes:0},
+    ph:{q:[],cur:null,li:0,rem:null,ring:0},tk:[],qoff:0,drv:[0,1,2].map(i=>({i,tk:null,rem:0,off:0,waste:false})),lastDup:-99};
+  s.L=LS.map(d=>Object.assign({},d,{up:true,downUntil:0,off:0,cur:null,rem:0,tries:0,crashNext:false,seen:new Set()}));
+  s.on=l=>!l.opt||s.fx.report;s.act=()=>s.L.filter(s.on);s.lag=l=>s.log.length-l.off;
+  s.pass=()=>s.ph.q.filter(e=>e.onPass).length+(s.ph.cur&&s.ph.cur.onPass?1:0);
+  const exp=D=>-Math.log(1-R())*60/D;let next=exp(DEM),seq=0;
+  function emit(burst,deliv){const e={n:s.log.length+1,t:s.t,burst,poison:false,onPass:s.mode==="A"&&!burst};
+    if(s.poisonNext){e.poison=true;s.poisonNext=false;s.poisonEv=e}
+    s.log.push(e);if(deliv)s.tk.push({n:e.n,t:s.t,taken:false,done:false});if(s.mode==="A")s.ph.q.push(e);return e}
+  s.burst=n=>{for(let i=0;i<n;i++)emit(true,false)};
+  function deliver(l,e){const fresh=!l.seen.has(e.n);l.seen.add(e.n);
+    if(l.face&&fresh&&s.t-e.t>LATE)s.st.late++;
+    if(l.k==="text"){if(s.texted.has(e.n)){if(s.fx.dedupe)s.st.dupSaved++;else{s.st.dup++;s.st.texts++;s.lastDup=s.t}}else{s.texted.add(e.n);s.st.texts++}}
+    if(l.crashNext){l.crashNext=false;l.up=false;l.downUntil=s.t+CRASH;s.st.crashes++;return false}
+    return true}
+  // one try at handling event e: ok | retry | skip (problem tray) | crash
+  function attempt(l,e){
+    if(e.poison&&l.k==="text"){l.tries++;s.st.fails++;if(s.fx.tray&&l.tries>=3){s.tray.push(e);e.poison=false;e.trayed=true;l.tries=0;return"skip"}return"retry"}
+    l.tries=0;return deliver(l,e)?"ok":"crash"}
+  function stepB(dt){for(const l of s.act()){if(!l.up)continue;
+    if(l.cur==null){if(l.off<s.log.length){l.cur=l.off;l.rem=l.svc}else continue}
+    l.rem-=dt;if(l.rem>1e-9)continue;
+    const r=attempt(l,s.log[l.cur]);if(r==="retry"){l.rem=RETRY;continue}
+    l.cur=null;if(r!=="crash")l.off++}}
+  function stepA(dt){const p=s.ph;
+    if(!p.cur){if(!p.q.length)return;p.cur=p.q.shift();p.li=0;p.rem=null;p.ring=0}
+    const ls=s.act();
+    while(p.li<ls.length&&ls[p.li].off>=p.cur.n)p.li++;
+    if(p.li>=ls.length){p.cur.onPass=false;p.cur=null;return}
+    const l=ls[p.li];
+    if(!l.up){p.ring+=dt;p.rem=null;return}
+    if(p.rem==null){p.rem=l.svc;p.ring=0}
+    p.rem-=dt;if(p.rem>1e-9)return;
+    const r=attempt(l,p.cur);
+    if(r==="retry"){p.rem=RETRY;return}
+    p.rem=null;if(r==="crash")return;// no answer: the kitchen rings again until it's back
+    l.off=p.cur.n;p.li++}
+  function kitchen(dt){
+    while(s.t>=next){s.line.push({id:++seq,arr:s.t,deliv:R()<DELIV});next+=exp(DEM)}
+    for(let i=s.line.length-1;i>=0;i--)if(s.t-s.line[i].arr>PAT){s.line.splice(i,1);s.st.lost++}
+    const ov=s.oven;s.stuck=false;
+    if(ov){if(ov.rem>0)ov.rem-=dt;
+      if(ov.rem<=0){if(s.mode==="A"&&s.pass()>=PASS){s.st.stuck+=dt;s.stuck=true}else{s.oven=null;s.st.made++;emit(false,ov.o.deliv)}}}
+    if(!s.oven&&s.line.length)s.oven={o:s.line.shift(),rem:BAKE}}
+  function drivers(dt){for(const d of s.drv){
+    if(d.tk){const b=d.rem;d.rem-=dt;if(b>TRIP/2&&d.rem<=TRIP/2){if(d.tk.done){d.waste=true;s.st.wasted++}else{d.tk.done=true;s.st.deliv++}}if(d.rem<=0){d.tk=null;d.waste=false}continue}
+    let t=null;
+    if(s.bc){if(d.off<s.tk.length)t=s.tk[d.off++]}
+    else{while(s.qoff<s.tk.length&&s.tk[s.qoff].taken)s.qoff++;if(s.qoff<s.tk.length)t=s.tk[s.qoff++]}
+    if(t){t.taken=true;d.tk=t;d.rem=TRIP}}}
+  s.waiting=()=>s.bc?Math.max(...s.drv.map(d=>s.tk.length-d.off)):s.tk.filter(t=>!t.taken).length;
+  s.step=dt=>{s.t+=dt;s.eff=s.eff.filter(e=>{if(e.until>s.t)return true;if(e.end)e.end(s);return false});
+    for(const l of s.L)if(!l.up&&s.t>=l.downUntil)l.up=true;
+    kitchen(dt);if(s.mode==="A")stepA(dt);else stepB(dt);drivers(dt)};
+  s.setMode=m=>{if(m===s.mode)return;s.mode=m;const p=s.ph;
+    if(m==="B"){p.q=[];p.cur=null;s.log.forEach(e=>e.onPass=false);s.L.forEach(l=>{l.cur=null})}
+    else{const lo=Math.min(...s.act().map(l=>l.off));s.L.forEach(l=>{if(l.cur!=null){l.cur=null}});p.q=s.log.slice(lo);p.cur=null}};
+  s.setFx=(k,v)=>{s.fx[k]=v;if(k==="report"){const l=s.L[4];l.cur=null;l.rem=0;l.seen=new Set();l.off=v&&s.mode==="B"?0:s.log.length}};
+  s.setBc=v=>{if(v===s.bc)return;s.bc=v;if(v)s.drv.forEach(d=>d.off=s.qoff)};
+  return s}
+
+// ---------- incident cards and postmortem text (x = setup when the trouble ended)
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const Lk=(s,k)=>s.L.find(l=>l.k===k);
+function down(s,k,dur){const l=Lk(s,k);l.up=false;l.downUntil=Math.max(l.downUntil,s.t+dur);l.cur=null;return{}}
+const DECK=[
+ {k:"textdown",ic:"📵",t:"The text service goes down",d:"Its phone company has an outage. For 5 minutes it can't answer or send anything.",dur:300,go:s=>down(s,"text",300)},
+ {k:"burst",ic:"🎉",t:"50 orders ready at once",d:"A school party order: the catering oven finishes 50 pizzas in one go, on top of the normal orders.",dur:120,go:s=>{s.burst(50);return{}}},
+ {k:"screen",ic:"🔄",t:"The pickup screen reboots",d:"An update restarts the pickup screen. It's gone for 1 minute.",dur:60,go:s=>down(s,"screen",60)},
+ {k:"crash",ic:"💥",t:"Text service crashes mid-message",d:"It sends a text, then crashes before it can note that it did. It's back 20 s later.",dur:60,go:s=>{Lk(s,"text").crashNext=true;return{}}},
+ {k:"poison",ic:"☠️",t:"A message that always fails",d:"The next order has a phone number the text service can't read. Every try fails the same way. Without a problem tray, someone removes it by hand after 3 minutes.",dur:180,
+  go:()=>({end:s=>{const e=s.poisonEv;if(e&&e.poison){e.poison=false;e.hand=true}if(s.poisonNext)s.poisonNext=false}}),pre:s=>{s.poisonNext=true}}];
+const SW_COUPLE="Synchronous calls tie the producer to every consumer being up and fast: tight coupling. Publishing events to a message broker decouples them: a consumer that's down or slow just builds consumer lag and catches up from its committed offset.";
+const KIND={
+ textdown:{what:()=>"The text service was down for 5 minutes.",
+  root:(x,d)=>x.mode==="A"?`The kitchen phoned every listener in turn about each pizza and waited for each answer. The text service couldn't answer, so the phone kept ringing, pizzas piled up on the pass and the kitchen stopped cooking for ${fmtS(d.stuck)}. One listener being down stopped the whole shop: tight coupling.`:"The kitchen pinned each event to the board and kept cooking. The text service's bookmark stayed where it was while it was down, so nothing was lost: when it came back it read everything it had missed, in order. Customers got those texts late, but the counter and the pickup screen never noticed.",
+  prev:x=>x.mode==="A"?"Announce instead of calling: a shared order board ($150 a month) lets the kitchen pin each event and move on. At the very least, a timeout on each call (lesson 10).":"Working as designed. For long outages, a second text provider, and an alert when the text service falls more than a few events behind.",sw:SW_COUPLE},
+ burst:{what:()=>"A party order made 50 pizzas ready at once, on top of the normal orders.",
+  root:(x,d,r)=>x.mode==="A"?`The kitchen phoned every listener about each of the 50 pizzas, one after another, about 7 s each: nearly 6 minutes of calls. Normal pizzas queued on the pass behind them, and the kitchen was stuck for ${fmtS(d.stuck)}.`:`The board took all 50 events at once and the kitchen never waited. Each listener read at its own pace: the counter and screen (1 s each) caught up within a minute, loyalty points (3 s each) last. The furthest behind reached ${r.lag} and came back to 0.`+(d.late?` The text service (2 s each) needed over a minute for the last ones, so ${d.late} notices were late.`:""),
+  prev:x=>x.mode==="A"?"A shared order board ($150 a month): it's a buffer between the kitchen and slow listeners.":"Working as designed. If late texts matter, run two text workers that share one bookmark (a consumer group) to read twice as fast.",
+  sw:"A broker as a buffer (load levelling). Consumer lag, how many messages a consumer is behind, is the number to watch and alert on. To read faster, add consumers to the group: one per partition at most."},
+ screen:{what:()=>"The pickup screen rebooted and was gone for 1 minute.",
+  root:x=>x.mode==="A"?"The kitchen waited on the phone for the screen to come back before it could tell anyone else, so the text service and loyalty points heard late too, and pizzas waited on the pass.":"The screen's bookmark stayed on the board. After the reboot it read the events it had missed, in order, and showed them. Nobody else noticed.",
+  prev:x=>x.mode==="A"?"A shared order board ($150 a month): a listener that restarts picks up from its own bookmark.":"Working as designed.",
+  sw:"A consumer restart. The committed offset is stored with the log (Kafka keeps each consumer group's offsets in the broker), so a consumer resumes exactly where it left off."},
+ crash:{what:()=>"The text service sent a text, then crashed before it could record that it had. It was back 20 s later.",
+  root:(x,d)=>x.dedupe?"The crash left the bookmark behind, so the text service read that order again. But first it checked its list of orders already texted, found it there, and skipped it: no duplicate.":"The text service moves its bookmark only after the text has gone out, so it never skips an order. But a crash between sending and moving the bookmark means it reads that order again on restart and texts again"+(d.dup?": the customer got the same text twice.":".")+(x.mode==="A"?" With phone calls it's the same: the kitchen heard no answer, so it called again.":""),
+  prev:x=>x.dedupe?"Working as designed.":"Make repeats harmless: remember which orders were already texted ($10 a month) and skip them, like the order number check in lesson 7.",
+  sw:"At-least-once delivery: commit the offset after the work, and a crash in between causes a redelivery. Exactly-once is not something the network gives you for free, so make consumers idempotent: store processed message IDs, or pass an idempotency key to the SMS provider."},
+ poison:{what:(r,x)=>"One order had a phone number the text service couldn't read, so every try failed.",
+  root:(x,d)=>d.tray?"After 3 failed tries the text service put that order in the problem tray and went on to the next one. One customer got no text, and someone can fix it from the tray.":(x.mode==="A"?"The kitchen kept calling the text service about the same order, and it kept failing, so the kitchen couldn't move on: it was stuck until someone removed the order by hand.":"The text service kept retrying the same order, so its bookmark couldn't move and every order behind it waited too, until someone removed it by hand after 3 minutes. One bad message blocked all the texts."),
+  prev:(x,d)=>d.tray?"Working as designed. Check the problem tray daily and alert when anything lands in it.":"A problem tray ($0): after 3 failed tries, set the message aside and carry on.",
+  sw:"A poison message. After a few attempts, move it to a dead-letter queue (an SQS redrive policy, a RabbitMQ dead-letter exchange, a Kafka dead-letter topic) and alert on it."}};
+const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));
+
+// ---------- drawing: static layer
+const svg=$("map"),LY=i=>20+i*66,SX=i=>305+i*30;
+const wires=S("g",{},svg),WIRE=LS.map((l,i)=>S("line",{x1:220,y1:292,x2:750,y2:LY(i)+29,stroke:"#3a4a63","stroke-width":"2"},wires));
+const bd=S("g",{},svg);
+S("rect",{x:250,y:20,width:470,height:330,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},bd);
+S("text",{x:264,y:46,"font-size":"15","font-weight":"700",fill:"#e2e8f0"},bd,"📌 Order board");
+S("text",{x:264,y:64,"font-size":"12",fill:"#8b9ab3"},bd,"one shared log · newest on the right · kept 7 days");
+const bdN=S("text",{x:706,y:46,"text-anchor":"end","font-size":"12",fill:"#8b9ab3"},bd,"");
+for(let i=0;i<=WIN;i++)S("rect",{x:SX(i)-13,y:80,width:26,height:44,rx:4,fill:"none",stroke:"#263247","stroke-dasharray":"3 3"},bd);
+const BLINK=S("g",{},bd);
+const BM=LS.map((l,i)=>{const y=148+i*36,g=S("g",{},bd);S("text",{x:262,y:y+5,"font-size":"14"},g,l.ic);S("line",{x1:290,y1:y,x2:712,y2:y,stroke:"#263247"},g);
+  const m=S("g",{},g);S("path",{d:"M0 -8 L7 0 L0 8 L-7 0Z",fill:l.col},m);const t=S("text",{y:20,"text-anchor":"middle","font-size":"10.5",fill:"#8b9ab3"},m,"");
+  S("line",{x1:720,y1:y,x2:750,y2:LY(i)+29,stroke:"#3a4a63","stroke-width":"1.5","stroke-dasharray":"4 4"},BLINK);return{g,m,t,x:SX(0),y}});
+const trayT=S("text",{x:264,y:338,"font-size":"12",fill:"#8b9ab3"},bd,"");
+const cardL=S("g",{},bd),callL=S("g",{},svg);
+// kitchen
+const kBox=S("rect",{x:10,y:20,width:210,height:330,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+S("text",{x:24,y:46,"font-size":"15","font-weight":"700",fill:"#e2e8f0"},svg,"👩‍🍳 Kitchen");
+const kSub=S("text",{x:24,y:64,"font-size":"11.5",fill:"#8b9ab3"},svg,"");
+S("text",{x:24,y:88,"font-size":"12",fill:"#8b9ab3"},svg,"Line");
+const KT=Array.from({length:18},(_,i)=>{const g=S("g",{transform:`translate(${34+(i%6)*30},${108+Math.floor(i/6)*26})`},svg);const p=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:"#f1f5f9"},g);[-4,0].forEach(y=>S("line",{x1:-4,y1:y,x2:4,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},g));return{g,p}});
+const kLine=S("text",{x:24,y:182,"font-size":"12",fill:"#8b9ab3"},svg,"");
+S("rect",{x:24,y:192,width:84,height:62,rx:10,fill:"#182131",stroke:"#263247"},svg);S("text",{x:32,y:208,"font-size":"11.5",fill:"#8b9ab3"},svg,"🔥 Oven");
+const ovP=S("circle",{cx:66,cy:234,r:13,stroke:"#c28a3a","stroke-width":"2"},svg);
+const passBox=S("rect",{x:116,y:192,width:94,height:62,rx:10,fill:"#182131",stroke:"#263247"},svg);S("text",{x:124,y:208,"font-size":"11.5",fill:"#8b9ab3"},svg,"Pass");
+const PP=[0,1,2].map(i=>S("circle",{cx:136+i*28,cy:234,r:10,fill:"#e9a23b",stroke:"#c28a3a","stroke-width":"2"},svg));
+const passX=S("text",{x:204,y:208,"text-anchor":"end","font-size":"11",fill:"#fbbf24"},svg,"");
+S("text",{x:24,y:290,"font-size":"18"},svg,"📞");
+const ph1=S("text",{x:50,y:283,"font-size":"12","font-weight":"700"},svg,""),ph2=S("text",{x:50,y:300,"font-size":"11",fill:"#8b9ab3"},svg,""),ph3=S("text",{x:24,y:322,"font-size":"11",fill:"#8b9ab3"},svg,"");
+const stuckT=S("text",{x:115,y:342,"text-anchor":"middle","font-size":"13","font-weight":"700",fill:"#f87171"},svg,"⛔ KITCHEN STUCK");
+// listeners
+const LB=LS.map((l,i)=>{const y=LY(i),g=S("g",{},svg),b={g};
+  b.box=S("rect",{x:750,y,width:240,height:58,rx:10,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},g);
+  S("text",{x:764,y:y+22,"font-size":"13","font-weight":"700",fill:l.col},g,l.ic+" "+l.name);
+  b.lag=S("text",{x:976,y:y+22,"text-anchor":"end","font-size":"12","font-weight":"700"},g,"");
+  b.st=S("text",{x:764,y:y+40,"font-size":"11.5",fill:"#8b9ab3"},g,"");
+  S("rect",{x:764,y:y+47,width:212,height:3,rx:1.5,fill:"#263247"},g);b.bar=S("rect",{x:764,y:y+47,width:0,height:3,rx:1.5,fill:l.col},g);return b});
+// delivery lane
+S("rect",{x:10,y:366,width:980,height:184,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+S("text",{x:24,y:390,"font-size":"14","font-weight":"700",fill:"#e2e8f0"},svg,"🛵 Delivery tickets");
+const dlM=S("text",{x:976,y:390,"text-anchor":"end","font-size":"12","font-weight":"700"},svg,"");
+S("text",{x:24,y:412,"font-size":"11.5",fill:"#8b9ab3"},svg,"Waiting");
+const DT=Array.from({length:16},(_,i)=>{const g=S("g",{transform:`translate(${34+(i%8)*28},${434+Math.floor(i/8)*30})`},svg);const p=S("rect",{x:-9,y:-12,width:18,height:24,rx:2,fill:"#fde68a"},g);const t=S("text",{y:4,"text-anchor":"middle","font-size":"8.5","font-weight":"700",fill:"#0b0f16"},g,"");return{g,p,t}});
+const dlN=S("text",{x:24,y:508,"font-size":"12",fill:"#8b9ab3"},svg,""),dlW=S("text",{x:24,y:528,"font-size":"12",fill:"#8b9ab3"},svg,"");
+const DR=[0,1,2].map(i=>{const y=424+i*44;S("line",{x1:340,y1:y+6,x2:930,y2:y+6,stroke:"#1c2433","stroke-width":"12","stroke-linecap":"round"},svg);S("text",{x:944,y:y+12,"font-size":"18"},svg,"🏠");
+  const back=S("text",{x:326,y:y+10,"text-anchor":"end","font-size":"11",fill:"#8b9ab3"},svg,"");
+  const g=S("g",{},svg);S("text",{y:12,"text-anchor":"middle","font-size":"19"},g,"🛵");const lb=S("text",{y:-8,"text-anchor":"middle","font-size":"10.5","font-weight":"700"},g,"");return{y,g,lb,back,x:350}});
+
+// ---------- live state
+let sim,cards=new Map(),speed=5,playing=true,outs=[],nextSurp=Infinity,surp=false,incTimer=0,lastDraw="",snap=false,msg="",msgT=0,callX=220,callY=292;
+const UI={mode:"A",fx:{dedupe:false,tray:false,report:false},bc:false};
+const callG=S("g",{opacity:"0"},callL),callC=S("circle",{r:7,fill:"#fbbf24"},callG),callT=S("text",{y:-11,"text-anchor":"middle","font-size":"10.5","font-weight":"700",fill:"#fbbf24"},callG,"");
+function newSim(){cardL.replaceChildren();cards=new Map();outs=[];$("pm").hidden=true;sim=makeSim(UI);snap=true}
+function warm(sec){for(let i=0;i<sec/.1;i++)sim.step(.1);snap=true}
+function makeCard(e){const g=S("g",{},cardL),p=S("rect",{x:-13,y:-22,width:26,height:44,rx:3},g);S("text",{y:-4,"text-anchor":"middle","font-size":e.n>999?"7.5":"9","font-weight":"700",fill:"#0b0f16"},g,"#"+e.n);
+  S("line",{x1:-7,y1:6,x2:7,y2:6,stroke:"#94a3b8","stroke-width":"1.5"},g);S("line",{x1:-7,y1:12,x2:3,y2:12,stroke:"#94a3b8","stroke-width":"1.5"},g);
+  const c={g,p,x:225,y:150,op:0};cards.set(e.n,c);return c}
+function render(rdt){const s=sim,k=reduced||snap?1:Math.min(1,rdt*8),B=s.mode==="B",len=s.log.length,first=Math.max(0,len-WIN);
+  bd.setAttribute("opacity",B?1:0);wires.setAttribute("opacity",B?0:1);
+  // board cards
+  if(B){const keep=new Set();for(let j=first;j<len;j++){const e=s.log[j];keep.add(e.n);const c=cards.get(e.n)||makeCard(e);c.x+=(SX(j-first)-c.x)*k;c.y+=(102-c.y)*k;c.op+=(1-c.op)*(snap?1:Math.min(1,rdt*10));
+      c.g.setAttribute("transform",`translate(${c.x.toFixed(1)},${c.y.toFixed(1)})`);c.g.setAttribute("opacity",c.op.toFixed(2));c.p.setAttribute("fill",e.poison?"#fca5a5":e.trayed?"#64748b":e.burst?"#fef3c7":"#f1f5f9")}
+    for(const[n,c]of cards)if(!keep.has(n)){c.g.remove();cards.delete(n)}
+    s.L.forEach((l,i)=>{const b=BM[i],on=s.on(l),pos=l.off-first;b.g.setAttribute("opacity",on?1:.25);
+      const tx=pos<=0?SX(0)-22:SX(Math.min(WIN,pos)-1);b.x+=(tx-b.x)*k;b.m.setAttribute("transform",`translate(${b.x.toFixed(1)},${b.y})`);
+      b.t.textContent=!on?"off":pos<0?"◀ #"+l.off:l.off?"#"+l.off:"start";b.t.setAttribute("fill",pos<0?"#fbbf24":"#8b9ab3")});
+    bdN.textContent=len+" events pinned";
+    trayT.textContent="🗃️ Problem tray: "+(s.tray.length?s.tray.map(e=>"#"+e.n).join(", "):"empty");trayT.setAttribute("fill",s.tray.length?"#fbbf24":"#8b9ab3")}
+  else if(cards.size){cardL.replaceChildren();cards.clear()}
+  // kitchen
+  const q=s.line.length;KT.forEach((t,i)=>{t.g.setAttribute("opacity",i<q?1:0);if(i<q)t.p.setAttribute("fill",s.t-s.line[i].arr>PAT*.6?"#fbbf24":"#f1f5f9")});
+  kLine.textContent=q+" waiting to be cooked"+(q>18?" (+"+(q-18)+")":"");kLine.setAttribute("fill",q>8?"#fbbf24":"#8b9ab3");
+  kSub.textContent=DEM+" orders/min · one pizza per 15 s max";
+  const ov=s.oven;ovP.setAttribute("opacity",ov?1:0);if(ov)ovP.setAttribute("fill",mix("#f3e2b8","#e9a23b",1-Math.max(0,ov.rem)/BAKE));
+  const pc=s.pass();PP.forEach((c,i)=>c.setAttribute("opacity",B?0:i<pc?1:0));
+  const bq=s.ph.q.filter(e=>e.burst).length+(s.ph.cur&&s.ph.cur.burst?1:0);passX.textContent=B?"":bq?"+"+bq+" party":"";
+  passBox.setAttribute("stroke",!B&&pc>=PASS?"#f87171":"#263247");kBox.setAttribute("stroke",s.stuck?"#f87171":"#263247");stuckT.setAttribute("opacity",s.stuck?1:0);
+  const p=s.ph,cl=!B&&p.cur?s.act()[p.li]:null;let cx=220,cy=292,cop=0;
+  WIRE.forEach((w,i)=>{const on=s.on(s.L[i]);w.setAttribute("opacity",on?1:.2);w.setAttribute("stroke",cl&&cl===s.L[i]?(cl.up?"#fbbf24":"#f87171"):"#3a4a63")});
+  if(B){ph1.textContent="pins it to the board";ph1.setAttribute("fill","#4ade80");ph2.textContent="and goes straight back";ph3.textContent="never waits for a listener"}
+  else if(cl){const i=s.L.indexOf(cl);cop=1;callT.textContent="#"+p.cur.n;
+    if(!cl.up){ph1.textContent="ringing… no answer";ph1.setAttribute("fill","#f87171");ph2.textContent=cl.name+" · "+Math.floor(p.ring)+" s";cx=750;cy=LY(i)+29;callC.setAttribute("fill","#f87171");callC.setAttribute("r",6+2*Math.abs(Math.sin(s.t*4)))}
+    else{const u=p.rem==null?0:Math.max(0,Math.min(1,1-p.rem/cl.svc));const failing=p.cur.poison&&cl.k==="text";ph1.textContent=failing?"call fails · try "+(cl.tries+1):"calling "+cl.name;ph1.setAttribute("fill",failing?"#f87171":"#fbbf24");ph2.textContent="about order #"+p.cur.n;
+      cx=220+(750-220)*u;cy=292+(LY(i)+29-292)*u;callC.setAttribute("fill","#fbbf24");callC.setAttribute("r",7)}
+    ph3.textContent=s.ph.q.length?s.ph.q.length+" more pizzas to announce":"waits for each answer"}
+  else{ph1.textContent="idle";ph1.setAttribute("fill","#8b9ab3");ph2.textContent="calls everyone per pizza";ph3.textContent="waits for each answer"}
+  callX+=(cx-callX)*(snap?1:Math.min(1,rdt*12));callY+=(cy-callY)*(snap?1:Math.min(1,rdt*12));callG.setAttribute("transform",`translate(${callX.toFixed(1)},${callY.toFixed(1)})`);callG.setAttribute("opacity",cop);
+  // listeners
+  s.L.forEach((l,i)=>{const b=LB[i],on=s.on(l),lag=s.lag(l);b.g.setAttribute("opacity",on?1:.35);BLINK.children[i].setAttribute("opacity",B&&on?1:0);
+    let st,col="#8b9ab3",stroke="#263247",bw=0;
+    if(!on)st=l.opt?"not added · Options below":"";
+    else if(!l.up){st="DOWN · back in "+clk(Math.max(0,l.downUntil-s.t));col="#f87171";stroke="#f87171"}
+    else if(B&&l.cur!=null){const e=s.log[l.cur];if(e.poison&&l.k==="text"){st="#"+e.n+" failed · retrying (try "+(l.tries+1)+")";col="#f87171";stroke="#f87171"}else{st="reading #"+e.n;bw=1-Math.max(0,l.rem)/l.svc}}
+    else if(!B&&cl===l){st="on the phone · #"+p.cur.n;col="#fbbf24"}
+    else st=l.off?"up to #"+l.off:"waiting for the first event";
+    if(on&&l.up&&lag>8&&stroke==="#263247")stroke="#fbbf24";
+    b.st.textContent=st;b.st.setAttribute("fill",col);b.box.setAttribute("stroke",stroke);b.bar.setAttribute("width",212*Math.max(0,Math.min(1,bw)));
+    b.lag.textContent=on?(lag?lag+" behind":"up to date"):"";b.lag.setAttribute("fill",lag>8?"#fbbf24":lag?"#cbd5e1":"#4ade80")});
+  // deliveries
+  const w=s.waiting(),dq=s.bc?[]:s.tk.filter(t=>!t.taken);
+  DT.forEach((t,i)=>{const show=s.bc?i<Math.min(16,s.tk.length-Math.min(...s.drv.map(d=>d.off))):i<dq.length;t.g.setAttribute("opacity",show?1:0);
+    if(show){const tk=s.bc?s.tk[Math.min(...s.drv.map(d=>d.off))+i]:dq[i];t.t.textContent=tk?"#"+tk.n:""}});
+  dlM.textContent=s.bc?"every driver gets every ticket (publish/subscribe)":"one driver per ticket (work queue)";dlM.setAttribute("fill",s.bc?"#f87171":"#4ade80");
+  dlN.textContent=(s.bc?"most behind: ":"")+w+" waiting · "+s.st.deliv+" delivered";dlW.textContent=s.st.wasted+" wasted trips (door already served)";dlW.setAttribute("fill",s.st.wasted?"#f87171":"#8b9ab3");
+  DR.forEach((z,i)=>{const d=s.drv[i];let tx=350;if(d.tk){const pr=(TRIP-d.rem)/TRIP,u=pr<.5?pr*2:(1-pr)*2;tx=350+570*u}
+    z.x+=(tx-z.x)*k;z.g.setAttribute("transform",`translate(${z.x.toFixed(1)},${z.y})`);
+    z.lb.textContent=d.tk?(d.waste?"#"+d.tk.n+" ✕ already delivered":"#"+d.tk.n):"";z.lb.setAttribute("fill",d.waste?"#f87171":"#fde68a");
+    z.back.textContent=s.bc?(s.tk.length-d.off)+" behind":""});
+  $("clock").textContent="Shop clock "+clk(s.t);snap=false}
+function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
+
+// ---------- incidents and postmortems
+const ctx=()=>({mode:sim.mode,dedupe:sim.fx.dedupe,tray:sim.fx.tray,report:sim.fx.report});
+const maxLag=()=>Math.max(0,...sim.L.filter(l=>sim.on(l)&&!l.opt).map(sim.lag));
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({tray:sim.tray.length},sim.st),lag:0,modes:new Set([sim.mode])};outs.push(r);return r}
+function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(c){if(c.pre)c.pre(sim);const e=c.go(sim);e.k=c.k;e.until=sim.t+c.dur;sim.eff.push(e);begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+45}
+function draw(){const act=new Set(sim.eff.map(e=>e.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=performance.now();return}fire(pick(pool))}
+function checkOuts(){const s=sim,m=maxLag();
+  for(const r of outs.slice()){if(m>r.lag)r.lag=m;r.modes.add(s.mode);if(s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  if(surp&&!s.eff.length&&s.t>=nextSurp)draw()}
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx(),d={};for(const k in st)d[k]=st[k]-p[k];d.tray=sim.tray.length-p.tray;
+  const cost=d.lost*PRICE+d.late*COST.late+d.dup*COST.dup+d.wasted*COST.trip;
+  const rows=[["What happened",K.what(r,x)],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.lost,"order")} lost from the line · kitchen stuck ${fmtS(d.stuck)} · ${pl(d.late,"late notice")} · ${pl(d.dup,"duplicate text")}${d.dupSaved?` (${d.dupSaved} repeat skipped)`:""} · furthest behind: ${r.lag} events · ${money(cost)} lost (illustrative).${r.modes.size>1?" The setup was switched during the incident, so this mixes both.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
+    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · "+(x.mode==="A"?"kitchen calls everyone":"shared order board")+([x.dedupe&&"remembers texts",x.tray&&"problem tray"].filter(Boolean).map(t=>" · "+t).join(""));
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Services go down, restart and get bad data; nobody did anything wrong. The question is how the shop was wired to cope.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=sim,st=s.st,B=s.mode==="B",parts=[],p=s.ph,tx=Lk(s,"text"),rep=s.L[4];
+  if(!B){const cl=p.cur?s.act()[p.li]:null;
+    if(cl&&!cl.up)parts.push(`The kitchen is phoning the ${lc(cl.name)} about order #${p.cur.n}, and nobody answers (${Math.floor(p.ring)} s so far). It can't tell anyone else about later pizzas until it does.`+(s.stuck?` The pass is full (${PASS} pizzas), so the oven can't be emptied: the kitchen has stopped and ${s.line.length} orders wait in line. One listener is down and the whole kitchen is stuck: tight coupling.`:""));
+    else if(cl&&p.cur.poison&&cl.k==="text")parts.push(`The text service can't handle order #${p.cur.n} and fails every time. `+(s.fx.tray?"After 3 tries the kitchen will put it in the problem tray and move on.":"The kitchen keeps calling about it and can't move on.")+(s.stuck?" The pass is full: the kitchen has stopped.":""));
+    else if(s.stuck)parts.push(`The kitchen is still on the phone about earlier pizzas (${p.q.length} more to announce), the pass is full, so it has stopped cooking.`);
+    else parts.push("For every pizza the kitchen phones the counter, the pickup screen, the text service and loyalty points, one by one, and waits for each answer: about 7 s of calls per pizza. It works while everyone answers quickly.");
+    if(s.fx.report)parts.push("The weekly report only hears about pizzas from the moment it was added: with phone calls there's no history to replay.")}
+  else{parts.push("The kitchen pins each event to the board and goes straight back to cooking. Each listener reads at its own pace and keeps its own bookmark.");
+    for(const l of s.act()){const lag=s.lag(l);
+      if(!l.up)parts.push(`The ${lc(l.name)} is down: its bookmark stays at #${l.off} while the board grows (${lag} behind). When it's back it reads from there.`);
+      else if(l.cur!=null&&s.log[l.cur].poison&&l.k==="text")parts.push(`The text service keeps failing on order #${l.cur+1} (try ${l.tries}). `+(s.fx.tray?"After 3 tries it goes to the problem tray.":`Its bookmark can't move, so every text behind it waits too (${lag} behind).`));
+      else if(l.opt&&lag>0)parts.push(`The weekly report started at #1 and is replaying history: ${l.off} of ${s.log.length} read.`);
+      else if(lag>8)parts.push(`${l.name} is ${lag} behind: it reads one event every ${l.svc} s, so it's catching up.`)}}
+  if(s.t-s.lastDup<25)parts.push("The text service just sent a text it had already sent: it crashed before moving its bookmark, so it read that order again. That's at-least-once delivery.");
+  if(s.bc)parts.push(`Delivery tickets are going to every driver, so scooters ride to doors that were already served (${st.wasted} wasted trips). A ticket needs one driver: use a work queue.`);
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<5000)t=msg+" "+t;$("caption").textContent=t;
+  const ic=$("ichip"),downL=s.L.filter(l=>s.on(l)&&!l.up);if(s.stuck||downL.length||s.eff.length){ic.hidden=false;ic.className="chip "+(s.stuck?"over":"cap");ic.textContent=s.stuck?"Kitchen stuck":downL.length?downL[0].name+" down":"Incident"}else ic.hidden=true;
+  const cost=st.lost*PRICE+st.late*COST.late+st.dup*COST.dup+st.wasted*COST.trip;
+  $("sL").textContent=st.lost;$("sLb").textContent="kitchen stuck "+fmtS(st.stuck)+" in all";
+  $("sM").textContent=money(cost);$("sMb").textContent=`orders ${money(st.lost*PRICE)} · late ${money(st.late*COST.late)} · repeats ${money(st.dup*COST.dup)} · trips ${money(st.wasted*COST.trip)}`;
+  $("sN").textContent=st.late;$("sN").style.color=st.late?"var(--amber)":"var(--acc)";$("sNb").textContent=pl(st.dup,"duplicate text")+(st.dupSaved?" · "+st.dupSaved+" skipped":"");
+  const ls=s.act().filter(l=>!l.opt),far=ls.reduce((a,l)=>s.lag(l)>s.lag(a)?l:a,ls[0]),fl=s.lag(far);
+  $("sG").textContent=fl;$("sG").style.color=fl>8?"var(--amber)":"var(--acc)";$("sGb").textContent=(fl?far.name:"everyone up to date")+(s.tray.length?" · tray "+s.tray.length:"")+(s.fx.report?" · report not counted":"");
+  const fc=(B?BOARD:0)+Object.keys(FXC).filter(k=>s.fx[k]).reduce((a,k)=>a+FXC[k],0);
+  $("sF").textContent=money(fc)+"/mo";$("sFb").textContent=[B?"board $150":"phone calls $0",s.fx.dedupe&&"text memory $10",s.fx.tray&&"tray $0",s.fx.report&&"report $0"].filter(Boolean).join(" · ")}
+
+// ---------- controls
+function syncUI(){document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===UI.mode));
+  document.querySelectorAll("[data-fx]").forEach(b=>b.setAttribute("aria-pressed",!!UI.fx[b.dataset.fx]));
+  document.querySelectorAll("[data-bc]").forEach(b=>b.setAttribute("aria-pressed",(b.dataset.bc==="1")===UI.bc))}
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{UI.mode=b.dataset.mode;sim.setMode(UI.mode);syncUI();explain()});
+document.querySelectorAll("[data-fx]").forEach(b=>b.onclick=()=>{const k=b.dataset.fx;UI.fx[k]=!UI.fx[k];sim.setFx(k,UI.fx[k]);syncUI();explain()});
+document.querySelectorAll("[data-bc]").forEach(b=>b.onclick=()=>{UI.bc=b.dataset.bc==="1";sim.setBc(UI.bc);syncUI();explain()});
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=!surp;$("surp").setAttribute("aria-pressed",surp);nextSurp=sim.t+8;explain()};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"Kitchen calls everyone",d:"For every finished pizza, the kitchen phones 4 places, one by one, and waits for each answer.",try:"Watch the amber call dot travel to the Counter, Pickup screen, Text service and Loyalty points in turn. A finished pizza waits on the pass until all four have answered.",mode:"A",warm:60},
+ {t:"The text service goes down",d:"Same setup. The text service stops answering for 5 minutes.",try:"Watch the phone ring with no answer, the pass fill to 3 pizzas and the kitchen turn red: STUCK. The line grows and customers walk out (Orders lost). Set 30× and wait for the postmortem.",mode:"A",warm:30,inc:"textdown"},
+ {t:"A shared order board",d:"The kitchen pins each event to a board and calls nobody. Same outage.",try:"Watch the kitchen keep cooking while the Text service's bookmark stays put and its “behind” count grows. When it's back, it races through what it missed. Compare Orders lost with step 2.",mode:"B",warm:30,inc:"textdown"},
+ {t:"One ticket, one driver",d:"Delivery tickets are different: each one needs exactly one driver.",try:"Click “Every driver gets every ticket” under the map and watch scooters ride to doors already served (wasted trips climb). Then click “One driver per ticket”: a work queue again.",mode:"B",warm:90},
+ {t:"A new listener reads history",d:"The shop adds a weekly report that needs every order since opening.",try:"Watch the Weekly report's bookmark start at the first event (◀) and race to catch up: the board kept everything. Then click “Kitchen calls everyone”, and turn the report off and on: now it only hears new orders.",mode:"B",warm:240,fx:{report:true}},
+ {t:"Repeats and bad messages",d:"The text service crashes right after sending a text.",try:"Watch it restart and send the same text again (duplicate texts goes up). Turn on “Remember who was texted” and click this step again: the repeat is skipped. Then turn on “Problem tray” and draw incidents until you get “A message that always fails”.",mode:"B",warm:30,inc:"crash",keep:1}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));
+    UI.mode=st.mode;UI.bc=false;UI.fx=st.keep?{dedupe:UI.fx.dedupe,tray:UI.fx.tray,report:false}:{dedupe:false,tray:false,report:!!(st.fx&&st.fx.report)};
+    const rep=UI.fx.report;UI.fx.report=false;syncUI();newSim();warm(st.warm);if(rep){UI.fx.report=true;sim.setFx("report",true);syncUI()}
+    if(st.inc)fire(DECK.find(c=>c.k===st.inc));
+    surp=false;$("surp").setAttribute("aria-pressed",false);playing=true;$("play").textContent="❚❚ Pause";explain()}});
+syncUI();newSim();warm(60);
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  render(rdt);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+window.__lab={makeSim,DECK,sim:()=>sim,fire:k=>fire(DECK.find(c=>c.k===k)),post:()=>{for(const r of outs.slice()){outs.splice(outs.indexOf(r),1);postmortem(r)}}};
+// ---- picture guide: play each picture when it scrolls into view, replay on demand
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+}
+</script>
+</body></html>

@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The shared warehouse · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated map of two pizza shops that fetch fresh dough for every pizza from one shared warehouse, with trucks on the roads and cooks who either cook or stand at the door waiting for dough. Drag the warehouse from normal to slow to down, switch on timeouts, a fallback fridge of frozen dough, bulkheads and a circuit breaker, draw incidents such as a stadium rush or an empty fridge, and read blameless postmortems. Teaches shared dependencies, cascading failure, worker pool exhaustion, slow is worse than down, noisy neighbours, bulkheads and fallbacks.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}.note a,.caption a{color:var(--blue)}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.flow{stroke-dasharray:5 6;animation:flow 1.1s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1.2s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+.pic.play .ho{animation:fadeout .4s ease forwards;animation-delay:var(--d,0s)}@keyframes fadeout{to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.ho{opacity:0}.draw{stroke-dashoffset:0}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+.rng{display:flex;align-items:center;gap:8px}.rng output{min-width:96px;font-weight:700;font-variant-numeric:tabular-nums}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 10 · Shared dependencies</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 10 · Act 3 · The second shop</div><h1>The shared warehouse</h1>
+<p class="lede">Both shops get fresh dough for every pizza from one warehouse across town. One evening the warehouse gets slow. Not closed, just slow. Within minutes both shops are jammed: the cooks are all standing at the door waiting for dough instead of cooking.</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Shared dependency <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="One warehouse feeds two shops. The warehouse turns slow and both shops' lines grow.">
+   <rect x="120" y="12" width="120" height="48" rx="9" fill="#151c2a" stroke="#3a4a63" stroke-width="2"/>
+   <rect class="hl" style="--d:.6s" x="120" y="12" width="120" height="48" rx="9" fill="none" stroke="#fbbf24" stroke-width="2.5"/>
+   <text x="180" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#e2e8f0">🏭 Warehouse</text>
+   <text class="ho" style="--d:.6s" x="180" y="51" text-anchor="middle" font-size="11" fill="#4ade80">dough in 10 s</text>
+   <text class="hl" style="--d:.6s" x="180" y="51" text-anchor="middle" font-size="11" fill="#fbbf24">slow: 90 s</text>
+   <g stroke="#3a4a63" stroke-width="2" fill="none"><path class="flow" d="M140 60 L84 112"/><path class="flow" d="M220 60 L276 112"/></g>
+   <g fill="#182131" stroke="#263247" stroke-width="1.5"><rect x="20" y="112" width="128" height="62" rx="9"/><rect x="212" y="112" width="128" height="62" rx="9"/></g>
+   <g font-size="12" font-weight="700" fill="#e2e8f0"><text x="32" y="132">Shop A</text><text x="224" y="132">Shop B</text></g>
+   <g font-size="11" fill="#4ade80" class="ho" style="--d:1.2s"><text x="32" y="160">🧑‍🍳 cooking</text><text x="224" y="160">🧑‍🍳 cooking</text></g>
+   <g font-size="11" fill="#fbbf24" class="hl" style="--d:1.2s"><text x="32" y="152">⏳ cooks wait</text><text x="224" y="152">⏳ cooks wait</text><text x="32" y="167">line grows ↑</text><text x="224" y="167">line grows ↑</text></g>
+   <text class="hl" style="--d:1.8s" x="180" y="96" text-anchor="middle" font-size="11.5" fill="#f87171">one problem, two shops</text>
+  </svg>
+  <p class="def">A <b>shared dependency</b> is something many parts rely on. When it has trouble, the trouble spreads to everything that calls it: a <b>cascading failure</b>.</p>
+  <p class="ex"><b>Example:</b> both shops fetch dough from one warehouse. Nothing is wrong inside either shop, yet when the warehouse slows down, both lines grow at once.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Slow is worse than down <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Left: a down warehouse says no in 2 seconds and the cook goes back to cooking. Right: a slow warehouse keeps all three cooks waiting at the door, and a salad customer waits too.">
+   <line x1="180" y1="10" x2="180" y2="180" stroke="#263247"/>
+   <g font-size="12.5" font-weight="700" text-anchor="middle"><text x="90" y="24" fill="#f87171">Down</text><text x="270" y="24" fill="#fbbf24">Slow</text></g>
+   <rect x="40" y="34" width="100" height="32" rx="7" fill="#2a1416" stroke="#f87171"/><text x="90" y="55" text-anchor="middle" font-size="11.5" fill="#fca5a5">🏭 closed</text>
+   <rect x="220" y="34" width="100" height="32" rx="7" fill="#2a2110" stroke="#fbbf24"/><text x="270" y="55" text-anchor="middle" font-size="11.5" fill="#fbbf24">🏭 open… 90 s</text>
+   <text x="90" y="104" text-anchor="middle" font-size="22">🧑‍🍳</text>
+   <text class="hl" style="--d:.3s" x="90" y="80" text-anchor="middle" font-size="11" fill="#fca5a5">"no" in 2 s</text>
+   <text class="hl" style="--d:.9s" x="90" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#60a5fa">back to cooking</text>
+   <text class="hl" style="--d:.9s" x="90" y="148" text-anchor="middle" font-size="11" fill="#8b9ab3">free for the next order</text>
+   <g font-size="20" text-anchor="middle"><text x="236" y="104">🧑‍🍳</text><text x="270" y="104">🧑‍🍳</text><text x="304" y="104">🧑‍🍳</text></g>
+   <g class="hl" style="--d:.5s"><circle cx="236" cy="97" r="15" fill="none" stroke="#fbbf24" stroke-width="2"/><circle cx="270" cy="97" r="15" fill="none" stroke="#fbbf24" stroke-width="2"/><circle cx="304" cy="97" r="15" fill="none" stroke="#fbbf24" stroke-width="2"/></g>
+   <text class="hl" style="--d:.5s" x="270" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fbbf24">all 3 at the door</text>
+   <text class="hl" style="--d:1.2s" x="270" y="152" text-anchor="middle" font-size="11" fill="#cbd5e1">🥗 needs no dough,</text>
+   <text class="hl" style="--d:1.2s" x="270" y="167" text-anchor="middle" font-size="11" fill="#cbd5e1">but waits too</text>
+  </svg>
+  <p class="def">Each shop has 3 cooks: its <b>workers</b>. A cook waiting at the door can't cook anything else. A <b>down</b> warehouse says “no” at once and the cook moves on. A <b>slow</b> one keeps every cook waiting until none is left: <b>pool exhaustion</b>.</p>
+  <p class="ex"><b>Example:</b> a salad needs no dough at all. But with all 3 cooks waiting for dough, the salad customer waits too, and may walk out.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · Timeout, fallback, circuit breaker <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="A cook waits at the door until a 15 second timer runs out, then takes frozen dough from the fridge and cooks. Below, a breaker opens after three slow fetches, skips the warehouse for 60 seconds, then tries one test call.">
+   <text x="14" y="26" font-size="20">🧑‍🍳</text>
+   <line x1="44" y1="20" x2="190" y2="20" stroke="#263247" stroke-width="8" stroke-linecap="round"/>
+   <line class="draw" style="--d:.1s" x1="44" y1="20" x2="190" y2="20" stroke="#fbbf24" stroke-width="8" stroke-linecap="round"/>
+   <text x="117" y="44" text-anchor="middle" font-size="11" fill="#fbbf24">waiting for dough…</text>
+   <text class="hl" style="--d:1.2s" x="200" y="25" font-size="12" font-weight="700" fill="#e2e8f0">⏱ 15 s: stop</text>
+   <text class="hl" style="--d:1.6s" x="200" y="47" font-size="12" fill="#2dd4bf">🧊 frozen dough</text>
+   <text class="hl" style="--d:2s" x="200" y="67" font-size="12" fill="#60a5fa">🍕 cooking again</text>
+   <line x1="14" y1="84" x2="346" y2="84" stroke="#263247"/>
+   <text x="14" y="101" font-size="12" font-weight="700" fill="#e2e8f0">Circuit breaker</text>
+   <g font-size="11" text-anchor="middle">
+    <rect x="14" y="118" width="96" height="40" rx="8" fill="#182131" stroke="#4ade80"/><text x="62" y="135" fill="#4ade80">closed</text><text x="62" y="150" fill="#8b9ab3">calls go through</text>
+    <rect class="hl" style="--d:.6s" x="132" y="118" width="96" height="40" rx="8" fill="#2a1416" stroke="#f87171"/><text class="hl" style="--d:.6s" x="180" y="135" fill="#f87171">open</text><text class="hl" style="--d:.6s" x="180" y="150" fill="#cbd5e1">skip it for 60 s</text>
+    <rect class="hl" style="--d:1.3s" x="250" y="118" width="96" height="40" rx="8" fill="#2a2110" stroke="#fbbf24"/><text class="hl" style="--d:1.3s" x="298" y="135" fill="#fbbf24">half-open</text><text class="hl" style="--d:1.3s" x="298" y="150" fill="#cbd5e1">one test call</text></g>
+   <text class="hl" style="--d:.6s" x="121" y="115" text-anchor="middle" font-size="10" fill="#8b9ab3">3 slow →</text>
+   <text class="hl" style="--d:1.3s" x="239" y="115" text-anchor="middle" font-size="10" fill="#8b9ab3">60 s →</text>
+   <text class="hl" style="--d:1.8s" x="180" y="178" text-anchor="middle" font-size="11" fill="#8b9ab3">fast again → closed · still slow → open again</text>
+  </svg>
+  <p class="def">A <b>timeout</b> limits how long to wait. A <b>fallback</b> is plan B when a call fails or times out: frozen dough is a bit worse, but it's still pizza (<b>graceful degradation</b>). A <b>circuit breaker</b> spots repeated failures and stops calling for a while, then tests with one call.</p>
+  <p class="ex"><b>Example:</b> after 15 s at the door the cook stops waiting and takes frozen dough. After 3 slow fetches in a row, the shop stops calling the warehouse for 60 s, like a breaker that trips. Lesson 6 showed why hammering a sick service makes it worse.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · Noisy neighbour and bulkheads <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Top: one shared yard of six trucks; Shop A's big order fills all six and Shop B waits. Bottom: a wall reserves three trucks for each shop and Shop B gets its dough.">
+   <text x="14" y="22" font-size="12" font-weight="700" fill="#e2e8f0">One shared yard</text>
+   <g fill="#182131" stroke="#263247"><rect x="14" y="32" width="36" height="30" rx="6"/><rect x="56" y="32" width="36" height="30" rx="6"/><rect x="98" y="32" width="36" height="30" rx="6"/><rect x="140" y="32" width="36" height="30" rx="6"/><rect x="182" y="32" width="36" height="30" rx="6"/><rect x="224" y="32" width="36" height="30" rx="6"/></g>
+   <g fill="#60a5fa" fill-opacity=".3" stroke="#60a5fa"><rect class="hl" style="--d:.2s" x="14" y="32" width="36" height="30" rx="6"/><rect class="hl" style="--d:.35s" x="56" y="32" width="36" height="30" rx="6"/><rect class="hl" style="--d:.5s" x="98" y="32" width="36" height="30" rx="6"/><rect class="hl" style="--d:.65s" x="140" y="32" width="36" height="30" rx="6"/><rect class="hl" style="--d:.8s" x="182" y="32" width="36" height="30" rx="6"/><rect class="hl" style="--d:.95s" x="224" y="32" width="36" height="30" rx="6"/></g>
+   <g font-size="12" text-anchor="middle" fill="#e2e8f0"><text x="32" y="52">A</text><text x="74" y="52">A</text><text x="116" y="52">A</text><text x="158" y="52">A</text><text x="200" y="52">A</text><text x="242" y="52">A</text></g>
+   <text class="hl" style="--d:1.1s" x="272" y="52" font-size="12" fill="#fbbf24">B: ⏳ waits</text>
+   <text x="14" y="102" font-size="12" font-weight="700" fill="#e2e8f0">Bulkheads: 3 each</text>
+   <g fill="#182131" stroke="#263247"><rect x="14" y="112" width="36" height="30" rx="6"/><rect x="56" y="112" width="36" height="30" rx="6"/><rect x="98" y="112" width="36" height="30" rx="6"/><rect x="146" y="112" width="36" height="30" rx="6"/><rect x="188" y="112" width="36" height="30" rx="6"/><rect x="230" y="112" width="36" height="30" rx="6"/></g>
+   <g class="hl" style="--d:1.4s"><g fill="#60a5fa" fill-opacity=".3" stroke="#60a5fa"><rect x="14" y="112" width="36" height="30" rx="6"/><rect x="56" y="112" width="36" height="30" rx="6"/><rect x="98" y="112" width="36" height="30" rx="6"/></g><rect x="146" y="112" width="36" height="30" rx="6" fill="#2dd4bf" fill-opacity=".3" stroke="#2dd4bf"/></g>
+   <line x1="140" y1="106" x2="140" y2="148" stroke="#fbbf24" stroke-width="3" stroke-dasharray="6 4"/>
+   <g font-size="12" text-anchor="middle" fill="#e2e8f0"><text x="32" y="132">A</text><text x="74" y="132">A</text><text x="116" y="132">A</text><text x="164" y="132">B</text><text x="206" y="132" fill="#8b9ab3">B</text><text x="248" y="132" fill="#8b9ab3">B</text></g>
+   <text class="hl" style="--d:1.7s" x="276" y="132" font-size="12" fill="#4ade80">B: ✓ dough</text>
+   <text class="hl" style="--d:2s" x="180" y="172" text-anchor="middle" font-size="11" fill="#8b9ab3">A can never use more than its 3, even when B is quiet</text>
+  </svg>
+  <p class="def">A <b>noisy neighbour</b> is one user of a shared thing who takes so much that others starve. A <b>bulkhead</b> is a wall that reserves a share for each, like the watertight compartments in a ship's hull.</p>
+  <p class="ex"><b>Example:</b> Shop A phones in 40 trays at once and fills all 6 trucks, so Shop B's cooks wait behind them. With 3 trucks reserved for each shop, B keeps its 3. The price: A can't borrow B's idle trucks on its busiest night.</p>
+ </div>
+</div></section>
+
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="5" aria-pressed="true">5×</button><button data-sp="10">10×</button><button data-sp="30">30×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 470" role="img" aria-label="Animated map: the shared warehouse at the top with six dough trucks, roads down to Shop A on the left and Shop B on the right. Each shop has a line of order tickets, three cooks who are free, cooking (blue) or waiting for dough at the door (amber), a fridge of frozen dough and a served count."></svg></div></div>
+    <p class="note">White tickets are pizzas and need dough from the warehouse; green tickets are salads and need none. Truck dots show which shop a truck is serving (blue A, teal B). Times are sped up like the other lessons: a 10 s delivery stands for a much longer drive, but the arithmetic is the same.</p>
+    <div class="controls">
+      <div class="row"><span class="lbl">Warehouse speed</span><span class="rng"><input id="spd" type="range" min="0" max="4" step="1" value="0" aria-label="Warehouse speed: normal, busy, slow, crawl, down"><output id="spdo">Normal · 10 s</output></span><span class="note">time from asking to dough at the door</span></div>
+      <div class="row" role="group" aria-label="Fixes you can turn on"><span class="lbl">Fixes</span>
+        <button class="pol" data-fix="to">Timeouts<small>free · stop waiting after N s</small></button>
+        <button class="pol" data-fix="fridge">Fallback fridge<small>$60 / month per shop · 20 frozen dough</small></button>
+        <button class="pol" data-fix="bulk">Bulkheads<small>$0 · 3 trucks reserved per shop</small></button>
+        <button class="pol" data-fix="cb">Circuit breaker<small>$0 · 3 slow fetches → skip 60 s</small></button></div>
+      <div class="row"><span class="lbl">Timeout</span><span class="rng"><input id="tN" type="range" min="5" max="60" step="5" value="15" aria-label="Timeout in seconds"><output id="tNo">15 s</output></span><span class="note">used when Timeouts is on</span></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws the next one about 45 shop-seconds after the last one ends</span></div>
+      <p class="note">Each shop gets 5 orders a minute, 1 in 4 a salad, and has 3 cooks; the warehouse has 6 trucks. Money is illustrative: every lost order (pizza or salad) is a lost $15 sale. The expensive option, not modelled here, is a second dough supplier at about $300 a month: it doesn't share this warehouse at all. Ovens have room to spare tonight. The circuit breaker builds on <a href="call-back.html">lesson 6</a>.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Orders lost, both shops</span><strong id="sL" style="color:var(--red)">0</strong><small id="sLb">0 walked out · 0 told “sorry”</small></div>
+  <div class="stat"><span>Money lost (illustrative)</span><strong id="sM" style="color:var(--red)">$0</strong><small id="sMb">+$0 earned</small></div>
+  <div class="stat"><span>Cooks at the door now, both shops</span><strong id="sC">0 of 6</strong><small id="sCb">0 cook-min spent waiting</small></div>
+  <div class="stat"><span>Orders served, both shops</span><strong id="sS">0</strong><small id="sSb">A 0 · B 0</small></div>
+  <div class="stat"><span>Your fixes cost</span><strong id="sF">$0/mo</strong><small id="sFb">no fixes on</small></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>Every pizza depended on one warehouse, so when it slowed down both shops jammed, even for salads. Now cooks stop waiting after a set time, a small fridge of frozen dough keeps pizzas coming, the shop stops calling a sick warehouse for a while, and each shop has its own trucks so a neighbour's rush can't empty the yard.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>shared dependency</b> (a database, a login service, a payment API) can turn one fault into a <b>cascading failure</b>. A slow call holds a worker (a thread, or a connection from a pool) the whole time, so slow calls cause <b>pool exhaustion</b> and even requests that never touch the slow service fail: <b>slow is worse than down</b>. Set a <b>timeout</b> on every remote call, have a <b>fallback</b> (cached or default data: <b>graceful degradation</b>), wrap calls in a <b>circuit breaker</b>, and use <b>bulkheads</b> (separate pools per dependency or per caller) so a <b>noisy neighbour</b> can't starve the rest. Libraries such as Resilience4j and proxies such as Envoy provide these.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Every call to something else needs a timeout, a fallback, and a wall so one problem can't sink everything.</p></div>
+</section>
+<nav class="pn"><a href="one-menu.html">← Lesson 9: Two shops, one menu</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const PREP=10,BAKE=15,PRICE=15,COOKS=3,TRUCKS=6,SHARE=3,FRIDGE=20,PAT=120,SLOWT=20,OPEN=60,FAILT=2,SALAD=.25,D0=5;
+const SPEEDS=[["Normal",10],["Busy",20],["Slow",45],["Crawl",90],["Down",0]];
+const FIXC={to:0,fridge:120,bulk:0,cb:0};
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+const mins=t=>Math.max(0,Math.round(t/60))+" min";
+
+// ---------- simulation (no drawing in here)
+function makeSim(o){const R=Math.random;
+  const s={t:0,fx:Object.assign({},o.fx),N:o.N,spd:o.spd,eff:[],q:[],all:[],seq:0,
+    st:{served:0,earned:0,walked:0,sorry:0,lost:0,wasted:0,fridge:0,fempty:0,waitS:0},
+    trucks:Array.from({length:TRUCKS},(_,k)=>({k,job:null,rem:0,T:0,W:0}))};
+  s.shops=[0,1].map(i=>({i,name:i?"Shop B":"Shop A",line:[],cooks:[],fridge:FRIDGE,trays:0,served:0,lost:0,next:0,cb:{st:"closed",bad:0,until:0,trial:null}}));
+  const exp=D=>-Math.log(1-R())*60/D;
+  s.idx=()=>Math.max(s.spd,...s.eff.map(e=>e.spd||0));
+  s.down=()=>s.idx()===4;
+  s.W=()=>SPEEDS[s.idx()][1]*s.eff.reduce((m,e)=>m*(e.mult||1),1);
+  s.dem=sh=>sh.i===0?Math.max(D0,...s.eff.map(e=>e.D||0)):D0;
+  s.cooks=()=>s.shops.flatMap(sh=>sh.cooks);
+  for(const sh of s.shops){for(let k=0;k<COOKS;k++)sh.cooks.push({sh,k,st:"free",o:null,rem:0,w0:0,job:null,fz:false});sh.next=exp(D0)}
+  function end(o,stage){o.stage=stage;o.endT=s.t}
+  function lose(sh,o,why){end(o,why);s.st[why]++;s.st.lost+=PRICE;sh.lost++}
+  function serve(o){end(o,"served");s.st.served++;s.st.earned+=PRICE;s.shops[o.sh].served++}
+  function prep(c){c.st="prep";c.rem=PREP;c.job=null}
+  function fallback(c){const sh=c.sh;c.job=null;
+    if(s.fx.fridge&&sh.fridge>0){sh.fridge--;s.st.fridge++;c.fz=true;return prep(c)}
+    if(s.fx.fridge)s.st.fempty++;
+    lose(sh,c.o,"sorry");c.o=null;c.st="free"}
+  function result(j,ok,took){if(!s.fx.cb||j.batch)return;const b=s.shops[j.sh].cb,bad=!ok||took>SLOWT;
+    if(b.st==="half"){if(b.trial!==j)return;b.trial=null;if(bad){b.st="open";b.until=s.t+OPEN}else{b.st="closed";b.bad=0}return}
+    if(b.st!=="closed")return;
+    if(bad){if(++b.bad>=3){b.st="open";b.until=s.t+OPEN}}else b.bad=0}
+  function refuse(j){j.ref=true;j.refAt=s.t+FAILT}
+  function getDough(c){const sh=c.sh,b=sh.cb;
+    if(sh.trays>0){sh.trays--;return prep(c)}
+    if(s.fx.cb&&(b.st==="open"||(b.st==="half"&&b.trial)))return fallback(c);
+    const j={sh:sh.i,c,t0:s.t};c.job=j;c.st="wait";c.w0=s.t;
+    if(s.fx.cb&&b.st==="half")b.trial=j;
+    if(s.down())refuse(j);else s.q.push(j)}
+  s.reqBatch=n=>{for(let i=0;i<n;i++)s.q.push({sh:0,c:null,t0:s.t,batch:true})};
+  function dispatch(){
+    if(s.down()){for(const j of s.q)if(!j.batch)refuse(j);s.q=[];return}
+    for(const tr of s.trucks){if(tr.job)continue;
+      const i=s.q.findIndex(j=>!s.fx.bulk||s.trucks.filter(x=>x.job&&x.job.sh===j.sh).length<SHARE);
+      if(i<0)break;const j=s.q.splice(i,1)[0];tr.job=j;tr.W=s.W();tr.T=2*tr.W;tr.rem=tr.T}}
+  function deliver(j){if(j.batch){s.shops[0].trays++;return}
+    if(j.dead){s.st.wasted++;return}
+    result(j,true,s.t-j.t0);prep(j.c)}
+  s.step=dt=>{s.t+=dt;
+    s.eff=s.eff.filter(e=>e.until>s.t);
+    for(const sh of s.shops){
+      while(s.t>=sh.next){const o={id:++s.seq,sh:sh.i,arr:s.t,salad:R()<SALAD,pat:PAT*(.5+R()),stage:"q"};s.all.push(o);sh.line.push(o);sh.next+=exp(s.dem(sh))}
+      if(s.fx.cb&&sh.cb.st==="open"&&s.t>=sh.cb.until){sh.cb.st="half";sh.cb.trial=null}
+      for(let i=sh.line.length-1;i>=0;i--){const o=sh.line[i];if(s.t-o.arr>o.pat){sh.line.splice(i,1);lose(sh,o,"walked")}}}
+    for(const tr of s.trucks)if(tr.job){const j=tr.job,before=tr.T-tr.rem;tr.rem-=dt;if(before<tr.W&&tr.T-tr.rem>=tr.W)deliver(j);if(tr.rem<=0)tr.job=null}
+    dispatch();
+    for(const o of s.all)if(o.stage==="oven"){o.rem-=dt;if(o.rem<=0)serve(o)}
+    for(const sh of s.shops)for(const c of sh.cooks){
+      if(c.st==="prep"){c.rem-=dt;if(c.rem<=0){const o=c.o;c.o=null;c.st="free";c.fz=false;if(o.salad)serve(o);else{o.stage="oven";o.rem=BAKE}}}
+      else if(c.st==="wait"){const j=c.job;s.st.waitS+=dt;
+        if(j.ref){if(s.t>=j.refAt){result(j,false,FAILT);fallback(c)}}
+        else if(s.fx.to&&s.t-c.w0>=s.N){const qi=s.q.indexOf(j);if(qi>=0)s.q.splice(qi,1);else j.dead=true;result(j,false,s.N);fallback(c)}}
+      if(c.st==="free"&&sh.line.length){const o=sh.line.shift();c.o=o;o.stage="cook";o.at=c;if(o.salad)prep(c);else getDough(c)}}
+    s.all=s.all.filter(o=>!(o.endT!=null&&s.t-o.endT>12))};
+  s.setFx=(k,v)=>{s.fx[k]=v;if(k==="fridge"&&v)s.shops.forEach(sh=>sh.fridge=FRIDGE);
+    if(k==="cb"&&!v)s.shops.forEach(sh=>Object.assign(sh.cb,{st:"closed",bad:0,trial:null}))};
+  return s}
+
+// ---------- incident cards and postmortem text (x = fixes when the trouble ended)
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const DECK=[
+ {k:"crawl",ic:"🐌",t:"The warehouse slows to a crawl",d:"A packing machine jams. The warehouse is still open, but every delivery now takes 90 s instead of 10. For 4 minutes.",dur:240,go:()=>({spd:3})},
+ {k:"down",ic:"🛑",t:"Warehouse truck breakdown",d:"No truck can leave for 3 minutes, and the warehouse says so straight away: “no deliveries right now”.",dur:180,go:()=>({spd:4})},
+ {k:"stadium",ic:"🏟️",t:"Stadium rush at Shop A",d:"A match ends near Shop A. Orders there jump to 12 a minute, and its manager phones in 40 trays of dough at once, just in case.",dur:180,go:s=>{s.reqBatch(40);return{D:12}}},
+ {k:"fridge",ic:"🧊",t:"The fridge was never restocked",d:"The warehouse turns slow (45 s deliveries) for 3 minutes, and when the cooks open the fridge it's empty: last week's trouble used it up.",dur:180,go:s=>{s.shops.forEach(sh=>sh.fridge=0);return{spd:2}}},
+ {k:"supplier",ic:"📦",t:"A new dough supplier",d:"The warehouse switches to a cheaper supplier. For 5 minutes every delivery takes twice as long.",dur:300,go:()=>({mult:2})}];
+const SW_SLOW="A cascading failure from a slow shared dependency. Each waiting call holds a worker (a thread, or a connection from a pool) until the pool is exhausted and everything fails, even requests that don't use that dependency. Slow is worse than down: set a timeout on every remote call, with a fallback and a circuit breaker.";
+function slowRoot(x,d,W){
+  if(!x.to&&!x.cb)return`Every pizza needed fresh dough from the one warehouse both shops share, and cooks waited at the door as long as it took. With ${W} s deliveries all 6 cooks ended up waiting, so nobody was left to cook, not even salads, which need no dough. One slow dependency used up both shops' workers: a cascading failure.`+(x.fridge?" The fridge was full the whole time: cooks only open it when the warehouse says no, and a slow warehouse never says no.":"");
+  let t=x.to?`Cooks stopped waiting after ${x.N} s, so they were never all stuck and salads kept going.`:"Cooks waited at the door as long as it took, so each slow fetch held a cook.";
+  if(x.cb)t+=" The circuit breaker counted slow fetches and, after 3 in a row, skipped the warehouse for 60 s at a time, so cooks didn't even walk to the door.";
+  t+=x.fridge?(d.fempty?" Frozen dough kept pizzas going until a fridge ran out; after that, pizza orders got a quick “sorry”.":(d.fridge?" Frozen dough from the fridge kept pizzas going.":"")):" With no fallback dough, pizza orders got a quick “sorry” instead of a long wait: still a lost sale, but nobody stood in line for nothing.";
+  return t}
+function slowPrev(x,d){
+  if(!x.to&&!x.cb&&x.fridge)return"A timeout (free): the fridge only helps if cooks stop waiting and go to it. A circuit breaker would also send them straight there while the warehouse is sick.";
+  if(!x.to&&!x.cb)return"A timeout on every fetch (free), so cooks stop waiting, plus a fallback (the fridge, $60 a month per shop) so they can still cook. A circuit breaker then skips the warehouse while it's sick.";
+  if(!x.fridge)return"Add a fallback: the fridge ($60 a month per shop) turns a quick “sorry” into a slightly worse pizza.";
+  if(d.fempty)return"A bigger fridge, or a second dough supplier (about $300 a month, the expensive option) that doesn't share this warehouse at all.";
+  return"Working as designed. For longer trouble: a bigger fridge, or a second supplier (about $300 a month).";}
+function downRoot(x,d){return"The warehouse was down, but it said so at once (in 2 s), so no cook stood waiting. "+(x.fridge?"Cooks went straight to the fridge and kept cooking"+(d.fempty?", until a fridge ran out and pizza orders got a quick “sorry”.":"."):"With no fallback dough, pizza orders got a quick “sorry”, but cooks stayed free and salads kept going.")+(x.fridge?" Down failed fast, so plan B took over at once: far less damage than a slow warehouse, where cooks never reach the fridge.":" Failing fast kept cooks free and nobody waiting in vain; with a fallback, that quick “no” is what lets plan B take over.")}
+const KIND={
+ crawl:{what:r=>`The warehouse slowed to 90 s deliveries for ${mins(r.t1-r.t0)}.`,root:(x,d)=>slowRoot(x,d,90),prev:slowPrev,sw:SW_SLOW},
+ down:{what:r=>`A truck breakdown stopped all deliveries for ${mins(r.t1-r.t0)}. The warehouse told every caller at once.`,root:downRoot,prev:(x,d)=>x.fridge?(d.fempty?"A bigger fridge, or a second supplier (about $300 a month).":"Working as designed."):"A fallback: the fridge ($60 a month per shop) lets cooks keep making pizza while the warehouse is down.",
+  sw:"A hard failure that fails fast. A quick error frees the worker at once, so a fallback can take over (graceful degradation). That's why slow is worse than down."},
+ stadium:{what:r=>`A stadium crowd raised Shop A's orders to 12 a minute for ${mins(r.t1-r.t0)}, and A's manager ordered 40 trays of dough at once.`,
+  root:x=>x.bulk?"Each shop had 3 trucks reserved (bulkheads), so Shop A's 40 trays could only use A's 3. Shop B's cooks got their dough as usual. The price: A's own orders queued behind its trays, so A's peak was capped.":"The 6 trucks were one shared pool, first come, first served. Shop A's 40 trays went in first and filled every truck, so Shop B's cooks waited at the door behind them, though B had changed nothing: a noisy neighbour.",
+  prev:x=>x.bulk?"Working as designed. Some systems also let a caller borrow idle capacity, but never another caller's reserved share.":"Bulkheads: reserve 3 trucks per shop ($0, but each shop's peak is capped). A per-shop limit on how much one order can ask for (lesson 4) would help too.",
+  sw:"A noisy neighbour on shared capacity. Bulkheads give each caller, or each dependency, its own pool of threads or connections, so one can't exhaust the others. Per-caller rate limits and quotas help too."},
+ fridge:{what:r=>`The warehouse slowed to 45 s deliveries for ${mins(r.t1-r.t0)}, and the fridges had not been restocked.`,
+  root:(x,d)=>x.fridge?"The fallback was a fridge nobody had refilled, so when the warehouse slowed there was little or nothing to fall back to."+(x.to?" Timeouts still freed the cooks, so salads kept going and pizza customers got a quick “sorry”.":" Cooks waited at the door anyway."):"There was no fridge (fallback) at all. "+slowRoot(x,d,45),
+  prev:x=>x.fridge?"Check the fallback before you need it: count the fridge every week and raise an alarm when it runs low. An untested fallback is only a hope.":"A timeout plus a fridge that someone checks every week.",
+  sw:"A fallback that failed too. Test fallbacks regularly (game days, chaos tests) and monitor them like the main path."},
+ supplier:{what:r=>`A new supplier doubled every delivery time for ${mins(r.t1-r.t0)}.`,
+  root:x=>`Nothing was broken: every delivery just took twice as long (${2*SPEEDS[x.spd][1]||"—"} s with the slider at ${SPEEDS[x.spd][0]}). Longer fetches meant more cooks at the door at once and more trucks out, so less cooking got done.`+(x.cb?" Fetches over 20 s count as slow, so the breaker could open.":""),
+  prev:()=>"Watch how long deliveries take, not only whether they arrive, and alert when the time climbs. Set timeouts from real delivery times, and try a new supplier on one shop before switching both.",
+  sw:"A latency regression in a dependency. Little's Law: workers busy = requests per second × seconds each takes, so doubling a call's time doubles the workers it holds. Monitor latency percentiles (p99), not just errors."},
+ manual:{what:r=>`You set the warehouse to ${[...r.seen].filter(i=>i>0).map(i=>SPEEDS[i][0]).join(", then ")} for ${mins(r.t1-r.t0)}.`,
+  root:(x,d,r)=>[...r.seen].some(i=>i>0&&i<4)?slowRoot(x,d,SPEEDS[Math.max(...[...r.seen].filter(i=>i<4))][1]):downRoot(x,d),
+  prev:(x,d,r)=>[...r.seen].some(i=>i>0&&i<4)?slowPrev(x,d):KIND.down.prev(x,d),
+  sw:r=>[...r.seen].some(i=>i>0&&i<4)?SW_SLOW:KIND.down.sw}};
+const TITLE={crawl:"🐌 The warehouse slows to a crawl",down:"🛑 Warehouse truck breakdown",stadium:"🏟️ Stadium rush at Shop A",fridge:"🧊 The fridge was never restocked",supplier:"📦 A new dough supplier",manual:"🎚️ You changed the warehouse speed"};
+
+// ---------- drawing: static layer
+const svg=$("map"),X0=[10,520],ROAD=[[[410,130],[240,206]],[[590,130],[760,206]]],SL=k=>400+k*40,COL=["#60a5fa","#2dd4bf"];
+const whBox=S("rect",{x:360,y:10,width:280,height:120,rx:14,fill:"#151c2a",stroke:"#3a4a63","stroke-width":"1.5"},svg);
+S("text",{x:378,y:36,"font-size":"16","font-weight":"700",fill:"#e2e8f0"},svg,"🏭 Warehouse");
+const whSt=S("text",{x:624,y:36,"text-anchor":"end","font-size":"13","font-weight":"700"},svg,"");
+const whQ=S("text",{x:378,y:60,"font-size":"12",fill:"#8b9ab3"},svg,"");
+for(let k=0;k<TRUCKS;k++)S("rect",{x:SL(k)-17,y:78,width:34,height:30,rx:6,fill:"none",stroke:"#263247","stroke-dasharray":"3 3"},svg);
+const wall=S("g",{opacity:"0"},svg);S("line",{x1:500,y1:72,x2:500,y2:114,stroke:"#fbbf24","stroke-width":"3","stroke-dasharray":"6 4"},wall);
+S("text",{x:440,y:124,"text-anchor":"middle","font-size":"10",fill:"#60a5fa"},wall,"A's 3");S("text",{x:560,y:124,"text-anchor":"middle","font-size":"10",fill:"#2dd4bf"},wall,"B's 3");
+ROAD.forEach(([a,b])=>{S("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:"#1c2433","stroke-width":"16","stroke-linecap":"round"},svg);S("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:"#3a4a63","stroke-width":"1.5","stroke-dasharray":"6 7"},svg)});
+const SH=[0,1].map(i=>{const X=X0[i],g={};
+  S("rect",{x:X,y:206,width:470,height:256,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+  S("rect",{x:X+210,y:202,width:40,height:8,rx:3,fill:"#7c5a32"},svg);
+  S("text",{x:X+14,y:232,"font-size":"15","font-weight":"700",fill:COL[i]},svg,i?"Shop B":"Shop A");
+  g.sub=S("text",{x:X+14,y:250,"font-size":"12",fill:"#8b9ab3"},svg,"");
+  g.cb=S("text",{x:X+456,y:232,"text-anchor":"end","font-size":"12"},svg,"");
+  S("text",{x:X+14,y:276,"font-size":"12",fill:"#8b9ab3"},svg,"Line");
+  g.lineN=S("text",{x:X+14,y:448,"font-size":"13",fill:"#8b9ab3"},svg,"");
+  g.st=[0,1,2].map(k=>{const y=262+k*62,b={y};
+    b.box=S("rect",{x:X+150,y,width:186,height:52,rx:10,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},svg);
+    S("text",{x:X+194,y:y+19,"font-size":"12",fill:"#8b9ab3"},svg,"Cook "+(k+1));
+    b.t=S("text",{x:X+194,y:y+36,"font-size":"12"},svg,"");
+    S("rect",{x:X+194,y:y+42,width:100,height:4,rx:2,fill:"#263247"},svg);
+    b.bar=S("rect",{x:X+194,y:y+42,width:0,height:4,rx:2},svg);return b});
+  S("rect",{x:X+348,y:262,width:110,height:66,rx:10,fill:"#0f1c24",stroke:"#1f4450"},svg);
+  S("text",{x:X+358,y:281,"font-size":"12",fill:"#8b9ab3"},svg,"🧊 Fridge");
+  g.fN=S("text",{x:X+358,y:304,"font-size":"17","font-weight":"700"},svg,"");
+  g.fS=S("text",{x:X+358,y:320,"font-size":"11",fill:"#8b9ab3"},svg,"");
+  S("rect",{x:X+348,y:340,width:110,height:112,rx:10,fill:"#182131",stroke:"#263247"},svg);
+  S("text",{x:X+358,y:358,"font-size":"12",fill:"#8b9ab3"},svg,"🔥 Ovens → served");
+  g.sN=S("text",{x:X+403,y:422,"text-anchor":"middle","font-size":"26","font-weight":"700",fill:"#e2e8f0"},svg,"0");
+  g.lN=S("text",{x:X+403,y:441,"text-anchor":"middle","font-size":"12",fill:"#f87171"},svg,"");
+  return g});
+const cookL=S("g",{},svg),truckL=S("g",{},svg),tokL=S("g",{},svg);
+
+// ---------- live state
+let sim,toks=new Map(),CK=[],TR=[],speed=5,playing=true,outs=[],nextSurp=Infinity,surp=false,incTimer=0,lastDraw="",snap=false,msg="",msgT=0;
+const UI={fx:{to:false,fridge:false,bulk:false,cb:false},N:15,spd:0};
+function newSim(){tokL.replaceChildren();cookL.replaceChildren();truckL.replaceChildren();toks=new Map();outs=[];$("pm").hidden=true;
+  sim=makeSim({fx:UI.fx,N:UI.N,spd:UI.spd});
+  CK=sim.cooks().map(c=>{const g=S("g",{},cookL),ring=S("circle",{r:15,fill:"#0b0f16","stroke-width":"2.5"},g);S("text",{y:6,"text-anchor":"middle","font-size":"16"},g,"🧑‍🍳");return{c,g,ring,x:X0[c.sh.i]+172,y:288+c.k*62}});
+  TR=sim.trucks.map(tr=>{const g=S("g",{},truckL),dot=S("circle",{cy:11,r:3.5},g);S("text",{y:6,"text-anchor":"middle","font-size":"19"},g,"🚚");const dough=S("circle",{cx:2,cy:-11,r:4.5,fill:"#f3e2b8",stroke:"#c28a3a"},g);return{tr,g,dot,dough,x:SL(tr.k),y:95}});
+  if(UI.spd>0)begin("manual");snap=true}
+function warm(sec){for(let i=0;i<sec/.1;i++){sim.step(.1);trackSeen()}snap=true}
+function makeTok(o){const g=S("g",{},tokL),tk=S("g",{},g);
+  const paper=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:o.salad?"#bbf7d0":"#f1f5f9"},tk);
+  [-4,0].forEach(y=>S("line",{x1:-4,y1:y,x2:4,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
+  const pz=S("g",{opacity:"0"},g),base=S("circle",{r:10,fill:o.salad?"#86efac":"#f3e2b8",stroke:o.salad?"#15803d":"#c28a3a","stroke-width":"2"},pz);
+  if(!o.salad)[[-3,-3],[4,-1],[-1,4]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:1.8,fill:"#c2410c"},pz));
+  const t={el:g,tk,pz,base,paper,x:X0[o.sh]+230,y:196,op:0};toks.set(o.id,t);return t}
+function target(o){const X=X0[o.sh];switch(o.stage){
+  case"q":return o.qi<25?[X+26+(o.qi%5)*24,292+Math.floor(o.qi/5)*26]:[X+74,404];
+  case"cook":return[X+316,288+o.at.k*62];
+  case"oven":case"served":return[X+403+((o.id%5)-2)*13,380];
+  default:return[X+230,190]}}
+function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
+function render(rdt){const s=sim,k=reduced||snap?1:Math.min(1,rdt*8);
+  s.shops.forEach(sh=>sh.line.forEach((o,i)=>o.qi=i));
+  const seen=new Set();
+  for(const o of s.all){seen.add(o.id);const t=toks.get(o.id)||makeTok(o),[tx,ty]=target(o),end=o.endT!=null,age=end?s.t-o.endT:0;
+    const top=o.stage==="q"&&o.qi>=25?0:end?Math.max(0,1-age/(o.stage==="served"?3:8)):1;
+    t.x+=(tx-t.x)*k;t.y+=(ty-t.y)*k;t.op+=(top-t.op)*(snap?1:Math.min(1,rdt*10));
+    t.el.setAttribute("transform",`translate(${t.x.toFixed(1)},${t.y.toFixed(1)})`);t.el.setAttribute("opacity",t.op.toFixed(2));
+    const food=o.stage==="oven"||o.stage==="served"||(o.stage==="cook"&&o.at.st==="prep");
+    t.tk.setAttribute("opacity",food?0:1);t.pz.setAttribute("opacity",food?1:0);
+    if(!o.salad)t.base.setAttribute("fill",mix("#f3e2b8","#e9a23b",o.stage==="oven"?1-o.rem/BAKE:o.stage==="served"?1:0));
+    if(o.stage==="walked")t.paper.setAttribute("fill","#f87171");else if(o.stage==="sorry")t.paper.setAttribute("fill","#fbbf24")}
+  for(const[id,t]of toks)if(!seen.has(id)){t.el.remove();toks.delete(id)}
+  for(const sh of s.shops){const g=SH[sh.i],X=X0[sh.i],waiting=sh.cooks.filter(c=>c.st==="wait");
+    sh.cooks.forEach(c=>{const b=g.st[c.k],ck=CK.find(z=>z.c===c);let stroke="#263247",fill="#182131",txt="free",col="#8b9ab3",bw=0,bc="#60a5fa",ring="#475569",tx=X+172,ty=288+c.k*62;
+      if(c.st==="wait"){const w=s.t-c.w0;stroke="#fbbf24";fill="#2a2110";col="#fbbf24";ring="#fbbf24";bc="#fbbf24";
+        txt=c.job.ref?"asking… “no deliveries”":"at the door · "+Math.floor(w)+" s";bw=s.fx.to?w/s.N:Math.min(1,w/90);
+        const wi=waiting.indexOf(c);tx=X+198+wi*32;ty=226}
+      else if(c.st==="prep"){stroke="#3b82f6";col="#93c5fd";ring="#60a5fa";bw=1-c.rem/PREP;txt=c.o.salad?"making a salad":c.fz?"cooking · frozen dough":"cooking"}
+      b.box.setAttribute("stroke",stroke);b.box.setAttribute("fill",fill);b.t.textContent=txt;b.t.setAttribute("fill",col);
+      b.bar.setAttribute("width",100*Math.max(0,Math.min(1,bw)));b.bar.setAttribute("fill",bc);
+      ck.x+=(tx-ck.x)*k;ck.y+=(ty-ck.y)*k;ck.g.setAttribute("transform",`translate(${ck.x.toFixed(1)},${ck.y.toFixed(1)})`);ck.ring.setAttribute("stroke",ring)});
+    g.sub.textContent=s.dem(sh)+" orders/min · 3 cooks"+(sh.trays?" · "+sh.trays+" spare trays":"");
+    g.cb.textContent=s.fx.cb?(sh.cb.st==="open"?"breaker OPEN · "+clk(sh.cb.until-s.t):sh.cb.st==="half"?"breaker: testing":"breaker: closed"):"";
+    g.cb.setAttribute("fill",sh.cb.st==="open"?"#f87171":sh.cb.st==="half"?"#fbbf24":"#4ade80");
+    const q=sh.line.length;g.lineN.textContent=q+" in line"+(q>25?" (+"+(q-25)+" more)":"");g.lineN.setAttribute("fill",q>8?"#fbbf24":"#8b9ab3");
+    g.fN.textContent=s.fx.fridge?sh.fridge+" left":"not bought";g.fN.setAttribute("fill",!s.fx.fridge?"#475569":sh.fridge?"#2dd4bf":"#f87171");
+    g.fS.textContent=s.fx.fridge?(sh.fridge?"frozen dough":"empty: no plan B"):"$60 / month";
+    g.sN.textContent=sh.served;g.lN.textContent=sh.lost?sh.lost+" lost":""}
+  for(const z of TR){const tr=z.tr,j=tr.job;let tx=SL(tr.k),ty=95,load=false,col="#475569";
+    if(j){const p=(tr.T-tr.rem)/tr.T,[a,b]=ROAD[j.sh],u=p<.5?p*2:(1-p)*2;tx=a[0]+(b[0]-a[0])*u;ty=a[1]+(b[1]-a[1])*u;load=p<.5;col=COL[j.sh]}
+    z.x+=(tx-z.x)*k;z.y+=(ty-z.y)*k;z.g.setAttribute("transform",`translate(${z.x.toFixed(1)},${z.y.toFixed(1)})`);z.dot.setAttribute("fill",col);z.dough.setAttribute("opacity",load?1:0)}
+  const i=s.idx(),W=s.W();
+  whSt.textContent=i===4?"DOWN · says no in 2 s":"delivery "+Math.round(W)+" s";whSt.setAttribute("fill",i===4?"#f87171":W>SLOWT?"#fbbf24":"#4ade80");
+  whBox.setAttribute("stroke",i===4?"#f87171":W>SLOWT?"#fbbf24":"#3a4a63");
+  const qa=s.q.filter(j=>j.sh===0).length,qb=s.q.length-qa;whQ.textContent=s.q.length?`${s.q.length} waiting for a truck (A ${qa} · B ${qb})`:"no one waiting for a truck";
+  wall.setAttribute("opacity",s.fx.bulk?1:0);
+  $("clock").textContent="Shop clock "+clk(s.t);snap=false}
+
+// ---------- outages, incidents, postmortems
+function ctx(){return{to:sim.fx.to,N:sim.N,fridge:sim.fx.fridge,bulk:sim.fx.bulk,cb:sim.fx.cb,spd:sim.spd}}
+const snapSt=()=>Object.assign({la:sim.shops[0].lost,lb:sim.shops[1].lost},sim.st);
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:dur?sim.t+dur:null,overlap:outs.length>0,snap:snapSt(),seen:new Set([sim.spd])};outs.push(r);return r}
+function trackSeen(){for(const r of outs)if(r.kind==="manual"&&r.t1==null)r.seen.add(sim.spd)}
+function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(c){const e=c.go(sim);e.k=c.k;e.until=sim.t+c.dur;sim.eff.push(e);begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+45}
+function draw(){const act=new Set(sim.eff.map(e=>e.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=performance.now();return}fire(pick(pool))}
+function checkOuts(){const s=sim;trackSeen();
+  for(const r of outs.slice())if(r.t1!=null&&s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}
+  if(surp&&!s.eff.length&&s.t>=nextSurp)draw()}
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx();
+  const d={};for(const k in st)d[k]=st[k]-p[k];const la=sim.shops[0].lost-p.la,lb=sim.shops[1].lost-p.lb,lost=d.walked+d.sorry;
+  const rows=[["What happened",K.what(r)],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${lost} orders lost (Shop A ${la}, Shop B ${lb}; ${d.walked} walked out after waiting, ${d.sorry} told “sorry” at once) · ${money(d.lost)} in lost sales · ${(d.waitS/60).toFixed(1)} cook-minutes spent waiting at the door · ${d.served} orders still served${d.fridge?` · ${d.fridge} pizzas made with frozen dough`:""}${d.wasted?` · ${d.wasted} deliveries arrived after the cook had stopped waiting`:""}.${r.overlap?" Other trouble overlapped, so some of these losses belong to it.":""}`],
+    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",typeof K.sw==="function"?K.sw(r):K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · fixes on: "+([x.to&&`timeouts (${x.N} s)`,x.fridge&&"fridge",x.bulk&&"bulkheads",x.cb&&"circuit breaker"].filter(Boolean).join(", ")||"none");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Warehouses have bad days; nobody did anything wrong. The question is how the shops were set up to cope.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=sim,st=s.st,W=s.W(),cs=s.cooks(),nW=cs.filter(c=>c.st==="wait").length,parts=[];
+  const stad=s.eff.find(e=>e.k==="stadium"),open=s.shops.filter(sh=>s.fx.cb&&sh.cb.st==="open");
+  if(s.down())parts.push("The warehouse is down, and it says so at once: a cook who asks hears “no” in 2 s and is free again. "+(s.fx.fridge?"Cooks fall back to frozen dough, so pizzas keep coming.":"With no fallback dough, pizza orders get a quick “sorry”, but salads keep going. Down fails fast."));
+  else if(W>SLOWT){
+    if(s.fx.to)parts.push(`Deliveries take ${Math.round(W)} s, but cooks stop waiting after ${s.N} s and `+(s.fx.fridge?"use frozen dough":"tell the customer “sorry, no pizza right now”")+`, so they're free for the next order. ${nW} of 6 at the door now.`);
+    else if(nW>=4)parts.push(`Deliveries take ${Math.round(W)} s. ${nW} of 6 cooks are standing at the door, so almost nobody is cooking, not even salads, which need no dough. The warehouse isn't down, so nobody gives up: slow ties up every worker. One shared dependency is jamming both shops: a cascading failure.`+(s.fx.fridge?" The fridge is full, but cooks only use it when the warehouse says no.":""));
+    else parts.push(`Deliveries take ${Math.round(W)} s. ${nW} of 6 cooks are at the door: the longer each fetch, the more cooks it ties up.`)}
+  if(open.length)parts.push((open.length>1?"Both shops' breakers are":open[0].name+"'s breaker is")+` open: cooks skip the warehouse and go straight to ${s.fx.fridge?"the fridge":"“sorry”"}. When the 60 s are up, one test fetch decides whether to close it.`);
+  if(stad){const aT=s.trucks.filter(t=>t.job&&t.job.sh===0).length,bW=s.shops[1].cooks.filter(c=>c.st==="wait").length;
+    parts.push(`Stadium rush: ${aT} of 6 trucks are on Shop A's road`+(s.fx.bulk?", its reserved 3. Shop B keeps its own 3 trucks: the bulkhead holds.":`. ${bW?`${bW} of Shop B's cooks ${bW>1?"are":"is"} stuck at the door behind A's trays: a noisy neighbour.`:""}`))}
+  const empty=s.shops.filter(sh=>s.fx.fridge&&!sh.fridge);if(empty.length&&(s.down()||W>SLOWT))parts.push(empty.map(sh=>sh.name).join(" and ")+": the fridge is empty, so the fallback has run out.");
+  if(!parts.length){const q=s.shops[0].line.length+s.shops[1].line.length;
+    parts.push(q>12?`The warehouse is fine again (${Math.round(W)} s). Cooks are working through the ${q} orders waiting.`:`Both shops fetch fresh dough from one warehouse for every pizza. Deliveries take ${Math.round(W)} s, ${nW} cook${nW===1?" is":"s are"} at the door, and there are trucks to spare. Drag the warehouse speed or draw an incident.`)}
+  if(outs.some(r=>r.kind==="manual"&&r.t1==null))parts.push("Drag the warehouse back to Normal to see the postmortem.");
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<5000)t=msg+" "+t;$("caption").textContent=t;
+  const ic=$("ichip");if(s.down()||W>SLOWT||s.eff.length){ic.hidden=false;ic.className="chip "+(s.down()||W>=45?"over":"cap");ic.textContent=s.down()?"Warehouse down":W>SLOWT?"Warehouse slow":"Incident"}else ic.hidden=true;
+  $("sL").textContent=st.walked+st.sorry;$("sLb").textContent=`${st.walked} walked out · ${st.sorry} told “sorry”`;
+  $("sM").textContent=money(st.lost);$("sMb").textContent="+"+money(st.earned)+" earned";
+  const sc=$("sC");sc.textContent=nW+" of 6";sc.style.color=nW>=4?"var(--red)":nW>=2?"var(--amber)":"var(--acc)";$("sCb").textContent=(st.waitS/60).toFixed(1)+" cook-min spent waiting";
+  $("sS").textContent=st.served;$("sSb").textContent=`A ${s.shops[0].served} · B ${s.shops[1].served}`;
+  const fc=Object.keys(FIXC).filter(k=>s.fx[k]).reduce((a,k)=>a+FIXC[k],0),on=Object.keys(FIXC).filter(k=>s.fx[k]);
+  $("sF").textContent=money(fc)+"/mo";$("sFb").textContent=on.length?on.map(k=>({to:"timeouts $0",fridge:"fridges 2 × $60",bulk:"bulkheads $0",cb:"breaker $0"})[k]).join(" · "):"no fixes on"}
+
+// ---------- controls
+function syncUI(){document.querySelectorAll("[data-fix]").forEach(b=>b.setAttribute("aria-pressed",!!UI.fx[b.dataset.fix]));
+  $("spd").value=UI.spd;$("spdo").textContent=SPEEDS[UI.spd][0]+(UI.spd<4?" · "+SPEEDS[UI.spd][1]+" s":"");$("tN").value=UI.N;$("tNo").textContent=UI.N+" s"}
+function setSpd(v){const was=UI.spd;UI.spd=v;sim.spd=v;syncUI();
+  const open=outs.find(r=>r.kind==="manual"&&r.t1==null);
+  if(v>0&&!open)begin("manual");else if(v===0&&open)open.t1=sim.t;trackSeen()}
+document.querySelectorAll("[data-fix]").forEach(b=>b.onclick=()=>{const k=b.dataset.fix;UI.fx[k]=!UI.fx[k];sim.setFx(k,UI.fx[k]);syncUI();explain()});
+$("spd").oninput=()=>{setSpd(+$("spd").value);explain()};
+$("tN").oninput=()=>{UI.N=+$("tN").value;sim.N=UI.N;syncUI();explain()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=!surp;$("surp").setAttribute("aria-pressed",surp);nextSurp=sim.t+8;explain()};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"A normal evening",d:"2 shops, 3 cooks each, 5 orders a minute each. Every pizza needs dough from the shared warehouse.",try:"Watch a cook step to the door, a truck bring dough in 10 s, then the cook prep it. Salads (green tickets) need no dough. Lines stay short.",spd:0,fx:{},warm:60},
+ {t:"The warehouse gets slow",d:"Not down, just slow: deliveries take 90 s.",try:"Watch every cook move to the door and turn amber. Both lines grow, and even salads wait, because no cook is free. Then drag the warehouse back to Normal and read the postmortem.",spd:3,fx:{},warm:15},
+ {t:"Slow is worse than down",d:"The fridge is bought. The warehouse is down.",try:"Down says “no” in 2 s, so cooks grab frozen dough and keep cooking. Now drag the speed to Crawl: the fridge sits full while every cook waits at the door.",spd:4,fx:{fridge:1},warm:15},
+ {t:"Timeouts + fallback",d:"Crawl again. Cooks stop waiting after 15 s and use the fridge.",try:"Watch cooks leave the door after 15 s and the fridge count drop. Try the Timeout slider: at 60 s cooks stay stuck longer; at 5 s they give up almost at once. When a fridge runs out, pizzas get a quick “sorry” but salads still go out.",spd:3,fx:{to:1,fridge:1},warm:15},
+ {t:"Circuit breaker",d:"Crawl, with timeouts, the fridge and a breaker.",try:"After 3 slow fetches a shop's breaker opens: its cooks stop walking to the door and go straight to the fridge. After 60 s it sends one test fetch. Compare cook-minutes spent waiting with step 4.",spd:3,fx:{to:1,fridge:1,cb:1},warm:15},
+ {t:"A noisy neighbour",d:"Normal warehouse. A stadium rush hits Shop A.",try:"Shop A's 40-tray order fills all 6 trucks (blue dots) and Shop B's cooks wait at the door behind it. Then turn on Bulkheads and click this step again: B keeps its 3 trucks, and A's peak is capped.",spd:0,fx:{bulk:"keep"},warm:20,inc:"stadium"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));
+    UI.fx={to:!!st.fx.to,fridge:!!st.fx.fridge,bulk:st.fx.bulk==="keep"?UI.fx.bulk:!!st.fx.bulk,cb:!!st.fx.cb};UI.N=15;UI.spd=st.spd;syncUI();newSim();warm(st.warm);
+    if(st.inc)fire(DECK.find(c=>c.k===st.inc));
+    surp=false;$("surp").setAttribute("aria-pressed",false);playing=true;$("play").textContent="❚❚ Pause";explain()}});
+syncUI();newSim();warm(60);
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  render(rdt);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+// ---- picture guide: play each picture when it scrolls into view, replay on demand
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+}
+</script>
+</body></html>

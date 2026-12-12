@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Everyone calls back at once · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza-shop phone line that crashes during a rush while 200 customers keep calling back, shown as a live bar chart of calls per second against the line's capacity and a crowd of dots that flash red for a busy signal and green when they get through. Switch between redialling instantly, a fixed wait, exponential backoff and backoff with jitter, buy extra phone lines, draw incidents such as a radio ad or a cache stampede, read blameless postmortems, and step through a circuit breaker. Teaches retries, exponential backoff, jitter, the thundering herd and circuit breakers.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#line{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.stepper{display:flex;align-items:center;gap:6px}.stepper button{width:34px;padding:7px 0;text-align:center}.stepper output{min-width:62px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.runs{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:13px;color:#cbd5e1}.runs li{background:var(--panel2);border-radius:8px;padding:6px 10px}.runs li b{color:var(--text)}.runs .ok{color:var(--acc)}.runs .bad{color:var(--red)}
+.cb{margin-top:16px}.cbgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
+.cbside{display:flex;flex-direction:column;gap:10px}
+.pips{display:flex;gap:6px;align-items:center}.pips i{width:16px;height:16px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);transition:background .2s}.pips i.on{background:var(--red);border-color:var(--red)}
+.cblog{margin:0;padding:0;list-style:none;font-size:13px;color:#cbd5e1;display:grid;gap:3px;min-height:110px}.cblog li{padding:4px 8px;border-radius:6px;background:var(--panel2)}.cblog li:first-child{color:var(--text)}
+@media(max-width:760px){.cbgrid{grid-template-columns:1fr}}
+@media(max-width:600px){#cbsvg{min-width:520px}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 6 · Retries</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 6 · Retries, backoff and jitter</div><h1>Everyone calls back at once</h1>
+<p class="lede">Friday rush. The phone line for orders crashes for 20 seconds, and 200 hungry customers keep calling back. When it comes back, they all call in the same instant and knock it straight over again. Choose how customers retry, watch the calls pile up second by second, and find the free fix that beats buying more lines.</p></header>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="2" aria-pressed="true">2×</button><button data-sp="5">5×</button><button data-sp="10">10×</button><button id="restart">↺ Restart</button><button id="newrun">🎲 New run</button></div><span class="grp"><span class="chip ok" id="lchip">Line up</span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="line" viewBox="0 0 1000 480" role="img" aria-label="Live bar chart of phone calls per second over the last 60 seconds, with a green line for what the phone line can take and a red line above which it crashes. Red shading marks seconds when the line was down. On the right, the order line's status. Below, a crowd of dots, one per customer, flashing red for a busy signal and green when they get through."></svg></div></div>
+    <p class="note">Each bar is one second of calls: green got through, red heard a busy signal. Times are sped up: a real outage lasts minutes, not 20 seconds, but the arithmetic is the same. People aren't perfectly punctual, so every fixed wait wobbles by up to ±6%.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="How customers retry"><span class="lbl">Retry plan</span>
+        <button class="pol" data-st="instant">Redial instantly<small>every second · $0</small></button>
+        <button class="pol" data-st="fixed">Wait 5 s<small>the same wait every time · $0</small></button>
+        <button class="pol" data-st="exp">Exponential backoff<small>1, 2, 4, 8, 16, 30 s · $0</small></button>
+        <button class="pol" data-st="jitter">Backoff + jitter<small>random 0 to the backoff · $0 code change</small></button></div>
+      <div class="row"><span class="lbl">Extra lines</span><span class="stepper"><button id="lminus" aria-label="Remove a phone line">−</button><output id="lout">0</output><button id="lplus" aria-label="Add a phone line">+</button></span><span class="note">$100 / month each · +10 calls a second each · up to 10</span></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">4 cards · Surprise me draws one about every 45 s of shop time</span></div>
+      <p class="note">Numbers are illustrative. The line takes 20 calls a second and falls over for 3 s if more than twice that (40) arrive in one second. About 3 ordinary calls a second keep coming in. A customer who has been trying for 2 minutes hangs up for good: a $15 pizza not sold.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Everyone through in</span><strong id="sThru">—</strong><small id="sThruB">from the crash to the last caller</small></div>
+  <div class="stat"><span>Line re-crashes</span><strong id="sRe" style="color:var(--amber)">0</strong><small id="sPeak">peak 0 calls/s while up</small></div>
+  <div class="stat"><span>Wasted calls</span><strong id="sWaste">0</strong><small>busy signals: all of them load</small></div>
+  <div class="stat"><span>Money lost</span><strong id="sMoney" style="color:var(--red)">$0</strong><small id="sMoneyB">0 hung up × $15</small></div>
+  <div class="stat"><span>Your fixes cost</span><strong id="sFix">$0/mo</strong><small id="sFixB">lines $100 each · jitter $0</small></div>
+</section>
+<section class="card" style="margin-top:16px">
+  <h3>Your runs</h3>
+  <p class="note" style="margin-bottom:8px">Each finished crash run lands here so you can compare retry plans and lines side by side.</p>
+  <ul class="runs" id="runs"><li>No finished runs yet. A run finishes when all 200 customers have got through or hung up.</li></ul>
+</section>
+<section class="card cb">
+  <h3>Stop calling something that's down: the circuit breaker</h3>
+  <p class="note">The shop's ordering app redials for its customers. A circuit breaker sits in front of it like a fuse: after 5 failures in a row it opens and stops calling for 10 seconds (real seconds this time), then lets one trial call through to test the line. The line starts down. Press Place a call five times.</p>
+  <div class="cbgrid">
+    <div class="vis"><svg id="cbsvg" viewBox="0 0 640 210" role="img" aria-label="A three-state switch: Closed, Open and Half-open, with arrows for 5 failures, 10 seconds passing, a trial call that works and a trial call that fails. The current state is highlighted."></svg></div>
+    <div class="cbside">
+      <div class="row"><button class="go" id="cbcall">📞 Place a call</button><button id="cbline" aria-pressed="false">Line is down · fix it</button><button id="cbskip" disabled>⏩ Skip the wait</button></div>
+      <div class="pips" aria-label="Failures in a row"><span class="note">Failures in a row</span><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="note" id="cbcount">0 calls reached the line · 0 stopped by the breaker</p>
+      <ul class="cblog" id="cblog"></ul>
+    </div>
+  </div>
+  <p class="caption" id="cbcap" aria-live="polite"></p>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>When the line drops, don't let everyone call back on the same beat. Wait a bit longer after each busy signal, and let each caller pick their own random moment. If the line is clearly down, stop calling for a while, then try once. Buying more lines is expensive and only moves the point where the crowd knocks it over.</p></div>
+  <div class="card"><div class="tag">In software</div><p><b>Retry only temporary failures</b>: timeouts, <b>503</b> Service Unavailable, <b>429</b> Too Many Requests (and honour its <b>Retry-After</b> header). Never retry a permanent error such as a bad request or a declined card, and retry payments only if they're idempotent (next lesson). Use <b>exponential backoff with jitter</b> (full jitter: a random wait from 0 to the backoff; equal jitter: half fixed, half random) and a cap. Limit <b>max attempts</b> or keep a <b>retry budget</b>. Synchronized clients make a <b>thundering herd</b>; expiring caches make a <b>cache stampede</b>; <b>stagger schedules</b>. A <b>circuit breaker</b> (closed → open → half-open) fails fast while a dependency is down.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Retries are load. Add jitter, cap attempts, and stop calling something that's down.</p></div>
+</section>
+<nav class="pn"><a href="oven-breaks.html">← Lesson 5: The oven breaks</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const CAP=20,BG=3,PAT=120,RECRASH=3,LINE=10,PRICE=15,HERD=200,T0=5,DOWN0=20;
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+const STRAT={
+ instant:{wait:()=>1},
+ fixed:{wait:()=>5},
+ exp:{wait:k=>Math.min(30,2**(k-1))},
+ jitter:{wait:(k,R)=>R()*Math.min(30,2**(k-1)),jit:true}};
+function makeSim(o){
+  const R=rng(o.seed);
+  const s={t:0,sec:0,strat:o.strat,lines:o.lines,downUntil:0,cust:[],bars:[],batches:[],seq:0,
+    st:{served:0,gone:0,wasted:0,recrash:0,peak:0,peakUp:0,lost:0},herdAt:T0};
+  s.cap=()=>CAP+LINE*s.lines;
+  s.down=()=>s.t<s.downUntil;
+  const wait=k=>{const S=STRAT[s.strat];const w=S.wait(k,R);return S.jit?w:w*(1+(R()-.5)*.12)};
+  s.addBatch=(kind,n,o2)=>{const b={id:s.batches.length,kind,n,t0:s.t,served:0,gone:0,t1:null,lastServed:null,wasted:0,strat:s.strat,lines:s.lines,
+      snap:Object.assign({},s.st),peak:0,recr0:s.st.recrash};
+    s.batches.push(b);
+    if(o2.downFor)s.downUntil=Math.max(s.downUntil,s.t+o2.downFor);
+    for(let i=0;i<n;i++){const c={id:++s.seq,b,k:0,state:"wait",first:s.t,slot:-1};
+      if(o2.dropped){c.k=1;c.next=s.t+wait(1)}else c.next=s.t+R()*(o2.spread||1);
+      s.cust.push(c)}
+    return b};
+  function tick(){const t0=s.sec,t1=t0+1,cap=s.cap();
+    const nb=BG-1+Math.floor(R()*3);for(let i=0;i<nb;i++)s.cust.push({id:++s.seq,b:null,k:0,state:"wait",next:t0+R(),first:t0,slot:-1});
+    const calls=[];
+    for(const c of s.cust)if(c.state==="wait"&&c.next<t1){
+      if(c.k>0&&c.next-c.first>=PAT){c.state="gone";c.endT=t1;s.st.gone++;s.st.lost+=PRICE;if(c.b)c.b.gone++;c.fl=2;c.flT=t1}
+      else calls.push(c)}
+    const n=calls.length,dead=t0<s.downUntil;let crash=false,ok=0;
+    for(let i=n-1;i>0;i--){const j=Math.floor(R()*(i+1));[calls[i],calls[j]]=[calls[j],calls[i]]}
+    if(!dead&&n>2*cap){crash=true;s.downUntil=t1+RECRASH;s.downLen=RECRASH;s.lastCrashAt=t1;s.st.recrash++}
+    calls.forEach((c,i)=>{
+      if(!dead&&!crash&&i<cap){c.state="served";c.endT=t1;ok++;s.st.served++;c.fl=1;c.flT=t1;if(c.b){c.b.served++;c.b.lastServed=t1}}
+      else{c.k++;s.st.wasted++;c.fl=-1;c.flT=t1;if(c.b)c.b.wasted++;c.next=Math.max(t1,c.next+wait(c.k))}});
+    s.st.peak=Math.max(s.st.peak,n);if(!dead)s.st.peakUp=Math.max(s.st.peakUp,n);
+    for(const b of s.batches)if(b.t1==null){if(!dead)b.peak=Math.max(b.peak,n);if(b.served+b.gone>=b.n){b.t1=t1;b.recr=s.st.recrash-b.recr0}}
+    s.bars.push({t:t0,n,ok,fail:n-ok,dead,crash});if(s.bars.length>90)s.bars.shift();
+    s.last={n,ok,fail:n-ok,dead,crash,t:t0};
+    s.cust=s.cust.filter(c=>c.state==="wait"||(c.b&&s.t-c.endT<600));
+    s.sec=t1}
+  s.step=dt=>{s.t+=dt;
+    if(s.herdAt!=null&&s.t>=s.herdAt){s.herdAt=null;s.main=s.addBatch("main",HERD,{dropped:true,downFor:DOWN0})}
+    while(s.t>=s.sec+1)tick()};
+  return s}
+
+// ---------- words for strategies, incidents and postmortems
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const num=n=>Math.round(n).toLocaleString("en-US");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+const SNAME={instant:"Redial instantly",fixed:"Wait 5 s",exp:"Exponential backoff",jitter:"Backoff + jitter"};
+const SDO={instant:"redials every second",fixed:"waits 5 s and calls again",exp:"waits 1, then 2, 4, 8, 16, then 30 s",jitter:"picks a random wait between 0 and the backoff (1, 2, 4 … 30 s)"};
+const SROOT={
+ instant:"Every caller redialled every second. The line takes 20 calls a second and falls over above 40, so the crowd alone kept knocking it down. Even as people hung up, new callers joined the redial loop, so the line never got back on its feet: the retries themselves were the outage.",
+ fixed:"Every caller waited exactly 5 s. Callers who failed together came back together, so the line saw a wall of calls every 5 s and fell over each time. Only the small wobble in people's timing let a few through.",
+ exp:"Waits doubled (1, 2, 4, 8, 16, 30 s), so far fewer calls were wasted. But everyone doubled in step: callers who failed together came back together in big synchronized waves, and the waves knocked the line over again.",
+ jitter:"Waits doubled and each caller picked a random moment inside the wait. The comeback spread into a low hill under the capacity line instead of a wall, so the line stayed up and worked through the crowd."};
+const KIND={
+ main:{ic:"📵",t:"The line crashes mid-rush",d:"",
+  what:b=>`The order line went down for 20 s mid-rush and cut off ${b.n} callers at the same instant. All of them called back.`,
+  root:b=>"Everyone was cut off at the same moment, so their retries started in step. "+SROOT[b.strat],
+  prev:b=>b.strat==="jitter"?"The retries were fine: jitter did its job. A circuit breaker in the app (below) would also have stopped useless calls during the 20 s outage.":"Exponential backoff with full jitter: a free code change. Cap attempts too, and use a circuit breaker so the app stops calling a line that's clearly down.",
+  sw:"A thundering herd after an outage. Fixes: exponential backoff with jitter (full or equal jitter), max attempts or a retry budget, and circuit breakers. Retry only temporary failures (timeouts, 503, 429 with Retry-After)."},
+ crash:{ic:"📵",t:"The line crashes",d:"The order line falls over for 20 seconds. 120 callers are cut off at the same instant, and every one of them will call back.",
+  what:b=>`The order line went down for 20 s and cut off ${b.n} callers at the same instant.`,
+  root:b=>"Everyone was cut off together, so their retries started in step. "+SROOT[b.strat],
+  prev:b=>b.strat==="jitter"?"The retries were fine. Find out why the line fell over in the first place, and add a circuit breaker so the app stops calling while it's down.":"Exponential backoff with full jitter (free), capped attempts, and a circuit breaker.",
+  sw:"A thundering herd after an outage: backoff with jitter, retry budgets and circuit breakers."},
+ radio:{ic:"📻",t:"Radio ad at 7:00",d:"“Call now for half-price pizza!” 150 listeners pick up the phone in the same second.",
+  what:b=>`A radio ad told ${b.n} people to call right now, and they did, all in the same second.`,
+  root:b=>"Their first calls arrived together, far more than the 40 a second that knocks the line over. Jitter only spreads retries, not first calls, so the line fell over at least once whatever the retry plan. "+(b.strat==="jitter"?"After that, jittered retries spread out and the line recovered.":"After that, the retry plan decided the rest: "+SROOT[b.strat]),
+  prev:()=>"Spread the demand itself: “call any time this evening”, an online order form, or a call-back queue. A rate limit that answers “try again in a minute” (lesson 4) protects the line.",
+  sw:"A flash crowd: a synchronized traffic spike from one trigger. Fixes: rate limiting and load shedding, queues, and spreading demand over time."},
+ cache:{ic:"📋",t:"Menu cache expires",d:"Every app saved the menu for exactly 10 minutes, and they all expire now. 160 apps ask the order line for a fresh menu in the same second.",
+  what:b=>`Every customer's app had saved the menu for exactly 10 minutes. The copies all expired at once and ${b.n} apps asked the line for a new menu in the same second.`,
+  root:b=>"Identical expiry times turned a quiet cache into a synchronized crowd. "+(b.strat==="jitter"?"Jittered retries cleaned up after the first crash.":"The retry plan then made it worse: "+SROOT[b.strat]),
+  prev:()=>"Give each saved menu a slightly random lifetime (TTL jitter), refresh it a little early in the background, and let one request fetch the new menu for everyone who's waiting (request coalescing).",
+  sw:"A cache stampede (also called dog-piling). Fixes: TTL jitter, early refresh, and request coalescing (single-flight, or a lock so only one request rebuilds the cache)."},
+ coupon:{ic:"✉️",t:"Coupon email at 6:00:00",d:"A coupon email goes to everyone at exactly 6:00:00. 180 people call within 2 seconds.",
+  what:b=>`A coupon email went to every customer at exactly 6:00:00, and ${b.n} of them called within 2 seconds.`,
+  root:b=>"The shop scheduled everyone for the same second. "+(b.strat==="jitter"?"Jittered retries spread the comeback, but the first burst still knocked the line over.":"Then the retry plan kept them in step: "+SROOT[b.strat]),
+  prev:()=>"Send the email in batches over an hour, or give each customer a random send time. Never schedule everyone, or every job, for the same second.",
+  sw:"A self-made thundering herd from a synchronized schedule, like every cron job set to midnight. Fixes: stagger schedules and add a random delay (jitter) to scheduled work."}};
+const DECK=[{k:"crash",n:120,o:{dropped:true,downFor:20}},{k:"radio",n:150,o:{spread:.6}},{k:"cache",n:160,o:{spread:.4}},{k:"coupon",n:180,o:{spread:2}}];
+
+// ---------- drawing: static layer
+const svg=$("line");
+const X0=70,X1=740,YT=56,YB=270,WIN=60,BW=(X1-X0)/WIN;
+const defs=S("defs",{},svg);const cp=S("clipPath",{id:"plot"},defs);S("rect",{x:X0,y:YT-6,width:X1-X0,height:YB-YT+6},cp);
+S("text",{x:X0,y:30,"font-size":"15","font-weight":"600",fill:"#8b9ab3"},svg,"Calls per second · last 60 s");
+[["#4ade80","got through",350],["#f87171","busy signal",460],["#f8717133","line down",575]].forEach(([c,t,x])=>{S("rect",{x,y:19,width:12,height:12,rx:3,fill:c},svg);S("text",{x:x+18,y:30,"font-size":"13",fill:"#8b9ab3"},svg,t)});
+const gridL=S("g",{},svg);const plot=S("g",{"clip-path":"url(#plot)"},svg);
+const shadeL=S("g",{},plot),barL=S("g",{},plot);
+S("line",{x1:X0,y1:YB,x2:X1,y2:YB,stroke:"#3a4a63"},svg);
+const capLn=S("line",{x1:X0,x2:X1,stroke:"#4ade80","stroke-width":"2","stroke-dasharray":"7 5"},svg);
+const capTx=S("text",{x:X1-6,"text-anchor":"end","font-size":"12.5","font-weight":"600",fill:"#4ade80",stroke:"#121926","stroke-width":"4","paint-order":"stroke"},svg,"");
+const crLn=S("line",{x1:X0,x2:X1,stroke:"#f87171","stroke-width":"1.5","stroke-dasharray":"3 4"},svg);
+const crTx=S("text",{x:X1-6,"text-anchor":"end","font-size":"12.5","font-weight":"600",fill:"#f87171",stroke:"#121926","stroke-width":"4","paint-order":"stroke"},svg,"");
+const nowTx=S("text",{x:X1,y:YB+18,"text-anchor":"end","font-size":"12",fill:"#8b9ab3"},svg,"now");
+S("text",{x:X0,y:YB+18,"font-size":"12",fill:"#8b9ab3"},svg,"60 s ago");
+// phone panel
+const PX=770,PW=220;
+const pBox=S("rect",{x:PX,y:YT-6,width:PW,height:YB-YT+6,rx:14,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},svg);
+S("text",{x:PX+16,y:YT+20,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},svg,"📞 Order line");
+const pState=S("text",{x:PX+16,y:YT+64,"font-size":"30","font-weight":"700",fill:"#4ade80"},svg,"UP");
+const pSub=S("text",{x:PX+16,y:YT+88,"font-size":"13",fill:"#cbd5e1"},svg,"");
+S("rect",{x:PX+16,y:YT+100,width:PW-32,height:7,rx:3.5,fill:"#263247"},svg);
+const pBar=S("rect",{x:PX+16,y:YT+100,width:0,height:7,rx:3.5,fill:"#4ade80"},svg);
+const pN=S("text",{x:PX+16,y:YT+142,"font-size":"28","font-weight":"700",fill:"#e2e8f0"},svg,"0");
+S("text",{x:PX+16,y:YT+162,"font-size":"12.5",fill:"#8b9ab3"},svg,"calls in the last second");
+const pCap=S("text",{x:PX+16,y:YT+184,"font-size":"12.5",fill:"#8b9ab3"},svg,"");
+const pSt=S("text",{x:PX+16,y:YT+201,"font-size":"12.5",fill:"#8b9ab3"},svg,"");
+// crowd
+S("text",{x:30,y:306,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},svg,"The crowd · one dot per caller from the crash or an incident");
+const crowdTx=S("text",{x:970,y:306,"text-anchor":"end","font-size":"13",fill:"#cbd5e1"},svg,"");
+const COLS=40,ROWS=12,NSLOT=COLS*ROWS,DOTS=[],SLOT=new Array(NSLOT).fill(null);
+const dotL=S("g",{},svg);
+for(let i=0;i<NSLOT;i++){const c=S("circle",{cx:(30+(i%COLS)*24.4).toFixed(1),cy:326+Math.floor(i/COLS)*12.2,r:3.2,fill:"#1e293b"},dotL);DOTS.push({el:c,f:"",r:0})}
+
+// ---------- live state
+let sim,speed=2,playing=true,seed=42,lastDraw="",nextSurp=Infinity,incTimer=0,msg="",msgT=0,shown=new Set(),ymax=60,barEls=new Map(),shadeEls=new Map();
+const UI={strat:"instant",lines:0};const RUNS=new Map();
+function newRun(sd){if(sd!=null)seed=sd;sim=makeSim({seed,strat:UI.strat,lines:UI.lines});
+  SLOT.fill(null);shown=new Set();barL.replaceChildren();shadeL.replaceChildren();barEls=new Map();shadeEls=new Map();
+  $("pm").hidden=true;$("inc").classList.remove("show")}
+function seat(b){const cs=sim.cust.filter(c=>c.b===b);let free=[];for(let i=0;i<NSLOT;i++)if(!SLOT[i])free.push(i);
+  if(free.length<cs.length){for(const ob of sim.batches.filter(x=>x!==b&&x.t1!=null)){for(let i=0;i<NSLOT;i++)if(SLOT[i]&&SLOT[i].b===ob){SLOT[i]=null;free.push(i)}if(free.length>=cs.length)break}free.sort((a,c)=>a-c)}
+  cs.forEach((c,i)=>{if(i<free.length){SLOT[free[i]]=c;c.slot=free[i]}})}
+function render(rdt){const s=sim,cap=s.cap(),k=reduced?1:Math.min(1,rdt*8);
+  // y scale
+  const vis=s.bars.filter(b=>b.t>s.t-WIN-1);const mx=Math.max(60,2*cap*1.15,...vis.map(b=>b.n*1.08));
+  ymax+=(mx-ymax)*(reduced?1:Math.min(1,rdt*3));const Y=v=>YB-(YB-YT)*Math.min(1,v/ymax);
+  // grid
+  gridL.replaceChildren();const stp=ymax>400?200:ymax>200?100:ymax>100?50:20;
+  for(let v=stp;v<ymax;v+=stp){S("line",{x1:X0,y1:Y(v),x2:X1,y2:Y(v),stroke:"#1e293b"},gridL);S("text",{x:X0-8,y:Y(v)+4,"text-anchor":"end","font-size":"12",fill:"#64748b"},gridL,v)}
+  S("text",{x:X0-8,y:YB+4,"text-anchor":"end","font-size":"12",fill:"#64748b"},gridL,"0");
+  // bars
+  const seen=new Set();
+  for(const b of vis){seen.add(b.t);let e=barEls.get(b.t);
+    if(!e){e={g:S("g",{},barL),h:0};e.ok=S("rect",{width:Math.max(1,BW-2),rx:1.5,fill:"#4ade80"},e.g);e.bad=S("rect",{width:Math.max(1,BW-2),rx:1.5,fill:"#f87171"},e.g);barEls.set(b.t,e)}
+    e.h+=(1-e.h)*(snapAll?1:k);const x=X1-(s.t-b.t)*BW+1;
+    const yo=Y(b.ok*e.h),yt=Y(b.n*e.h);
+    e.ok.setAttribute("x",x.toFixed(1));e.ok.setAttribute("y",yo.toFixed(1));e.ok.setAttribute("height",Math.max(0,YB-yo).toFixed(1));
+    e.bad.setAttribute("x",x.toFixed(1));e.bad.setAttribute("y",yt.toFixed(1));e.bad.setAttribute("height",Math.max(0,yo-yt).toFixed(1));
+    if(b.dead||b.crash){let sh=shadeEls.get(b.t);if(!sh){sh=S("rect",{y:YT-6,height:YB-YT+6,width:BW+.6,fill:"#f87171","fill-opacity":b.crash?".22":".12"},shadeL);shadeEls.set(b.t,sh)}sh.setAttribute("x",(x-1).toFixed(1))}}
+  for(const[t,e]of barEls)if(!seen.has(t)){e.g.remove();barEls.delete(t)}
+  for(const[t,e]of shadeEls)if(!seen.has(t)){e.remove();shadeEls.delete(t)}
+  snapAll=false;
+  // capacity lines
+  const yc=Y(cap),yr=Y(2*cap);capLn.setAttribute("y1",yc);capLn.setAttribute("y2",yc);crLn.setAttribute("y1",yr);crLn.setAttribute("y2",yr);
+  capTx.setAttribute("y",yc-yr<18?Math.min(YB-3,yc+14):yc-6);capTx.textContent="line takes "+cap+"/s";crTx.setAttribute("y",yr-6);crTx.textContent="crashes above "+2*cap+"/s";
+  // phone panel
+  const down=s.down(),L=s.last||{n:0,ok:0};
+  if(down){const left=s.downUntil-s.t,crashed=s.lastCrashAt!=null&&s.downUntil-s.lastCrashAt<=4;
+    pState.textContent=crashed?"CRASHED":"DOWN";pState.setAttribute("fill","#f87171");pSub.textContent="back in "+Math.ceil(left)+" s";
+    pBar.setAttribute("fill","#f87171");pBar.setAttribute("width",((PW-32)*Math.min(1,left/Math.max(1,s.downLen||1))).toFixed(1));
+    pBox.setAttribute("stroke","#f87171");pBox.setAttribute("fill","#2a1416")}
+  else{const busy=L.n>cap;pState.textContent="UP";pState.setAttribute("fill",busy?"#fbbf24":"#4ade80");pSub.textContent=busy?"busy: more calls than lines":"answering calls";
+    pBar.setAttribute("fill",busy?"#fbbf24":"#4ade80");pBar.setAttribute("width",((PW-32)*Math.min(1,L.n/(2*cap))).toFixed(1));
+    pBox.setAttribute("stroke",busy?"#fbbf24":"#263247");pBox.setAttribute("fill","#182131")}
+  pN.textContent=num(L.n);pN.setAttribute("fill",L.n>2*cap?"#f87171":L.n>cap?"#fbbf24":"#e2e8f0");
+  pCap.textContent="takes "+cap+"/s · "+(UI.lines?UI.lines+" extra line"+(UI.lines>1?"s":""):"no extra lines");
+  pSt.textContent="re-crashes so far: "+s.st.recrash;
+  // crowd
+  const win=Math.min(.9,.4*speed);let w=0,ok=0,gone=0,n=0;
+  for(let i=0;i<NSLOT;i++){const c=SLOT[i],d=DOTS[i];let f="#1e293b",r=3.2;
+    if(c){n++;const fresh=c.flT!=null&&s.t-c.flT<win;
+      if(c.state==="wait"){w++;f=fresh&&c.fl===-1?"#f87171":"#64748b";r=fresh?5:3.6}
+      else if(c.state==="served"){ok++;f=fresh?"#4ade80":"#1f6b3d";r=fresh?5.2:3.6}
+      else{gone++;f="#5b2121";r=3}}
+    if(f!==d.f){d.el.setAttribute("fill",f);d.f=f}if(r!==d.r){d.el.setAttribute("r",r);d.r=r}}
+  crowdTx.textContent=n?`${w} still trying · ${ok} got through · ${gone} hung up`:"";
+  $("clock").textContent="Shop clock "+clk(s.t)}
+let snapAll=true;
+
+// ---------- incidents and postmortems
+function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(card){const b=sim.addBatch(card.k,card.n,card.o);if(card.o.downFor)sim.downLen=card.o.downFor;seat(b);lastDraw=card.k;const K=KIND[card.k];showCard(K.ic,K.t,K.d);return b}
+function draw(){const pool=DECK.filter(d=>d.k!==lastDraw);fire(pool[Math.floor(Math.random()*pool.length)])}
+function checkBatches(){const s=sim;
+  if(s.main&&!s.main.seated){s.main.seated=true;s.downLen=20;seat(s.main)}
+  for(const b of s.batches)if(b.t1!=null&&!shown.has(b.id)&&s.t>=b.t1+1.5){shown.add(b.id);postmortem(b);if(b.kind==="main")record(b)}
+  if(playing&&s.t>=nextSurp){nextSurp=s.t+40+Math.random()*10;draw()}}
+function overlap(b){return sim.batches.some(o=>o!==b&&o.t0<(b.t1??Infinity)&&(o.t1??Infinity)>b.t0)}
+function postmortem(b){const K=KIND[b.kind];
+  const thru=b.gone?`Not everyone got through: ${b.gone} hung up after 2 minutes of trying.`:`Everyone got through ${Math.round(b.lastServed-b.t0)} s after it started.`;
+  const rows=[["What happened",K.what(b)],
+    ["Impact",`${b.n} callers: ${b.served} got through, ${b.gone} hung up for good (${money(b.gone*15)} in pizzas not sold). ${thru} The line re-crashed ${b.recr} time${b.recr===1?"":"s"}; ${num(b.wasted)} calls were wasted on busy signals; the busiest second while the line was up had ${num(b.peak)} calls.${overlap(b)?" Other crowds were calling at the same time, so some of this belongs to them.":""}`],
+    ["Root cause",K.root(b)],["What would have prevented it",K.prev(b)+(b.lines?` The ${b.lines} extra line${b.lines>1?"s":""} cost ${money(b.lines*100)} a month and only raise the point where the crowd knocks the line over.`:"")],
+    ["The software name",K.sw]];
+  $("pmt").textContent=K.ic+" "+K.t+" · retry plan: "+SNAME[b.strat].toLowerCase()+(b.lines?" · "+b.lines+" extra line"+(b.lines>1?"s":""):"");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,c])=>{H("dt",null,a,dl);H("dd",null,c,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Every caller did something reasonable: they wanted pizza and tried again. The outcome came from how the retries were designed, not from anyone's mistake.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+function record(b){const key=b.strat+"|"+b.lines;
+  RUNS.set(key,{b,txt:`${b.served} of ${b.n} through${b.gone?"":" in "+Math.round(b.lastServed-b.t0)+" s"} · ${b.recr} re-crashes · ${num(b.wasted)} wasted calls · ${money(b.gone*15)} lost`+(b.lines?` · lines ${money(b.lines*100)}/mo`:" · $0/mo")+(overlap(b)?" · an incident overlapped this run":"")});
+  const ul=$("runs");ul.replaceChildren();
+  for(const[k,r]of RUNS){const li=H("li",null,null,ul);H("b",null,SNAME[r.b.strat]+(r.b.lines?" + "+r.b.lines+" line"+(r.b.lines>1?"s":""):"")+": ",li);H("span",r.b.gone?"bad":"ok",r.txt,li)}}
+
+// ---------- caption and stats
+function explain(){const s=sim,cap=s.cap(),L=s.last,parts=[];
+  const open=s.batches.filter(b=>b.t1==null),waiting=s.cust.filter(c=>c.b&&c.state==="wait").length;
+  if(s.herdAt!=null)parts.push(`A normal evening: about 3 calls a second, and the line takes ${cap}. Plenty of room. In ${Math.ceil(s.herdAt-s.t)} s the line will crash with 200 callers on it. Watch what happens when they all call back.`);
+  else if(s.down()){const left=Math.ceil(s.downUntil-s.t);
+    if(s.lastCrashAt!=null&&s.downUntil-s.lastCrashAt<=4)parts.push(`Re-crash! ${L?num(L.n):"Too many"} calls arrived in one second, more than twice what the line takes (${2*cap}), so it fell over again for 3 s. That's the thundering herd: the crowd that waited for the line knocks it down the moment it's back.`);
+    else parts.push(`The line is down for ${left} more s. Every call gets a busy signal (red dots). Each customer ${SDO[s.strat]}, so ${L?num(L.n):0} calls hit the dead line in the last second.`);
+    if(s.strat==="instant")parts.push("Redialling every second turns every customer into a fire hose.");}
+  else if(waiting>0){parts.push(`The line is up. Last second: ${L?L.n:0} calls, ${L?L.ok:0} got through (green), ${L?L.fail:0} heard busy and will try again. ${waiting} callers are still trying.`);
+    if(s.strat==="exp"||s.strat==="fixed")parts.push("See the waves? Callers who fail together wait the same time and come back together.");
+    if(s.strat==="jitter")parts.push("Each caller picks a random wait, so calls arrive as a low hill under the green line instead of a wall.");}
+  else if(s.strat==="instant"&&s.st.recrash>0&&s.batches.length&&L&&L.n>cap)parts.push(`Everyone from the crash has hung up, but new callers keep redialling every second, so ${L.n} calls a second still pound the line. It may never recover: the retries alone keep it down. Switch to backoff + jitter and watch it heal.`);
+  else{const b=s.batches[s.batches.length-1];
+    parts.push(b?`The crowd is gone: ${b.served} of ${b.n} got through, ${b.gone} hung up. Read the postmortem, then try another retry plan (or draw an incident) and compare under Your runs.`:"Quiet. Draw an incident to send a crowd.")}
+  if(s.st.recrash>0&&s.strat!=="jitter"&&s.st.peakUp>2*cap){const need=Math.max(1,Math.ceil((s.st.peakUp/2-20)/10));if(need>UI.lines)parts.push(`To survive the biggest wave so far (${num(s.st.peakUp)} calls in a second) by buying lines, you'd need ${need} extra lines: ${money(need*100)} a month. Jitter costs $0.`)}
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<5000)t=msg+" "+t;$("caption").textContent=t;
+  const ch=$("lchip");const dn=s.down();ch.className="chip "+(dn?"over":L&&L.n>cap?"cap":"ok");ch.textContent=dn?"Line down":L&&L.n>cap?"Line busy":"Line up";
+  // stats
+  const b=s.batches[s.batches.length-1];
+  if(!b){$("sThru").textContent="—";$("sThruB").textContent="the crash hasn't happened yet"}
+  else if(b.t1!=null&&!b.gone){$("sThru").textContent=Math.round(b.lastServed-b.t0)+" s";$("sThru").style.color="var(--acc)";$("sThruB").textContent=`all ${b.n} through, from the crash on`}
+  else if(b.t1!=null){$("sThru").textContent="never";$("sThru").style.color="var(--red)";$("sThruB").textContent=`${b.gone} of ${b.n} hung up`}
+  else{$("sThru").textContent=Math.round(s.t-b.t0)+" s…";$("sThru").style.color="var(--text)";$("sThruB").textContent=`${b.served} of ${b.n} through so far`}
+  $("sRe").textContent=s.st.recrash;$("sPeak").textContent="peak "+num(s.st.peakUp)+" calls/s while up";
+  $("sWaste").textContent=num(s.st.wasted);$("sMoney").textContent=money(s.st.lost);$("sMoneyB").textContent=num(s.st.gone)+" hung up × $15";
+  $("sFix").textContent=money(UI.lines*100)+"/mo";$("sFixB").textContent=UI.lines?UI.lines+" line"+(UI.lines>1?"s":"")+" × $100 · jitter $0":"lines $100 each · jitter $0"}
+
+// ---------- controls
+function syncUI(){document.querySelectorAll("[data-st]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.st===UI.strat));$("lout").textContent=UI.lines;
+  $("lminus").disabled=UI.lines<=0;$("lplus").disabled=UI.lines>=10}
+document.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{UI.strat=b.dataset.st;sim.strat=UI.strat;syncUI();msg="Retry plan: "+SNAME[UI.strat]+". It applies from each caller's next wait; press Restart to replay the crash from the start.";msgT=performance.now();explain()});
+$("lminus").onclick=()=>{UI.lines=Math.max(0,UI.lines-1);sim.lines=UI.lines;syncUI();explain()};
+$("lplus").onclick=()=>{UI.lines=Math.min(10,UI.lines+1);sim.lines=UI.lines;syncUI();explain()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{const on=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",on);nextSurp=on?sim.t+8:Infinity};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newRun();playing=true;$("play").textContent="❚❚ Pause";snapAll=true;explain()};
+$("newrun").onclick=()=>{newRun(1+Math.floor(Math.random()*99999));playing=true;$("play").textContent="❚❚ Pause";msg="New run: same plan, different luck.";msgT=performance.now();explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"Everyone redials",d:"The line crashes for 20 s with 200 callers on it. They redial every second.",try:"Watch the red bars tower over the green capacity line while the line is down. When it comes back, the wall of calls knocks it straight over again. Count the re-crashes.",st:"instant",lines:0},
+ {t:"Wait 5 seconds",d:"Same crash. Now everyone waits 5 s between calls.",try:"Fewer calls, but look at the rhythm: a spike every 5 s, all at the same moment, and each spike crashes the line. Switch to 5× and watch the crowd.",st:"fixed",lines:0},
+ {t:"Exponential backoff",d:"Waits double: 1, 2, 4, 8, 16, then 30 s.",try:"Wasted calls fall a lot. But the bars come in tall, synchronized waves: everyone doubles in step. Watch the first wave after the line comes back.",st:"exp",lines:0},
+ {t:"Add jitter",d:"Each caller waits a random time between 0 and the backoff.",try:"The wall melts into a low hill under the green line. Run at 10× and compare Everyone through in, Re-crashes and Money lost with step 3.",st:"jitter",lines:0},
+ {t:"Buy more lines instead?",d:"Backoff without jitter, plus 2 extra lines at $100 a month each.",try:"Capacity is 40 now, and the first wave still knocks the line over. Everyone gets through in the end, but slower than jitter with no extra lines. Then pick Redial instantly: not even 10 lines ($1,000 a month) can save it.",st:"exp",lines:2},
+ {t:"A night of surprises",d:"Backoff + jitter, Surprise me on.",try:"Draw a radio ad, a cache stampede or a coupon email. Jitter spreads retries, but these crowds make their first call together, so the line still crashes once. Read each postmortem for the fix.",st:"jitter",lines:0,surp:true}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));UI.strat=st.st;UI.lines=st.lines;syncUI();newRun(42);snapAll=true;
+    $("surp").setAttribute("aria-pressed",!!st.surp);nextSurp=st.surp?40:Infinity;playing=true;$("play").textContent="❚❚ Pause";explain()}});
+
+// ---------- circuit breaker widget (real seconds)
+const cb={state:"closed",fails:0,until:0,up:false,reached:0,blocked:0,log:[],kx:110};
+const cs=$("cbsvg"),NODE={closed:[110,"Closed","#4ade80","#12301f"],open:[320,"Open","#f87171","#3a1717"],half:[530,"Half-open","#fbbf24","#33290c"]};
+const cdefs=S("defs",{},cs);const cm=S("marker",{id:"cba",viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto"},cdefs);S("path",{d:"M0 0L10 5L0 10z",fill:"#64748b"},cm);
+const knob=S("rect",{x:25,y:58,width:170,height:72,rx:14,fill:"none",stroke:"#4ade80","stroke-width":"3"},cs);
+const NEL={};
+for(const k in NODE){const[x,name]=NODE[k];const r=S("rect",{x:x-80,y:62,width:160,height:64,rx:12,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},cs);
+  const t=S("text",{x,y:89,"text-anchor":"middle","font-size":"17","font-weight":"700",fill:"#e2e8f0"},cs,name);
+  const sub=S("text",{x,y:110,"text-anchor":"middle","font-size":"12.5",fill:"#8b9ab3"},cs,"");NEL[k]={r,t,sub}}
+const arrow=(d,lx,ly,txt)=>{S("path",{d,fill:"none",stroke:"#64748b","stroke-width":"1.6","marker-end":"url(#cba)"},cs);S("text",{x:lx,y:ly,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},cs,txt)};
+arrow("M192 80L236 80",214,46,"5 failures");arrow("M402 80L446 80",424,46,"10 s pass");
+S("text",{x:214,y:60,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},cs,"in a row");S("text",{x:424,y:60,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},cs,"then try one");
+arrow("M446 110L402 110",424,146,"trial fails");
+arrow("M530 128Q320 222 110 130",320,200,"trial call works → back to normal");
+function cbLog(t){cb.log.unshift(t);cb.log=cb.log.slice(0,5);const ul=$("cblog");ul.replaceChildren();cb.log.forEach(x=>H("li",null,x,ul))}
+function cbCall(){const now=performance.now()/1000;
+  if(cb.state==="open"){cb.blocked++;cbLog(`Stopped by the breaker: failed fast, no call made (${Math.ceil(cb.until-now)} s left)`)}
+  else if(cb.state==="half"){cb.reached++;if(cb.up){cb.state="closed";cb.fails=0;cbLog("Trial call got through → Closed: back to normal")}else{cb.state="open";cb.until=now+10;cbLog("Trial call failed → Open again for 10 s")}}
+  else{cb.reached++;if(cb.up){cb.fails=0;cbLog("Got through ✓")}else{cb.fails++;cbLog(`Busy signal (failure ${cb.fails} of 5)`);if(cb.fails>=5){cb.state="open";cb.until=now+10;cbLog("5 failures in a row → the breaker opens")}}}
+  cbDraw()}
+function cbTick(){if(cb.state==="open"&&performance.now()/1000>=cb.until){cb.state="half";cbLog("10 s passed → Half-open: the next call is a trial");cbDraw()}}
+function cbDraw(){const now=performance.now()/1000;
+  for(const k in NODE){const on=k===cb.state,[,,col,bg]=NODE[k];NEL[k].r.setAttribute("fill",on?bg:"#182131");NEL[k].r.setAttribute("stroke",on?col:"#263247");NEL[k].t.setAttribute("fill",on?col:"#e2e8f0")}
+  NEL.closed.sub.textContent="calls go through";NEL.open.sub.textContent=cb.state==="open"?`no calls · ${Math.max(0,Math.ceil(cb.until-now))} s left`:"no calls, fail fast";NEL.half.sub.textContent="let one trial call in";
+  knob.setAttribute("stroke",NODE[cb.state][2]);
+  document.querySelectorAll(".pips i").forEach((p,i)=>p.classList.toggle("on",i<cb.fails));
+  $("cbline").textContent=cb.up?"Line is up · break it":"Line is down · fix it";$("cbline").setAttribute("aria-pressed",cb.up);
+  $("cbskip").disabled=cb.state!=="open";
+  $("cbcount").textContent=`${cb.reached} call${cb.reached===1?"":"s"} reached the line · ${cb.blocked} stopped by the breaker`;
+  $("cbcap").textContent=cb.state==="closed"?(cb.fails?`Closed, but ${cb.fails} failure${cb.fails>1?"s":""} in a row. ${5-cb.fails} more and the breaker opens.`:cb.up?"Closed: the line works and calls go straight through. Break the line and keep calling to see the breaker trip.":"Closed: calls go through to the line. The line is down, so each call fails. Keep calling."):
+    cb.state==="open"?`Open: the breaker refuses calls itself, instantly, without touching the line. That's "failing fast": the customer hears “try later” at once, and the line gets ${Math.max(0,Math.ceil(cb.until-now))} quiet seconds to recover. Fix the line now, then wait or skip.`:
+    `Half-open: the next call is a single trial. If it works, the breaker closes and traffic flows again; if it fails, it opens for another 10 s. The line is ${cb.up?"up, so the trial will work":"still down, so the trial will fail"}.`}
+$("cbcall").onclick=cbCall;$("cbline").onclick=()=>{cb.up=!cb.up;cbDraw()};$("cbskip").onclick=()=>{cb.until=performance.now()/1000;cbTick();cbDraw()};
+
+// ---------- main loop
+syncUI();newRun(42);cbDraw();
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkBatches()}
+  render(rdt);if((acc+=rdt)>.25){acc=0;explain();cbTick();if(cb.state==="open")cbDraw()}
+  {const tx=NODE[cb.state][0]-85;cb.kx+=(tx-cb.kx)*(reduced?1:Math.min(1,rdt*7));knob.setAttribute("x",cb.kx.toFixed(1))}
+  requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

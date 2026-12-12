@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The oven breaks · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza kitchen mid-rush where you click any part (an oven, a cook, the card reader, the phone line) to break it and watch a repair timer and a blast-radius ring. Buy a spare oven, a faster repair contract or a cash fallback, draw incidents and read blameless postmortems, then use a calculator to see when a spare pays for itself. Teaches single points of failure, N+1 redundancy, failover, graceful degradation, MTTR and availability nines.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#shop{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.comp{cursor:pointer;outline:none}.comp:not(.down):not(.off):hover .box,.comp:focus-visible .box{stroke:#4ade80}.comp.off{cursor:default}
+.calc{margin-top:16px}.calc .ins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px;margin:10px 0 6px}
+.calc .ins .grp{justify-content:space-between}.calc .ins label{min-width:150px}.calc .ins output{min-width:78px}
+.bars{margin-top:10px}.br{display:grid;grid-template-columns:170px minmax(0,1fr) 92px;gap:12px;align-items:center;margin:8px 0}
+.br .name{font-size:14px}.br .name small{display:block;color:var(--mute);font-size:12px}
+.br .track{height:16px;background:var(--panel2);border-radius:8px;overflow:hidden;display:flex}
+.br .fx{background:#3b82f6;height:100%;transition:width .4s}.br .ls{background:var(--red);height:100%;transition:width .4s}
+.br .val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.br.best .val{color:var(--acc)}.br.best .name{color:var(--acc)}
+.legend2{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--mute);font-size:12.5px}.legend2 i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.verdict{margin:10px 0 0;padding:10px 12px;background:var(--panel2);border-radius:10px;font-size:14px}
+.nines{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.nines span{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;color:#cbd5e1}.nines b{color:var(--text)}
+@media(max-width:700px){.calc .ins{grid-template-columns:1fr}.br{grid-template-columns:110px minmax(0,1fr) 76px}.calc .ins label{min-width:0}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 5 · Redundancy</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 5 · Single points of failure and spares</div><h1>The oven breaks</h1>
+<p class="lede">Friday rush: 6 orders a minute, 2 cooks and 2 ovens that can finish 8. Plenty of room, until an oven dies mid-rush. Break any part of the shop yourself, watch how far the damage spreads, and decide which spares are worth paying for every month.</p></header>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="10" aria-pressed="true">10×</button><button data-sp="30">30×</button><button data-sp="60">60×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="shop" viewBox="0 0 1000 446" role="img" aria-label="Animated pizza shop: walk-ins pass the card reader, phone orders come in on the phone line, both join the line, cooks prep, ovens bake, pizzas are served. Each part can be clicked to break it. Piles show phone orders lost, customers who could not pay, and customers who walked out after waiting."></svg></div></div>
+    <p class="note">Click any part of the shop to break it. White tickets are walk-ins (blue stripe pays by card, green by cash); light-blue tickets came by phone and pay cash at pickup. Times are sped up like lesson 1: a real pizza takes minutes, not 10 seconds, but the arithmetic is the same.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="Fixes you can pay for"><span class="lbl">Fixes</span>
+        <button class="pol" data-fix="spare">Spare oven (N+1)<small>$300 / month · idle until needed</small></button>
+        <button class="pol" data-fix="contract">Repair contract<small>$120 / month · fixes in 15 min, not 60</small></button>
+        <button class="pol" data-fix="cash">Cash fallback<small>$0 / month · slower: ATM trip</small></button></div>
+      <div class="row" role="group" aria-label="Shop setup"><span class="lbl">Shop</span>
+        <button class="pol" data-setup="two">Two ovens, two cooks<small>Friday rush · 6 orders / min</small></button>
+        <button class="pol" data-setup="one">One oven, one cook<small>Quiet weekday · 3 orders / min</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">6 cards · Surprise me draws one about every 45 seconds</span></div>
+      <p class="note">Money is illustrative: $15 per pizza not sold, a $10 sorry voucher for anyone who walks out after waiting, $4 of ingredients per pizza ruined in a dead oven. About 1 in 3 orders comes by phone and 7 in 10 walk-ins pay by card.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Capacity now</span><strong id="sCap">8/min</strong><small id="sDem">6 orders arrive / min</small></div>
+  <div class="stat"><span>Orders lost</span><strong id="sLost" style="color:var(--red)">0</strong><small id="sLostB">0 phone · 0 card · 0 walked</small></div>
+  <div class="stat"><span>Money lost</span><strong id="sMoney" style="color:var(--red)">$0</strong><small id="sEarn">+$0 earned</small></div>
+  <div class="stat"><span>Minutes degraded</span><strong id="sDeg" style="color:var(--amber)">0 min</strong><small>a part down, or capacity short</small></div>
+  <div class="stat"><span>Your fixes cost</span><strong id="sFix">$0/mo</strong><small id="sFixB">every month, rush or not</small></div>
+</section>
+<section class="card calc">
+  <h3>When is a spare oven worth it?</h3>
+  <p class="note">A spare costs the same every month. An outage costs money only on the day it happens. Set how often an oven fails and what an hour of rush is worth, in real hours this time. All numbers are illustrative.</p>
+  <div class="ins">
+    <div class="grp"><label for="cOut">Oven breakdowns a year</label><input id="cOut" type="range" min="1" max="24" value="3"><output id="vOut"></output></div>
+    <div class="grp"><label for="cHrs">Hours down each time</label><input id="cHrs" type="range" min="1" max="48" value="6"><output id="vHrs"></output></div>
+    <div class="grp"><label for="cRev">Sales per open hour</label><input id="cRev" type="range" min="100" max="2000" step="50" value="400"><output id="vRev"></output></div>
+    <div class="grp"><label for="cPct">Sales lost while down</label><input id="cPct" type="range" min="10" max="100" value="33"><output id="vPct"></output></div>
+  </div>
+  <div class="row"><span class="note">Quick set:</span><button id="pTwo">One of two ovens (33% lost)</button><button id="pOne">The only oven (100% lost)</button></div>
+  <div class="bars" id="bars"></div>
+  <div class="legend2"><span><i style="background:#3b82f6"></i>What you pay for fixes (a year)</span><span><i style="background:#f87171"></i>Expected sales lost to outages (a year)</span></div>
+  <p class="verdict" id="verdict"></p>
+  <div class="nines"><span>Availability ≈ MTBF ÷ (MTBF + MTTR)</span><span><b>99%</b> ≈ 3.7 days down a year</span><span><b>99.9%</b> ≈ 8.8 hours a year</span><span><b>99.99%</b> ≈ 53 minutes a year</span></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>Find the parts that stop everything when they break: the only oven, the only cook. A spare oven sits idle most days and pays off on the worst one. When the card reader dies, take cash and stay partly open. A fast repair helps even without a spare.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>single point of failure</b> stops the whole system. <b>N+1 redundancy</b> runs one more replica than you need; <b>health checks</b> spot a dead one and <b>failover</b> moves traffic to the rest. Keep the <b>blast radius</b> small and <b>degrade gracefully</b> (serve cached or partial results). Availability depends on <b>MTBF</b> (time between failures) and <b>MTTR</b> (time to repair).</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Spares cost money every day; outages cost money on the worst day. Know which parts stop everything.</p></div>
+</section>
+<nav class="pn"><a href="saying-no.html">← Lesson 4: Saying no</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const COOK=10,BAKE=15,PRICE=15,VOUCHER=10,INGR=4,SHELF=6,WARM=60,ATM=120,PAT=600,PHONE=1/3,CARD=.7,BACK=.75;
+const FIX={spare:300,contract:120,cash:0};
+const SETUP={two:{cooks:2,ovens:2,D:6},one:{cooks:1,ovens:1,D:3}};
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+const mins=t=>Math.max(0,Math.round(t/60))+" min";
+
+// ---------- simulation (no drawing in here)
+function makeShop(o){
+  const R=Math.random,su=SETUP[o.setup];
+  const s={t:0,setup:o.setup,D:su.D,fx:Object.assign({},o.fx),queue:[],shelf:[],atm:[],seq:0,all:[],
+    st:{served:0,earned:0,phone:0,card:0,walked:0,ruined:0,lost:0,atm:0,deg:0},comps:[]};
+  const add=(id,kind,name,extra)=>{const c=Object.assign({id,kind,name,down:0,downT:1,cur:null,mode:"on",warm:0},extra||{});s.comps.push(c);return c};
+  add("phone","phone","Phone line");add("card","card","Card reader");
+  for(let i=1;i<=su.cooks;i++)add("cook"+i,"cook","Cook "+i);
+  for(let i=1;i<=su.ovens;i++)add("oven"+i,"oven","Oven "+i);
+  add("spare","oven","Spare oven",{spare:true,mode:"standby"});
+  s.C=id=>s.comps.find(c=>c.id===id);
+  s.cooks=()=>s.comps.filter(c=>c.kind==="cook");s.mains=()=>s.comps.filter(c=>c.kind==="oven"&&!c.spare);
+  s.repairT=c=>c.kind==="phone"||c.kind==="cook"?3600:s.fx.contract?900:3600;
+  s.needSpare=()=>s.fx.spare&&s.mains().some(c=>c.down>0);
+  s.usable=c=>c.down<=0&&(!c.spare||(s.fx.spare&&c.mode==="on"));
+  s.cap=()=>Math.min(s.cooks().filter(c=>c.down<=0).length*6,s.comps.filter(c=>c.kind==="oven"&&s.usable(c)).length*4);
+  s.normal=()=>Math.min(su.cooks*6,su.ovens*4);
+  s.breakC=(c,dur)=>{if(c.spare&&!s.fx.spare)return false;const d=dur||s.repairT(c);if(c.down>0){c.down=Math.max(c.down,d);c.downT=Math.max(c.downT,d);return true}
+    c.down=d;c.downT=d;
+    if(c.cur){const o=c.cur;c.cur=null;if(c.kind==="cook"){o.stage="q";s.queue.unshift(o)}else{s.st.ruined++;s.st.lost+=INGR;o.stage="shelf";o.burnt=true;s.shelf.unshift(o)}}
+    if(c.spare){c.mode="standby";c.warm=0}return true};
+  function lose(o,why){o.stage=why;o.endT=s.t;if(why==="walked"){s.st.walked++;s.st.lost+=PRICE+VOUCHER}else{s.st[why]++;s.st.lost+=PRICE}}
+  function arrive(){const o={id:++s.seq,arr:s.t,qt:s.t,phone:R()<PHONE,card:false,pat:PAT*(.5+R()),stage:"door"};
+    if(!o.phone)o.card=R()<CARD;s.all.push(o);
+    if(o.phone&&s.C("phone").down>0)return lose(o,"phone");
+    if(o.card&&s.C("card").down>0){if(s.fx.cash){o.stage="atm";o.back=s.t+ATM;o.will=R()<BACK;s.st.atm++;s.atm.push(o)}else lose(o,"card");return}
+    o.stage="q";s.queue.push(o)}
+  s.nextArr=-Math.log(1-R())*60/s.D;
+  s.step=dt=>{s.t+=dt;
+    while(s.t>=s.nextArr){arrive();s.nextArr+=-Math.log(1-R())*60/s.D}
+    for(const c of s.comps)if(c.down>0){c.down-=dt;if(c.down<=0){c.down=0}}
+    const sp=s.C("spare");
+    if(s.needSpare()&&sp.down<=0){if(sp.mode!=="on"){sp.mode="warm";sp.warm+=dt;if(sp.warm>=WARM)sp.mode="on"}}
+    else if(sp.mode!=="standby"&&!sp.cur){sp.mode="standby";sp.warm=0}
+    for(let i=s.atm.length-1;i>=0;i--){const o=s.atm[i];if(s.t>=o.back){s.atm.splice(i,1);if(o.will){o.stage="q";o.qt=s.t;s.queue.push(o)}else lose(o,"card")}}
+    for(let i=s.queue.length-1;i>=0;i--){const o=s.queue[i];if(s.t-o.qt>o.pat){s.queue.splice(i,1);lose(o,"walked")}}
+    for(const c of s.comps.filter(c=>c.kind==="oven")){
+      if(c.cur){c.cur.rem-=dt;if(c.cur.rem<=0){const o=c.cur;c.cur=null;o.stage="served";o.endT=s.t;s.st.served++;s.st.earned+=PRICE}}
+      if(!c.cur&&s.shelf.length&&s.usable(c)&&!(c.spare&&!s.needSpare())){const o=s.shelf.shift();o.stage="oven";o.rem=BAKE;o.at=c.id;c.cur=o}}
+    for(const c of s.cooks()){
+      if(c.cur){c.cur.rem-=dt;if(c.cur.rem<=0&&s.shelf.length<SHELF){const o=c.cur;c.cur=null;o.stage="shelf";s.shelf.push(o)}}
+      if(!c.cur&&c.down<=0&&s.queue.length){const o=s.queue.shift();o.stage="cook";o.rem=COOK;o.at=c.id;c.cur=o}}
+    if(s.C("phone").down>0||s.C("card").down>0||s.cap()<s.normal())s.st.deg+=dt;
+    s.all=s.all.filter(o=>!(o.endT!=null&&s.t-o.endT>30))};
+  return s}
+
+// ---------- incident cards and postmortem text (ctx = choices at the time)
+const fxTxt=x=>x.contract?" The repair contract got it fixed in 15 min instead of 60.":"";
+const KIND={
+ oven:{ic:"🔥",t:"Oven element fails",d:"An oven's heating element burns out mid-rush. The pizza inside is ruined. A technician is on the way.",
+  what:(r,x)=>`${r.name} ${r.clicked?"broke (you clicked it)":"lost its heating element"} and was out for ${mins(r.t1-r.t0)}. The pizza inside was ruined.`,
+  root:(r,x)=>(x.spare?"The spare oven warmed up for a minute, then took over, so capacity came back to normal. Only the first minute and one ruined pizza were lost."
+    :x.setup==="one"?"It was the only oven: a single point of failure. With it down nothing could bake, so the line only grew and customers walked out after waiting."
+    :"With one of two ovens down, the kitchen could bake 4 a minute while 6 arrived. Two ovens were enough for the rush, with no room for one to fail.")+fxTxt(x),
+  prev:(r,x)=>x.spare?"Nothing more needed: N+1 did its job. Test the spare now and then; a spare that has never been switched on may not start."
+    :x.setup==="one"?"A second oven or a spare (N+1). A repair contract alone would have cut the outage from 60 to 15 min."
+    :"A spare oven (N+1, $300/month) keeps capacity at 8 when one fails; a repair contract ($120/month) cuts the outage to 15 min. The calculator below shows which pays.",
+  sw:"A single point of failure. N+1 redundancy: run one more replica than you need. Health checks spot the dead one and failover sends work to a standby. A shorter MTTR (mean time to repair) shrinks every outage, spare or not."},
+ power:{ic:"⚡",t:"Power flicker",d:"The lights blink. Every oven resets for 1 minute, the spare too. Pizzas inside are ruined.",
+  what:(r,x)=>"A power flicker reset every oven at once"+(x.spare?", the spare too":"")+". They were back after 1 min, but every pizza inside was ruined.",
+  root:(r,x)=>"All the ovens share one electrical circuit, so one problem hit them all at once."+(x.spare?" The spare sat on the same circuit, so it failed with the others and couldn't help.":""),
+  prev:()=>"Put the spare on a different circuit, or add backup power (a UPS). Copies only help if they don't share the thing that failed.",
+  sw:"A correlated (common-cause) failure. Replicas in the same rack, zone or region can fail together, so spread them across failure domains such as availability zones."},
+ card:{ic:"💳",t:"Card reader offline",d:"The card terminal can't reach the bank. Card customers can't pay. Cash still works.",
+  what:(r,x)=>`The card reader ${r.clicked?"was switched off (you clicked it)":"lost its connection to the bank"} for ${mins(r.t1-r.t0)}.`,
+  root:(r,x)=>(x.cash?"Only card payments depended on the reader. With the cash fallback, card customers walked to the ATM next door: slower, and about 1 in 4 gave up, but the rest came back. The shop stayed open."
+    :"Only card payments depended on the reader, so cash customers still got pizza and the kitchen kept going. But 7 in 10 walk-ins pay by card, and there was no plan B for them.")+fxTxt(x),
+  prev:(r,x)=>x.cash?"Working as designed. A second payment provider or an offline card mode would win back the ones who gave up.":"A cash fallback ($0, slower): a 'cash only for now' sign and directions to the ATM. Partial service beats a closed counter.",
+  sw:"Graceful degradation: when a dependency fails, serve what you still can (cached or partial results, fewer features) instead of failing every request. That keeps the blast radius small."},
+ phone:{ic:"📵",t:"Phone line cut",d:"Roadworks cut the phone cable. Phone orders can't get through. Walk-ins are fine.",
+  what:(r,x)=>`The phone line was ${r.clicked?"cut (you clicked it)":"cut by roadworks"} for ${mins(r.t1-r.t0)}.`,
+  root:()=>"Phone orders depended on one line from one phone company. Walk-ins were fine: the blast radius was only the phone orders. The repair contract covers ovens and the card reader, not the phone company, so the fix took 60 min whatever the shop paid for.",
+  prev:()=>"A second line from a different provider, or online ordering as another way in. Know which dependencies you don't control.",
+  sw:"A third-party dependency outage with a limited blast radius. A second provider or another entry point reduces it; the provider's SLA, not your effort, sets the repair time."},
+ cook:{ic:"🤒",t:"A cook calls in sick",d:"One cook goes home. Cover arrives in 60 minutes.",
+  what:(r,x)=>`${r.name} ${r.clicked?"went home (you clicked them)":"called in sick"}. Cover arrived after ${mins(r.t1-r.t0)}.`,
+  root:(r,x)=>x.setup==="one"?"It was the only cook, so nothing got prepped. People can be single points of failure too.":"One cook preps 6 a minute and 6 arrived: exactly at capacity, with no slack. Every small burst made the line longer, and it never really shrank (lesson 2).",
+  prev:()=>"Someone on call who can come in, or a third cook at rush hour. N+1 applies to people too.",
+  sw:"Running at 100% utilisation leaves no headroom, so queues keep growing. For teams: an on-call rotation with a backup, so no single person is a single point of failure."},
+ inspect:{ic:"🧯",t:"Fire inspection",d:"An inspector closes one oven for 5 minutes to check it.",
+  what:(r,x)=>`A fire inspection closed ${r.name} for 5 min.`,
+  root:(r,x)=>x.spare?"The spare warmed up and covered for it, so a planned check didn't hurt service.":x.setup==="one"?"It was the only oven, so the whole kitchen stopped for 5 minutes.":"One of two ovens was out, so capacity dropped to 4 a minute for 5 minutes and the line grew.",
+  prev:()=>"With N+1 you can take one oven out for checks or cleaning without customers noticing. Schedule it outside the rush.",
+  sw:"Planned maintenance. With N+1 you drain one replica at a time (a rolling restart or upgrade) with no downtime."}};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const DECK=[
+ {k:"oven",go:(s,id)=>{const c=id?s.C(id):pick(s.mains().filter(c=>c.down<=0)||[]);return c&&s.breakC(c)?[c]:null}},
+ {k:"power",go:s=>{const cs=s.comps.filter(c=>c.kind==="oven"&&(!c.spare||s.fx.spare));cs.forEach(c=>s.breakC(c,60));return cs}},
+ {k:"card",go:s=>{const c=s.C("card");return c.down<=0&&s.breakC(c)?[c]:null}},
+ {k:"phone",go:s=>{const c=s.C("phone");return c.down<=0&&s.breakC(c)?[c]:null}},
+ {k:"cook",go:s=>{const c=pick(s.cooks().filter(c=>c.down<=0));return c&&s.breakC(c)?[c]:null}},
+ {k:"inspect",go:s=>{const c=pick(s.mains().filter(c=>c.down<=0));return c&&s.breakC(c,300)?[c]:null}}];
+
+// ---------- drawing: static layer
+const svg=$("shop");
+const defs=S("defs",{},svg);const mk=S("marker",{id:"arr",viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto"},defs);S("path",{d:"M0 0L10 5L0 10z",fill:"#3a4a63"},mk);
+const glow=S("radialGradient",{id:"heat"},defs);S("stop",{offset:"0%","stop-color":"#fb923c","stop-opacity":".55"},glow);S("stop",{offset:"100%","stop-color":"#fb923c","stop-opacity":"0"},glow);
+[["Way in",119],["Line",303],["Cooks",467],["Shelf",582],["Ovens",705],["Served",900]].forEach(([t,x])=>S("text",{x,y:30,"text-anchor":"middle","font-size":"15","font-weight":"600",fill:"#8b9ab3"},svg,t));
+S("text",{x:30,y:132,"text-anchor":"middle","font-size":"30"},svg,"🚪");
+[[180,122,214,122],[180,226,214,190],[530,165,546,165],[616,165,634,165],[776,165,846,165]].forEach(([a,b,c,d])=>S("line",{x1:a,y1:b,x2:c,y2:d,stroke:"#3a4a63","stroke-width":"2","marker-end":"url(#arr)"},svg));
+const ringL=S("g",{},svg);const compL=S("g",{},svg);
+for(let i=0;i<SHELF;i++)S("rect",{x:560+(i%2)*30-12,y:126+Math.floor(i/2)*28-12,width:24,height:24,rx:6,fill:"none",stroke:"#334155","stroke-dasharray":"3 3"},svg);
+const lineN=S("text",{x:303,y:300,"text-anchor":"middle","font-size":"13",fill:"#8b9ab3"},svg,"");
+const atmG=S("g",{opacity:"0"},svg);S("text",{x:119,y:308,"text-anchor":"middle","font-size":"12",fill:"#93c5fd"},atmG,"🏧 to the ATM and back");
+const servN=S("text",{x:900,y:108,"text-anchor":"middle","font-size":"42","font-weight":"700",fill:"#e2e8f0"},svg,"0");
+S("text",{x:900,y:130,"text-anchor":"middle","font-size":"13",fill:"#8b9ab3"},svg,"pizzas served");
+const servM=S("text",{x:900,y:152,"text-anchor":"middle","font-size":"14","font-weight":"700",fill:"#4ade80"},svg,"+$0");
+const ruinN=S("text",{x:900,y:238,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"");
+function pile(x,label,col,note){S("rect",{x,y:322,width:318,height:116,rx:12,fill:"#121926",stroke:col,"stroke-opacity":".45","stroke-width":"1.5"},svg);
+  S("text",{x:x+16,y:346,"font-size":"14","font-weight":"650",fill:col},svg,label);
+  const n=S("text",{x:x+16,y:384,"font-size":"34","font-weight":"700",fill:col},svg,"0");
+  const m=S("text",{x:x+16,y:406,"font-size":"13",fill:"#cbd5e1"},svg,"");S("text",{x:x+16,y:426,"font-size":"13",fill:"#8b9ab3"},svg,note);return{n,m}}
+const pP=pile(8,"📵 Phone orders lost","#60a5fa","Only when the phone line is down");
+const pC=pile(341,"💳 Couldn't pay","#fbbf24","Card customers, reader down");
+const pW=pile(674,"😠 Walked out after waiting","#f87171","Waited too long in a slow line");
+const tokL=S("g",{},svg);
+
+// components: positions depend on the setup
+let BOX={},TK={};
+const POS={two:{cook1:110,cook2:215,oven1:80,oven2:165,spare:250},one:{cook1:162,oven1:110,spare:215}};
+function drawComps(){compL.replaceChildren();ringL.replaceChildren();BOX={};
+  const P=POS[shop.setup];
+  for(const c of shop.comps){let x,y,w,h=60,emo,cx,cy;
+    if(c.kind==="phone"){x=60;y=196;w=120;emo="📞"}else if(c.kind==="card"){x=60;y=92;w=120;emo="💳"}
+    else if(c.kind==="cook"){w=124;x=405;y=P[c.id]-31;emo="👩‍🍳"}else{w=136;x=638;y=P[c.id]-31;h=62;emo="🔥"}
+    cx=x+w/2;cy=y+h/2;
+    const ring=S("circle",{cx,cy,r:0,fill:"#f87171","fill-opacity":".07",stroke:"#f87171","stroke-opacity":".5","stroke-dasharray":"5 5"},ringL);
+    const g=S("g",{class:"comp",tabindex:"0",role:"button"},compL);
+    const heat=c.kind==="oven"?S("ellipse",{cx,cy,rx:w*.62,ry:40,fill:"url(#heat)",opacity:"0"},g):null;
+    const box=S("rect",{class:"box",x,y,width:w,height:h,rx:12,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},g);
+    S("text",{x:x+10,y:y+17,"font-size":"12",fill:"#8b9ab3"},g,c.name);
+    const em=S("text",{x:x+10,y:y+42,"font-size":"19"},g,emo);
+    const stt=S("text",{x:x+38,y:y+39,"font-size":"11.5",fill:"#8b9ab3"},g,"");
+    S("rect",{x:x+10,y:y+h-11,width:w-20,height:5,rx:2.5,fill:"#263247"},g);
+    const bar=S("rect",{x:x+10,y:y+h-11,width:0,height:5,rx:2.5,fill:"#60a5fa"},g);
+    const act=()=>breakByClick(c.id);g.addEventListener("click",act);g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();act()}});
+    BOX[c.id]={g,box,em,stt,bar,heat,ring,x,y,w,h,cx,cy,r:0}}}
+function tokPos(c){const b=BOX[c.id];return[b.x+b.w-20,b.y+b.h/2-2]}
+
+// ---------- live state
+let shop,toks=new Map(),speed=10,playing=true,outs=[],nextSurp=Infinity,incTimer=0,lastDraw="",snap=false,msg="",msgT=0;
+const UI={setup:"two",fx:{spare:false,contract:false,cash:false}};
+function newShop(){tokL.replaceChildren();toks=new Map();outs=[];$("pm").hidden=true;shop=makeShop({setup:UI.setup,fx:UI.fx});drawComps();snap=true}
+function warm(sec){for(let i=0;i<sec/.25;i++)shop.step(.25);snap=true}
+function makeTok(o){const g=S("g",{},tokL);const tk=S("g",{},g);
+  const paper=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:o.phone?"#bfdbfe":"#f1f5f9"},tk);
+  [[-4,4,-5],[-4,4,0]].forEach(([a,b,y])=>S("line",{x1:a,y1:y,x2:b,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
+  if(!o.phone)S("rect",{x:-8,y:4,width:16,height:4,fill:o.card?"#3b82f6":"#22c55e"},tk);
+  const pz=S("g",{opacity:"0"},g);const base=S("circle",{r:10,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},pz);
+  [[-3,-3],[4,-1],[-1,4]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:1.8,fill:"#c2410c"},pz));
+  const t={el:g,tk,pz,base,paper,x:o.phone?119:24,y:o.phone?226:122,op:0};toks.set(o.id,t);return t}
+const gp=i=>[228+(i%7)*25,62+Math.floor(i/7)*26];
+function target(o){switch(o.stage){
+  case"q":return o.qi<63?gp(o.qi):[303,282];
+  case"cook":case"oven":return tokPos(shop.C(o.at));
+  case"shelf":return o.si<SHELF?[560+(o.si%2)*30,126+Math.floor(o.si/2)*28]:[588,210];
+  case"atm":return[70+(o.ai%6)*20,286];
+  case"served":return[900,200];case"phone":return[280,378];case"card":return[613,378];case"walked":return[946,378];
+  default:return o.phone?[119,226]:[119,122]}}
+function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
+function impact(c){const s=shop;
+  if(c.kind==="phone")return PHONE;if(c.kind==="card")return(1-PHONE)*CARD*(s.fx.cash?.4:1);
+  return Math.max(0,(s.D-s.cap())/s.D)}
+function render(rdt,now){const s=shop;
+  s.queue.forEach((o,i)=>o.qi=i);s.shelf.forEach((o,i)=>o.si=i);s.atm.forEach((o,i)=>o.ai=i);
+  const k=reduced||snap?1:Math.min(1,rdt*8),seen=new Set();
+  for(const o of s.all){seen.add(o.id);const t=toks.get(o.id)||makeTok(o);const[tx,ty]=target(o);
+    const end=o.endT!=null,age=end?s.t-o.endT:0;
+    const top=o.stage==="q"&&o.qi>=63?0:o.stage==="shelf"&&o.si>=SHELF?0:end?Math.max(0,1-age/(o.stage==="served"?6:20)):1;
+    t.x+=(tx-t.x)*k;t.y+=(ty-t.y)*k;t.op+=(top-t.op)*(snap?1:Math.min(1,rdt*10));
+    t.el.setAttribute("transform",`translate(${t.x.toFixed(1)},${t.y.toFixed(1)})`);t.el.setAttribute("opacity",t.op.toFixed(2));
+    const pizza=o.stage==="shelf"||o.stage==="oven"||o.stage==="served"||(o.stage==="cook"&&o.rem<COOK*.6);
+    t.tk.setAttribute("opacity",pizza?0:1);t.pz.setAttribute("opacity",pizza?1:0);
+    const bake=o.stage==="oven"?1-o.rem/BAKE:o.stage==="served"?1:0;
+    t.base.setAttribute("fill",mix("#f3e2b8","#e9a23b",Math.max(0,Math.min(1,bake))));t.base.setAttribute("stroke",o.burnt&&o.stage!=="served"?"#f87171":"#c28a3a");
+    if(o.stage==="walked")t.paper.setAttribute("fill","#f87171");else if(o.stage==="card")t.paper.setAttribute("fill","#fbbf24");else if(o.stage==="phone")t.paper.setAttribute("fill","#60a5fa")}
+  for(const[id,t]of toks)if(!seen.has(id)){t.el.remove();toks.delete(id)}
+  snap=false;const pulse=reduced?1:.75+.25*Math.sin(now/300);
+  for(const c of s.comps){const b=BOX[c.id];if(!b)continue;let stroke="#263247",fill="#182131",st="",col="#8b9ab3",bw=0,bc="#60a5fa",op=1,off=false;
+    if(c.down>0){stroke="#f87171";fill="#2a1416";col="#fca5a5";bc="#4ade80";bw=1-c.down/c.downT;st=(c.kind==="cook"?"✖ back in ":"✖ fix in ")+clk(c.down)}
+    else if(c.spare&&!s.fx.spare){op=.35;st="not bought";off=true}
+    else if(c.spare&&c.mode==="standby"){st="standby · idle";col="#8b9ab3"}
+    else if(c.spare&&c.mode==="warm"){stroke="#fbbf24";col="#fbbf24";st="warming "+clk(WARM-c.warm);bc="#fbbf24";bw=c.warm/WARM}
+    else if(c.kind==="cook"){st=c.cur?"prepping":"free";if(c.cur){stroke="#3b5b8a";bw=Math.min(1,1-c.cur.rem/COOK)}}
+    else if(c.kind==="oven"){st=c.cur?"baking":"free";bc="#fb923c";if(c.cur){stroke="#9a5a22";bw=1-c.cur.rem/BAKE}}
+    else if(c.kind==="phone"){st="taking calls";stroke="#25406a"}else{st="taking cards";stroke="#25406a"}
+    if(c.spare&&s.fx.spare&&c.mode==="on"&&c.down<=0)st=(c.cur?"baking":"free")+" · covering";
+    b.box.setAttribute("stroke",stroke);b.box.setAttribute("fill",fill);b.box.setAttribute("stroke-dasharray",off?"5 4":"none");
+    b.g.setAttribute("opacity",op);b.g.classList.toggle("down",c.down>0);b.g.classList.toggle("off",off);
+    b.g.setAttribute("aria-label",c.down>0?c.name+": down, "+st:off?c.name+": not bought":"Break "+c.name);
+    b.stt.textContent=st;b.stt.setAttribute("fill",col);b.em.setAttribute("opacity",c.down>0?.35:1);
+    b.bar.setAttribute("width",(b.w-20)*Math.max(0,Math.min(1,bw)));b.bar.setAttribute("fill",bc);
+    if(b.heat)b.heat.setAttribute("opacity",c.cur&&c.down<=0?.9:0);
+    const tr=c.down>0?40+170*impact(c):0;b.r+=(tr-b.r)*(reduced?1:Math.min(1,rdt*3));
+    b.ring.setAttribute("r",Math.max(0,b.r).toFixed(1));b.ring.setAttribute("opacity",(b.r>2?pulse:0).toFixed(2))}
+  const q=s.queue.length;lineN.textContent=q+" in line"+(q>63?" (+"+(q-63)+" more)":"");lineN.setAttribute("fill",q>12?"#fbbf24":"#8b9ab3");
+  atmG.setAttribute("opacity",s.fx.cash&&(s.atm.length||s.C("card").down>0)?1:0);
+  servN.textContent=s.st.served;servM.textContent="+"+money(s.st.earned);ruinN.textContent=s.st.ruined?s.st.ruined+" ruined in a dead oven":"";
+  pP.n.textContent=s.st.phone;pP.m.textContent="−"+money(s.st.phone*PRICE)+" in lost sales";
+  pC.n.textContent=s.st.card;pC.m.textContent="−"+money(s.st.card*PRICE)+(s.st.atm?" · "+s.st.atm+" sent to the ATM":" in lost sales");
+  pW.n.textContent=s.st.walked;pW.m.textContent="−"+money(s.st.walked*(PRICE+VOUCHER))+" ($15 sale + $10 voucher)";
+  $("clock").textContent="Shop clock "+clk(s.t)}
+
+// ---------- outages, incidents, postmortems
+function ctx(){return{setup:shop.setup,spare:shop.fx.spare,contract:shop.fx.contract,cash:shop.fx.cash}}
+function begin(kind,cs,clicked){const s=shop,ov=outs.length>0;outs.forEach(o=>o.overlap=true);outs.push({overlap:ov,kind,ids:cs.map(c=>c.id),name:cs[0].name,clicked,t0:s.t,t1:null,snap:Object.assign({},s.st),x:ctx()})}
+function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(card,id){const cs=card.go(shop,id);if(!cs||!cs.length)return false;const K=KIND[card.k];begin(card.k,cs,false);lastDraw=card.k;showCard(K.ic,K.t,K.d);return true}
+function draw(){const pool=DECK.filter(d=>d.k!==lastDraw).sort(()=>Math.random()-.5);for(const d of pool)if(fire(d))return;msg="Nothing left to break right now: wait for a repair.";msgT=performance.now()}
+function breakByClick(id){const c=shop.C(id);
+  if(c.spare&&!shop.fx.spare){msg="The spare oven isn't bought yet. Turn on Spare oven under Fixes.";msgT=performance.now();explain();return}
+  if(c.down>0){msg=c.name+" is already down. "+(c.kind==="cook"?"Cover":"The repair")+" arrives in "+clk(c.down)+".";msgT=performance.now();explain();return}
+  shop.breakC(c);begin(c.kind,[c],true);snap=false;explain()}
+function checkOuts(){const s=shop;
+  for(const r of outs.slice()){if(r.t1==null&&r.ids.every(id=>s.C(id).down<=0))r.t1=s.t;
+    if(r.t1!=null&&s.t>=r.t1+120){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  if(playing&&performance.now()>=nextSurp){nextSurp=performance.now()+40000+Math.random()*10000;draw()}}
+function postmortem(r){const K=KIND[r.kind],st=shop.st,p=r.snap,x=r.x;
+  const d={phone:st.phone-p.phone,card:st.card-p.card,walked:st.walked-p.walked,ruined:st.ruined-p.ruined,lost:st.lost-p.lost,atm:st.atm-p.atm,served:st.served-p.served};
+  const lost=d.phone+d.card+d.walked,aff=lost+d.atm;
+  const rows=[["What happened",K.what(r,x)],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+120)} (the outage and 2 min after): ${lost} orders lost (${d.phone} by phone, ${d.card} couldn't pay, ${d.walked} walked out after waiting)${d.atm?`, ${d.atm} sent to the ATM`:""}${d.ruined?`, ${d.ruined} pizzas ruined`:""} · ${aff} customers affected · ${money(d.lost)} lost · ${d.served} still served.${r.overlap?" Other parts were down at the same time, so some of these losses belong to them.":""}`],
+    ["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)],["The software name",K.sw]];
+  $("pmt").textContent=K.ic+" "+K.t+" · fixes: "+([x.spare&&"spare oven",x.contract&&"repair contract",x.cash&&"cash fallback"].filter(Boolean).join(", ")||"none");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Parts break; nobody did anything wrong. The question is how the shop was set up to cope.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=shop,st=s.st,cap=s.cap(),norm=s.normal(),q=s.queue.length,parts=[];
+  const down=s.comps.filter(c=>c.down>0),mainsDown=s.mains().filter(c=>c.down>0),sp=s.C("spare");
+  const ovensUp=s.comps.filter(c=>c.kind==="oven"&&s.usable(c)).length,cooksUp=s.cooks().filter(c=>c.down<=0).length;
+  if(mainsDown.length){const nm=mainsDown.map(c=>c.name).join(" and ");
+    if(ovensUp===0&&!(s.fx.spare&&sp.down<=0))parts.push(`Nothing can bake: ${s.mains().length===1?"the only oven is":"every oven is"} down. Prepped pizzas pile up on the shelf, the cooks stop, and the line only grows. One part stopped everything: a single point of failure.`);
+    else if(s.fx.spare&&sp.mode==="warm")parts.push(`${nm} is down. The spare oven is warming up (${clk(WARM-sp.warm)} left): failover is quick, but not instant.`);
+    else if(s.fx.spare&&sp.mode==="on")parts.push(`${nm} is down, but the spare took over: capacity is back to ${cap} a minute. That's N+1: one more than you need, idle until the worst day.`);
+    else parts.push(`${nm} is down (fix in ${clk(Math.max(...mainsDown.map(c=>c.down)))}). The kitchen can finish ${cap} a minute but ${s.D} arrive, so the line grows by about ${Math.max(0,s.D-cap)} a minute. The red ring is the blast radius: everyone waits longer, and people who wait over about 10 min walk out.`)}
+  else if(down.some(c=>c.kind==="oven"))parts.push("Every oven is down for a moment (the spare too). Pizzas inside are ruined.");
+  if(down.some(c=>c.kind==="cook"))parts.push(cooksUp===0?"No cook is in, so nothing gets prepped and the whole shop stops.":`A cook is out. One cook preps 6 a minute and ${s.D} arrive: 100% busy, so the line wobbles and never shrinks.`);
+  if(s.C("card").down>0)parts.push(`The card reader is down. Cash customers still pay and eat; card customers (blue stripe) ${s.fx.cash?"walk to the ATM next door and come back 2 min later, and about 1 in 4 give up":"can't pay and leave"}. The shop stays partly open: graceful degradation.`);
+  if(s.C("phone").down>0)parts.push(`The phone line is down: phone orders (about ${Math.round(s.D*PHONE)} a minute) are lost, but walk-ins are fine. A small blast radius.`);
+  if(!parts.length){
+    if(q>10)parts.push(`Everything works again. Spare capacity (${norm} − ${s.D} = ${norm-s.D} a minute) is clearing the ${q} waiting.`);
+    else parts.push(`All parts working. ${s.D} orders a minute arrive and the kitchen can finish ${norm}, so there's room to spare. Click any part (an oven, a cook, the card reader, the phone) to break it, or draw an incident.`+(s.fx.spare?" The spare oven sits on standby: $300 a month for a day you hope never comes.":""))}
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<5000)t=msg+" "+t;
+  $("caption").textContent=t;
+  const ic=$("ichip");if(down.length){ic.hidden=false;ic.className="chip "+(cap===0||cooksUp===0?"over":"cap");ic.textContent=down.length+" part"+(down.length>1?"s":"")+" down"}else ic.hidden=true;
+  const cs=$("sCap");cs.textContent=cap+"/min";cs.style.color=cap<s.D?"var(--red)":cap<norm?"var(--amber)":"var(--acc)";$("sDem").textContent=s.D+" orders arrive / min";
+  $("sLost").textContent=st.phone+st.card+st.walked;$("sLostB").textContent=`${st.phone} phone · ${st.card} card · ${st.walked} walked`;
+  $("sMoney").textContent=money(st.lost);$("sEarn").textContent="+"+money(st.earned)+" earned";$("sDeg").textContent=mins(st.deg);
+  const fc=Object.keys(FIX).filter(k=>s.fx[k]).reduce((a,k)=>a+FIX[k],0);$("sFix").textContent=money(fc)+"/mo";
+  $("sFixB").textContent=fc?[s.fx.spare&&"spare $300",s.fx.contract&&"contract $120",s.fx.cash&&"cash $0"].filter(Boolean).join(" · "):(s.fx.cash?"cash fallback $0":"no fixes bought")}
+
+// ---------- calculator (real hours, illustrative)
+function calc(){const O=+$("cOut").value,Hh=+$("cHrs").value,Rv=+$("cRev").value,p=+$("cPct").value/100;
+  $("vOut").textContent=O;$("vHrs").textContent=Hh+" h";$("vRev").textContent=money(Rv);$("vPct").textContent=Math.round(p*100)+"%";
+  const hr=Rv*p,warmH=1/60;
+  const rows=[["Do nothing","repairs take "+Hh+" h",0,O*Hh*hr],["Repair contract","$120 × 12 · 4× faster fix",1440,O*(Hh/4)*hr],["Spare oven","$300 × 12 · 1 min failover",3600,O*warmH*hr],["Both","$420 × 12",5040,O*warmH*hr]];
+  const tot=rows.map(r=>r[2]+r[3]),mx=Math.max(...tot),best=tot.indexOf(Math.min(...tot));
+  const b=$("bars");b.replaceChildren();
+  rows.forEach((r,i)=>{const row=H("div","br"+(i===best?" best":""),null,b);const n=H("div","name",r[0],row);H("small",null,r[1],n);
+    const tr=H("div","track",null,row);H("div","fx",null,tr).style.width=(100*r[2]/mx)+"%";H("div","ls",null,tr).style.width=(100*r[3]/mx)+"%";
+    H("div","val",money(tot[i])+"/yr",row)});
+  const be=3600/(Hh*hr-warmH*hr);
+  $("verdict").textContent=`Cheapest here: ${rows[best][0].toLowerCase()}. One outage costs about ${money(Hh*hr)} in lost sales; the spare costs $3,600 a year, so it pays for itself at about ${be<1?"less than 1":be.toFixed(1)} breakdown${be<1.05?"":"s"} a year. The more an outage stops (the only oven: 100%), the sooner a spare is worth it. A spare doesn't help when one cause hits every oven at once, like a power cut.`}
+["cOut","cHrs","cRev","cPct"].forEach(id=>$(id).oninput=calc);
+$("pTwo").onclick=()=>{$("cPct").value=33;calc()};$("pOne").onclick=()=>{$("cPct").value=100;calc()};
+
+// ---------- controls
+function syncUI(){document.querySelectorAll("[data-fix]").forEach(b=>b.setAttribute("aria-pressed",!!UI.fx[b.dataset.fix]));
+  document.querySelectorAll("[data-setup]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.setup===UI.setup))}
+document.querySelectorAll("[data-fix]").forEach(b=>b.onclick=()=>{const k=b.dataset.fix;UI.fx[k]=!UI.fx[k];shop.fx[k]=UI.fx[k];
+  if(k==="spare"&&!UI.fx.spare){const sp=shop.C("spare");if(sp.cur){const o=sp.cur;sp.cur=null;o.stage="shelf";shop.shelf.unshift(o)}sp.mode="standby";sp.warm=0;sp.down=0}
+  syncUI();explain()});
+document.querySelectorAll("[data-setup]").forEach(b=>b.onclick=()=>{UI.setup=b.dataset.setup;syncUI();newShop();explain()});
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{const on=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",on);nextSurp=on?performance.now()+8000:Infinity};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newShop();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"A normal rush",d:"2 cooks, 2 ovens, 6 orders a minute.",try:"Watch tickets become pizzas. The kitchen can finish 8 a minute, so the line stays short. Now click Oven 2 in the picture to break it.",setup:"two",fx:{},warm:60},
+ {t:"An oven dies mid-rush",d:"Oven 2's element burns out. Repair: 60 shop minutes.",try:"Capacity drops to 4 a minute and the line grows by about 2 a minute. Watch the red ring (the blast radius) and the repair timer. Switch to 60× and wait for the postmortem.",setup:"two",fx:{},warm:120,inc:["oven","oven2"]},
+ {t:"The only oven",d:"A quiet weekday: 1 cook, 1 oven, 3 orders a minute. The oven dies.",try:"Everything stops: pizzas pile on the shelf and nothing is served. That's a single point of failure. Compare its ring with step 2's.",setup:"one",fx:{},warm:120,inc:["oven","oven1"]},
+ {t:"Buy a spare (N+1)",d:"Same rush with a spare oven on standby. Oven 2 dies again.",try:"The spare warms up for a minute, then takes over. Capacity goes back to 8. Check Your fixes cost: $300 every month, even on quiet days.",setup:"two",fx:{spare:true},warm:120,inc:["oven","oven2"]},
+ {t:"Card reader down",d:"The card terminal loses the bank. No cash fallback yet.",try:"Card customers (blue stripe) can't pay and turn amber; cash customers still get pizza. Now turn on Cash fallback and watch card customers go to the ATM and come back.",setup:"two",fx:{},warm:60,inc:["card"]},
+ {t:"A night of bad luck",d:"Surprise me is on. Choose your fixes.",try:"Incidents arrive on their own. Try buying nothing, then a repair contract, then a spare, and compare money lost with what the fixes cost. Then use the calculator below.",setup:"two",fx:{},warm:30,surp:true}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));UI.setup=st.setup;UI.fx={spare:!!st.fx.spare,contract:false,cash:false};syncUI();newShop();if(st.warm)warm(st.warm);
+    if(st.inc)fire(DECK.find(d=>d.k===st.inc[0]),st.inc[1]);
+    $("surp").setAttribute("aria-pressed",!!st.surp);nextSurp=st.surp?performance.now()+6000:Infinity;
+    playing=true;$("play").textContent="❚❚ Pause";explain()}});
+syncUI();newShop();warm(60);calc();
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);shop.step(h);sdt-=h}checkOuts()}
+  render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

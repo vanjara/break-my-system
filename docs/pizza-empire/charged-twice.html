@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Charged twice · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza-ordering network: a customer's phone, the shop's server, the card company and the kitchen printer, with envelopes flying between them and replies that can get lost with a red cross. Tap Pay, tap it again, lose replies and draw incidents such as a double tap, automatic app retries, a printer jam or a card company timeout, then watch the orders list, the card statement, refunds and money lost. Turn on an order key (idempotency key) and kitchen deduplication to make repeats harmless, and compare set versus add commands. Teaches idempotency, idempotency keys and at-least-once delivery.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#net{min-width:720px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+button.nudge{border-color:var(--amber);color:var(--amber);animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{box-shadow:0 0 0 4px rgba(251,191,36,.18)}}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+.pm.good{border-left-color:var(--acc)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:170px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.safe{margin-top:16px}.sgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:start;margin-top:10px}
+.tix{background:#f1f5f9;color:#0f172a;border-radius:6px;padding:14px 16px;font-size:14px;box-shadow:0 8px 20px rgba(0,0,0,.35);position:relative;max-width:300px}
+.tix h4{margin:0 0 8px;font-size:1.05rem;letter-spacing:.02em}.tix p{margin:4px 0;display:flex;justify-content:space-between;gap:10px;border-top:1px dashed #cbd5e1;padding-top:4px}
+.tix p b{font-variant-numeric:tabular-nums;transition:color .3s}.tix .flash{animation:fl .5s}
+@keyframes fl{from{background:#fde68a}}
+.sside{display:flex;flex-direction:column;gap:10px}
+.sbtn{display:flex;flex-wrap:wrap;gap:8px}
+.slog{margin:0;padding:0;list-style:none;font-size:13px;color:#cbd5e1;display:grid;gap:3px;min-height:96px}.slog li{padding:4px 8px;border-radius:6px;background:var(--panel2)}.slog li.ok{color:var(--acc)}.slog li.bad{color:var(--red)}.slog li.skip{color:var(--blue)}
+@media(max-width:760px){.sgrid{grid-template-columns:1fr}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 7 · Idempotency</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 7 · Idempotency and duplicate requests</div><h1>Charged twice</h1>
+<p class="lede">A customer pays $15 for a pizza on the app. The shop's server charges the card, but the “Got it!” reply is lost on the way back, so the app spins, times out, and the customer taps Pay again. Find out how to make that second tap harmless.</p></header>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2">2×</button><button id="restart">↺ Reset shop</button></div><span class="grp"><span class="chip ok" id="schip">Ready</span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="net" viewBox="0 0 1000 470" role="img" aria-label="Animated diagram: the customer's phone on the left, the shop's server in the middle and the card company on the right, with envelopes travelling between them. Below the server, the kitchen printer and the pizzas it makes. Bottom left, the shop's list of orders; bottom right, the customer's card statement."></svg></div></div>
+    <p class="note">Envelopes are messages. Blue asks, green answers, amber is a card charge, and a red ✕ means the network lost it. Times are sped up: a real app might wait 10 to 30 s before it gives up, but the idea is the same.</p>
+    <div class="controls">
+      <div class="row"><span class="lbl">Customer</span><button class="go" id="pay">💳 Tap Pay</button><button id="again" disabled>Tap Pay again</button><span class="note" id="payNote">A pizza costs $15.</span></div>
+      <div class="row"><span class="lbl">Network</span><button class="pol" id="lose" aria-pressed="false">Lose the reply<small>the first “Got it!” of each order vanishes</small></button></div>
+      <div class="row"><span class="lbl">Fixes</span>
+        <button class="pol" id="key" aria-pressed="false">Use an order key (idempotency key)<small>the app sends one key per order · $2 / month to store keys</small></button></div>
+      <div class="row"><span class="lbl">Kitchen</span><button class="pol" id="kmem" aria-pressed="false">Kitchen remembers order numbers<small>ignores a ticket it has made before · $1 / month</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws one about every 45 s of shop time</span></div>
+      <p class="note">Money is illustrative: a pizza sells for $15 and costs $5 in ingredients; sorting out a double charge takes a support call ($8 of staff time); a customer charged three or more times disputes it with their bank, and the shop pays a $15 chargeback fee. Duplicate charges are refunded.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Pizzas made</span><strong id="sMade">0</strong><small id="sMadeB">0 ordered</small></div>
+  <div class="stat"><span>Customer charged</span><strong id="sChg">$0</strong><small id="sChgB">should be $0</small></div>
+  <div class="stat"><span>Refunded</span><strong id="sRef" style="color:var(--amber)">$0</strong><small id="sRefB">0 duplicate charges</small></div>
+  <div class="stat"><span>Money lost</span><strong id="sLost" style="color:var(--red)">$0</strong><small id="sLostB">pizzas, support, chargebacks</small></div>
+  <div class="stat"><span>Your fixes cost</span><strong id="sFix">$0/mo</strong><small id="sFixB">keys $2 · kitchen memory $1</small></div>
+</section>
+<section class="card safe" id="safe">
+  <h3>Safe to repeat? “Set” versus “add”</h3>
+  <p class="note">Some messages are harmless to repeat; some are not. Each button sends its message to the kitchen 3 times, the way retries and a jumpy network can.</p>
+  <div class="sgrid">
+    <div class="tix" id="tix"><h4>ORDER #104</h4><p><span>Status</span><b id="tSt">COOKING</b></p><p><span>Pizzas on the ticket</span><b id="tN">2</b></p><p><span>Customer asked for</span><b id="tW">2</b></p></div>
+    <div class="sside">
+      <div class="sbtn"><button id="sSet">“Set #104 to READY” ×3</button><button id="sAdd">“Add 1 pizza to #104” ×3</button><button id="sAddK">“Add 1 pizza, request r-51” ×3</button><button id="sReset">↺ Reset #104</button></div>
+      <ul class="slog" id="slog"></ul>
+    </div>
+  </div>
+  <p class="caption" id="scap" aria-live="polite"></p>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>Give every order its own number the moment the customer starts paying, and put it on every message about that order: every tap, every retry, every charge. When a message arrives with a number you've already handled, hand back the same receipt instead of charging again. The kitchen does the same with order numbers. Some jobs are safe to repeat anyway: “#104 is READY” said twice is still READY. “Add one more pizza” said twice is two pizzas.</p></div>
+  <div class="card"><div class="tag">In software</div><p>An operation is <b>idempotent</b> if doing it twice has the same effect as doing it once. A client can't tell whether a timed-out request worked, so it retries, and queues deliver <b>at least once</b>. The client generates a unique <b>idempotency key</b> (often a UUID) per logical action and sends it on every retry, for example in an <b>Idempotency-Key</b> header as payment APIs such as Stripe use. The server stores key → result atomically with the action and returns the stored result for repeats. Keys are scoped per customer or account and expire (Stripe: after at least 24 h); the same key with a different request is rejected as an error. Pass keys on to downstream calls too. <b>PUT</b> and <b>DELETE</b> are idempotent by definition; <b>POST</b> is not. Consumers <b>deduplicate by message ID</b>. “Exactly-once” in practice means at-least-once delivery plus idempotent processing.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Networks lose replies. Retries are inevitable. Make repeats harmless.</p></div>
+</section>
+<nav class="pn"><a href="call-back.html">← Lesson 6: Everyone calls back at once</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const PRICE=15,ING=5,SUP=8,CBF=15,KEYC=2,KMC=1,TR=1.1,HOP=.9,KT=.9,TO=5,SRVWAIT=1.4;
+const BLUE="#60a5fa",GREEN="#4ade80",AMBER="#fbbf24",RED="#f87171",MUTE="#8b9ab3",TEXT="#e2e8f0",LINE="#263247",P2="#182131";
+const money=n=>(n<0?"−":"")+"$"+Math.abs(Math.round(n)).toLocaleString("en-US");
+const cents=n=>(n<0?"−":"+")+"$"+Math.abs(n).toFixed(2);
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+const plural=(n,w,ws)=>n+" "+(n===1?w:(ws||w+"s"));
+const hex4=()=>Math.floor(Math.random()*65536).toString(16).padStart(4,"0");
+
+// ---------- static drawing
+const svg=$("net");
+const defs=S("defs",{},svg);
+const mk=S("marker",{id:"ar",viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"6",markerHeight:"6",orient:"auto"},defs);S("path",{d:"M0 0L10 5L0 10z",fill:"#3a4a63"},mk);
+const box=(x,y,w,h)=>S("rect",{x,y,width:w,height:h,rx:14,fill:P2,stroke:LINE,"stroke-width":"1.5"},svg);
+const tx=(x,y,s,a,txt,p)=>S("text",Object.assign({x,y,"font-size":s,fill:MUTE},a||{}),p||svg,txt);
+// lanes
+[["M194 96H392"],["M392 146H194"],["M604 96H776"],["M776 146H604"],["M500 218V290"]].forEach(([d])=>S("path",{d,stroke:"#3a4a63","stroke-width":"1.5","stroke-dasharray":"4 6",fill:"none","marker-end":"url(#ar)"},svg));
+// phone
+tx(135,22,"13",{"text-anchor":"middle","font-weight":"600"},"Customer's phone");
+S("rect",{x:80,y:30,width:110,height:184,rx:18,fill:P2,stroke:LINE,"stroke-width":"1.5"},svg);
+S("rect",{x:120,y:37,width:30,height:4,rx:2,fill:LINE},svg);
+const scr=S("rect",{x:88,y:46,width:94,height:154,rx:8,fill:"#0b0f16",stroke:"#0b0f16","stroke-width":"2"},svg);
+const ph1=tx(135,72,"13",{"text-anchor":"middle","font-weight":"700",fill:TEXT},"");
+const spin=S("g",{transform:"translate(135 106)"},svg);S("circle",{r:13,fill:"none",stroke:LINE,"stroke-width":"4"},spin);
+const arc=S("circle",{r:13,fill:"none",stroke:BLUE,"stroke-width":"4","stroke-dasharray":"20 62","stroke-linecap":"round"},spin);
+const ph2=tx(135,142,"11.5",{"text-anchor":"middle",fill:"#cbd5e1"},"");
+const ph3=tx(135,158,"11.5",{"text-anchor":"middle",fill:"#cbd5e1"},"");
+const pbtn=S("rect",{x:98,y:170,width:74,height:22,rx:7,fill:GREEN},svg);
+const pbtx=tx(135,185,"12",{"text-anchor":"middle","font-weight":"700",fill:"#052e16"},"Pay $15");
+const face=tx(40,118,"30",{"text-anchor":"middle"},"🙂");
+const mood=tx(40,142,"11.5",{"text-anchor":"middle"},"hungry");
+// server
+const sBox=box(400,30,200,184);
+tx(416,54,"14",{"font-weight":"600",fill:TEXT},"🖥 Shop server");
+const sStat=tx(416,76,"12.5",{fill:"#cbd5e1"},"");
+const sKT=tx(416,104,"12",{},"Saved order keys");
+const sRows=[0,1,2].map(i=>tx(416,124+i*19,"12",{"font-family":"ui-monospace,Menlo,monospace",fill:TEXT},""));
+const sFoot=tx(416,202,"11.5",{},"");
+// card company
+const cBox=box(780,30,190,184);
+tx(796,54,"14",{"font-weight":"600",fill:TEXT},"🏦 Card company");
+const cStat=tx(796,76,"12.5",{fill:"#cbd5e1"},"");
+tx(796,104,"12",{},"Keys it remembers");
+const cRows=[0,1,2].map(i=>tx(796,124+i*19,"12",{"font-family":"ui-monospace,Menlo,monospace",fill:TEXT},""));
+const cFoot=tx(796,202,"11.5",{},"");
+// kitchen
+const kBox=box(392,294,216,166);
+tx(408,318,"14",{"font-weight":"600",fill:TEXT},"🖨 Kitchen printer");
+const kStat=tx(408,338,"12",{fill:"#cbd5e1"},"");
+const pizL=S("g",{},svg);
+const kFoot=tx(408,450,"12",{},"");
+// orders list
+box(20,250,352,210);
+tx(36,274,"14",{"font-weight":"600",fill:TEXT},"🧾 Shop's orders");
+const oRows=[0,1,2,3,4,5].map(i=>{const y=300+i*23;return{a:tx(36,y,"13",{"font-weight":"700",fill:TEXT},""),b:tx(84,y,"13",{fill:"#cbd5e1"},""),c:tx(356,y,"12",{"text-anchor":"end","font-family":"ui-monospace,Menlo,monospace"},"")}});
+const oFoot=tx(36,446,"12",{},"");
+// statement
+box(628,250,352,210);
+tx(644,274,"14",{"font-weight":"600",fill:TEXT},"💳 Customer's card statement");
+const mRows=[0,1,2,3,4,5].map(i=>{const y=300+i*23;return{a:tx(644,y,"13",{fill:"#cbd5e1"},""),b:tx(964,y,"13",{"text-anchor":"end","font-weight":"700","font-variant-numeric":"tabular-nums"},"")}});
+const mFoot=tx(644,446,"12",{},"");
+const msgL=S("g",{},svg);
+
+// ---------- world state
+let T,msgs,evs,orders,cur,nextNo,srvKeys,cardKeys,kSeen,shop,stmt,pizzas,ignored,tot,srvMsg,cardMsg,kMsg,flash,story,storyT,nextSurp,lastDraw="";
+const UI={key:false,lose:false,kmem:false};
+function resetWorld(){T=0;msgs=[];evs=[];orders=[];cur=null;nextNo=104;srvKeys=new Map();cardKeys=new Map();kSeen=new Set();shop=[];stmt=[];ignored=0;
+  pizL.replaceChildren();pizzas=[];msgL.replaceChildren();
+  tot={charged:0,refunds:0,dupC:0,ing:0,sup:0,cb:0,made:0,wanted:0};srvMsg="waiting for orders";cardMsg="waiting";kMsg="nothing to print";flash={s:-9,c:-9,k:-9,sc:GREEN,cc:AMBER,kc:GREEN};
+  story="";storyT=0;nextSurp=$("surp").getAttribute("aria-pressed")==="true"?8:Infinity;$("pm").hidden=true;$("inc").classList.remove("show")}
+function say(t){story=t;storyT=T}
+function at(dt,fn,ord){evs.push({at:T+dt,fn,ord});if(ord)ord.pend++}
+function touch(o){if(o)o.last=T}
+
+// ---------- messages
+// kind: env (envelope) or tkt (ticket). path: [x0,y0,x1,y1]
+const LANES={req:[196,96,390,96],rep:[390,146,196,146],chg:[606,96,774,96],apv:[774,146,606,146],kit:[500,222,500,292]};
+function send(o){const L=LANES[o.lane];const n=msgs.filter(m=>m.lane===o.lane).length;
+  const m=Object.assign({t0:T,x0:L[0],y0:L[1],x1:L[2],y1:L[3],off:(n%2)*14},o);m.g=S("g",{},msgL);
+  if(o.lane==="kit"){const tk=S("g",{},m.g);S("rect",{x:-9,y:-11,width:18,height:22,rx:2,fill:"#f1f5f9"},tk);[-4,1,6].forEach((y,i)=>S("line",{x1:-5,y1:y,x2:i===2?1:5,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
+    tx(16,4,"12",{fill:TEXT,stroke:"#121926","stroke-width":"4","paint-order":"stroke","font-weight":"600"},o.label,m.g)}
+  else{S("rect",{x:-14,y:-10,width:28,height:20,rx:3,fill:"#f1f5f9",stroke:o.col,"stroke-width":"2"},m.g);S("path",{d:"M-13 -9L0 2L13 -9",fill:"none",stroke:o.col,"stroke-width":"1.6"},m.g);
+    const up=o.lane==="req"||o.lane==="chg";tx(0,up?-17-m.off:27+m.off,"12",{"text-anchor":"middle",fill:o.col,stroke:"#121926","stroke-width":"4","paint-order":"stroke","font-weight":"600"},o.label,m.g)}
+  m.x=S("text",{x:0,y:7,"text-anchor":"middle","font-size":"22","font-weight":"800",fill:RED,opacity:"0"},m.g,"✕");
+  if(o.ord){o.ord.pend++;touch(o.ord)}msgs.push(m);return m}
+function moveMsgs(){for(const m of msgs){let p=Math.min(1,(T-m.t0)/m.dur);if(m.lose)p=Math.min(p,.55);const e=reduced?p:p*p*(3-2*p);
+  const x=m.x0+(m.x1-m.x0)*e,y=m.y0+(m.y1-m.y0)*e;m.g.setAttribute("transform",`translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  if(m.lose){const q=(T-m.t0)/m.dur;if(q>.55){const f=Math.min(1,(q-.55)/.35);m.g.setAttribute("opacity",(1-f*.85).toFixed(2));m.x.setAttribute("opacity","1")}}}}
+function stepMsgs(){for(const m of msgs.slice()){const end=m.t0+m.dur*(m.lose?1.25:1);if(T<end)continue;
+  msgs.splice(msgs.indexOf(m),1);m.g.remove();if(m.ord){m.ord.pend--;touch(m.ord)}
+  if(m.lose){if(m.onLost)m.onLost()}else m.arrive()}}
+
+// ---------- the shop's logic
+function startOrder(o){o=o||{};if(cur&&!cur.paid)cur.abandoned=true;
+  const ord={id:orders.length+1,key:"k-"+hex4(),useKey:UI.key,lostLeft:o.lose!=null?o.lose:(UI.lose?1:0),auto:o.auto||0,autoUsed:0,app:!!o.app,printerDup:!!o.printerDup,cardSlow:!!o.cardSlow,inc:o.inc||null,
+    attempts:0,charges:0,created:[],pizzas:0,ignored:0,saved:0,working:0,lostTotal:0,cardRetry:0,paid:false,state:"idle",pend:0,last:T,settled:false,kmemAt:UI.kmem};
+  orders.push(ord);cur=ord;tap(ord);if(o.double)at(.18,()=>tap(ord,true),ord);return ord}
+function tap(ord,dbl){ord.attempts++;const a=ord.attempts;if(!ord.paid){ord.state="waiting";ord.waitT=T}
+  send({lane:"req",dur:TR,col:BLUE,ord,label:"Pay $15"+(ord.useKey?" · "+ord.key:""),arrive:()=>srvGet(ord,a)});
+  if(a===1)say(ord.useKey?`The app makes a key for this order, ${ord.key}, and sends it with the payment. Every retry of this order will carry the same key.`:"The customer taps Pay. The request flies to the shop's server.");
+  else if(dbl)say("A second tap, a split second later: another payment request leaves the phone."+(ord.useKey?" It carries the same key.":" It looks exactly like a brand-new order."));
+  else say(ord.app&&ord.autoUsed?`The app retries by itself (retry ${ord.autoUsed} of ${ord.auto}).`+(ord.useKey?" Same key.":" No key, so it looks like a new order."):"Pay again. Another request leaves the phone"+(ord.useKey?` carrying the same key, ${ord.key}.`:", with nothing to say it's the same order."))}
+function srvGet(ord,a){
+  if(ord.useKey){const k=srvKeys.get(ord.key);
+    if(k&&k.done){ord.saved++;srvMsg="seen this key: saved reply";flash.s=T;flash.sc=GREEN;
+      say(`The server has seen ${ord.key} before and finished it. It doesn't charge again: it sends back the saved answer for order #${k.no}.`);reply(ord,`Got it! #${k.no} (saved)`,true);return}
+    if(k){ord.working++;srvMsg="seen this key: still working";flash.s=T;flash.sc=BLUE;
+      say(`The server already has ${ord.key} in progress, so it doesn't start a second charge. It answers “still working” and lets the first attempt finish.`);reply(ord,"Still working…",false,true);return}
+    srvKeys.set(ord.key,{done:false,no:null})}
+  srvMsg="charging the card…";if(a>1&&!ord.useKey){flash.s=T;flash.sc=AMBER;say("The server has no way to know this is a repeat. To it, this is a new order, so it charges the card again.")}
+  charge({ord,key:ord.useKey?ord.key:null,tries:0})}
+function charge(job){job.tries++;const ord=job.ord;const lose=ord.cardSlow&&job.tries===1;
+  send({lane:"chg",dur:HOP,col:AMBER,ord,label:"Charge $15"+(job.key?" · "+job.key:""),arrive:()=>cardGet(job,lose)})}
+function cardGet(job,lose){const ord=job.ord;let saved=false;
+  if(job.key&&cardKeys.has(job.key)){saved=true;cardMsg="seen key: no new charge";flash.c=T;flash.cc=GREEN;say(`The card company has seen ${job.key} already, so it returns the saved approval and does not charge again.`)}
+  else{ord.charges++;tot.charged+=PRICE;stmt.push({d:"Pizza Empire",a:-PRICE,dup:ord.charges>1});if(job.key)cardKeys.set(job.key,true);
+    cardMsg=ord.charges>1?"charged $15 AGAIN":"charged $15";flash.c=T;flash.cc=ord.charges>1?RED:AMBER}
+  send({lane:"apv",dur:HOP,col:GREEN,ord,lose,label:saved?"Approved (saved)":"Approved",arrive:()=>srvApproved(job),
+    onLost:()=>{srvMsg="card company silent…";ord.cardRetry++;say("The card company charged the card, but its “Approved” reply was lost. The server can't tell whether the charge happened, so it waits, then tries the charge again"+(job.key?" with the same key.":", with no key."));at(SRVWAIT,()=>charge(job),ord)}})}
+function srvApproved(job){const ord=job.ord,no=nextNo++;const rep=ord.created.length>0;
+  shop.push({no,key:job.key,rep,of:ord.created[0]});ord.created.push(no);if(job.key)srvKeys.set(job.key,{done:true,no});
+  srvMsg="saved order #"+no;if(!rep)flash.s=T,flash.sc=GREEN;
+  kitchen(ord,no);if(ord.printerDup&&!ord.printed){ord.printed=true;at(.7,()=>{say("The printer jammed and restarted, and it prints the same “Make pizza #"+no+"” ticket again. Message queues do this too: at-least-once delivery.");kitchen(ord,no,true)},ord)}
+  reply(ord,"Got it! Order #"+no,false)}
+function kitchen(ord,no,again){send({lane:"kit",dur:KT,ord,label:"Make pizza #"+no+(again?" (again)":""),arrive:()=>kGet(ord,no)})}
+function kGet(ord,no){
+  if(UI.kmem&&kSeen.has(no)){ignored++;ord.ignored++;kMsg="#"+no+" made already: ignored";flash.k=T;flash.kc=GREEN;say(`The kitchen keeps a list of order numbers it has made. #${no} is on it, so the repeat ticket goes in the bin. No extra pizza.`);return}
+  const extra=ord.pizzas>=1,seen=kSeen.has(no);kSeen.add(no);ord.pizzas++;tot.made++;kMsg=extra?"making an EXTRA pizza":"making pizza #"+no;if(extra){flash.k=T;flash.kc=AMBER}
+  if(extra&&seen)say(`The kitchen doesn't remember order numbers, so it makes #${no} a second time: $5 of ingredients for a pizza nobody ordered.`);
+  else if(extra)say(`Order #${no} is a separate order to the kitchen, so it makes another pizza. Remembering order numbers wouldn't catch this one: the duplicate got a new number at the server.`);
+  addPizza(extra)}
+function reply(ord,label,saved,working){let lose=false;if(!working&&ord.lostLeft>0){ord.lostLeft--;lose=true;ord.lostTotal++}
+  send({lane:"rep",dur:TR,col:working?BLUE:GREEN,ord,lose,label,arrive:()=>phoneGet(ord,working),
+    onLost:()=>{if(ord===cur&&!ord.paid)say("The “Got it!” reply was lost on the way back. The payment worked, but the phone has no idea. It keeps spinning.")}})}
+function phoneGet(ord,working){if(ord!==cur)return;
+  if(working){if(!ord.paid){ord.state="waiting";ord.waitT=T}return}
+  if(!ord.paid){ord.paid=true;ord.state="paid";ord.paidNo=ord.created[0];
+    say(ord.charges>1?`The phone finally shows “Paid”. But look at the card statement: ${plural(ord.charges,"charge")} for one pizza.`:`The phone shows “Paid”. One order, one $15 charge.`+(ord.attempts>1&&ord.useKey?" The repeats were harmless.":""))}}
+function addPizza(extra){const g=S("g",{},pizL);const ring=S("circle",{r:17,fill:"none",stroke:AMBER,"stroke-width":"2","stroke-dasharray":"4 3",opacity:extra?"1":"0"},g);
+  const base=S("circle",{r:13,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},g);[[-4,-4],[5,-1],[-1,5]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:2.2,fill:"#c2410c"},g));
+  pizzas.push({g,base,bake:0,t0:T,s:0});if(pizzas.length>8){pizzas.shift().g.remove()}}
+function settle(ord){ord.settled=true;if(!ord.created.length&&!ord.charges)return;const dup=Math.max(0,ord.charges-1),extra=Math.max(0,ord.pizzas-1);tot.wanted++;
+  if(dup){for(let i=0;i<dup;i++)stmt.push({d:"Refund · Pizza Empire",a:PRICE,ref:true});tot.refunds+=dup*PRICE;tot.dupC+=dup;tot.sup+=SUP;if(ord.charges>=3)tot.cb+=CBF}
+  tot.ing+=extra*ING;ord.lost=extra*ING+(dup?SUP:0)+(ord.charges>=3?CBF:0);
+  if(dup)say(`Support refunds ${money(dup*PRICE)}. The customer gets their money back, but the shop is out ${money(ord.lost)} and the customer is annoyed. Read the postmortem below.`);
+  if(dup||extra||ord.inc)postmortem(ord)}
+
+// ---------- incidents and postmortems
+const KIND={
+ manual:{ic:"📶",t:"Paid twice for one pizza",
+  what:o=>`The customer tapped Pay ${plural(o.attempts,"time")} for one pizza.`+(o.lostTotal?` ${plural(o.lostTotal,"“Got it!” reply","“Got it!” replies")} got lost on the way back, so the phone couldn't tell the payment had worked.`:" The second tap left before the first one was answered."),
+  prev:"Send one order key with every attempt at the same order (an idempotency key), and have the server return the saved result for a key it has seen. Disabling the Pay button while a request is in flight helps too, but can't fix a lost reply.",
+  sw:"Duplicate requests from a client retry after a lost response. Fix: idempotency keys, for example an Idempotency-Key header."},
+ lost:{ic:"📶",t:"The reply got lost",d:"The server charges the card and sends “Got it!”, but the phone's Wi-Fi drops it. The customer will tap Pay again.",
+  what:o=>"The server charged the card and saved the order, but its “Got it!” reply was lost. The phone timed out and the customer tapped Pay again.",
+  prev:"An idempotency key on every attempt: the retry finds the key and gets the saved “Got it!” back.",
+  sw:"A lost response: the request succeeded but the reply never arrived, so the client can't know the outcome and retries. Fix: idempotency keys."},
+ double:{ic:"👆",t:"Double tap",d:"A shaky thumb taps Pay twice, a split second apart. Two payment requests leave the phone.",
+  what:o=>"The customer tapped Pay twice, 0.2 s apart. Two payment requests reached the server.",
+  prev:"One key per checkout, generated when the order starts, so both taps carry the same key; disable the button while a request is in flight as a second line of defence.",
+  sw:"A double submit. Fix: an idempotency key per logical action. A repeat that arrives while the first is still running gets “in progress” (Stripe answers 409 Conflict) or waits for the first result."},
+ auto3:{ic:"🔁",t:"The app retries 3 times",d:"Bad signal: three replies in a row are lost, and the app quietly retries after every timeout, up to 3 times.",
+  what:o=>`Three replies in a row were lost and the app retried automatically ${plural(o.autoUsed,"time")}. The customer never tapped twice.`,
+  prev:"Automatic retries are fine, and needed, as long as every retry sends the same idempotency key. Pair them with backoff and jitter (lesson 6).",
+  sw:"Automatic client retries: the client side of at-least-once. Only retry requests that are idempotent, or made idempotent with a key."},
+ printer:{ic:"🖨",t:"The kitchen printer jams",d:"The printer jams mid-ticket, restarts, and prints the last “Make pizza” ticket again.",
+  what:o=>`The order was paid once, but the printer delivered “Make pizza #${o.created[0]}” twice after a jam.`,
+  prev:"Make the kitchen an idempotent consumer: it keeps a list of order numbers it has made and ignores a ticket it has seen.",
+  sw:"At-least-once delivery: queues such as SQS (standard), Kafka and RabbitMQ can deliver a message more than once after a failure. Fix: deduplicate by message ID in the consumer."},
+ card:{ic:"🏦",t:"The card company times out",d:"The card company charges the card, but its “Approved” reply never arrives. The server gives up waiting and tries again.",
+  what:o=>"The card company charged the card but its “Approved” reply was lost. The server retried the charge, and the slow answer made the phone time out and retry too.",
+  prev:"Pass the idempotency key on to the card company. Payment APIs accept one for exactly this: a retried charge with the same key returns the original result.",
+  sw:"A timeout on a call that actually succeeded: the outcome is unknown, so it must be safe to retry. Fix: idempotency keys on downstream calls too, not only at the front door."}};
+const DECK=[{k:"lost",o:{lose:1,auto:1}},{k:"double",o:{double:true}},{k:"auto3",o:{lose:3,auto:3,app:true}},{k:"printer",o:{printerDup:true}},{k:"card",o:{cardSlow:true,auto:1}}];
+let incTimer=0;
+function showCard(K){$("incT").textContent=K.ic+" "+K.t;$("incD").textContent=K.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6000)}
+function fire(card){lastDraw=card.k;showCard(KIND[card.k]);$("pm").hidden=true;startOrder(Object.assign({inc:card.k},card.o))}
+function draw(){const pool=DECK.filter(d=>d.k!==lastDraw);fire(pool[Math.floor(Math.random()*pool.length)])}
+function postmortem(o){const K=KIND[o.inc||"manual"],dup=Math.max(0,o.charges-1),extra=Math.max(0,o.pizzas-1),bad=dup||extra;
+  const impact=bad?`1 customer. Charged ${money(o.charges*PRICE)} for one $15 pizza`+(dup?` (${plural(dup,"duplicate charge")}, refunded)`:"")+`. ${plural(o.pizzas,"pizza")} made for 1 ordered`+(extra?` (${money(extra*ING)} of ingredients wasted)`:"")+"."+(dup?" A support call to sort out the refund ($8).":"")+(o.charges>=3?" The customer also disputed a charge with their bank: a $15 chargeback fee.":"")+` Money lost: ${money(o.lost)} (illustrative).`
+    :`None. 1 customer, charged $15 once, 1 pizza.`+(o.saved?` ${plural(o.saved,"repeat")} got the saved answer.`:"")+(o.working?` ${plural(o.working,"repeat")} got “still working”.`:"")+(o.ignored?" The kitchen ignored a repeat ticket.":"");
+  const root=[];
+  if(dup&&!o.useKey)root.push(o.inc==="card"&&o.cardRetry&&o.attempts===1?"The server retried a charge that had already gone through, and nothing in the charge said “this is the same one”, so the card company charged again.":"The repeat requests carried nothing that said “this is the same order”, so the server treated each as new and charged again."+(o.cardRetry?" The server's own retry to the card company had no key either.":""));
+  if(extra&&o.created.length>1)root.push(`Each duplicate became its own order (${o.created.map(n=>"#"+n).join(", ")}), so the kitchen made each one.`);
+  if(extra&&o.created.length===1)root.push("The kitchen doesn't remember which order numbers it has made, so it made the repeated ticket again.");
+  if(!bad)root.push("Nothing went wrong for the customer. "+(o.useKey&&(o.saved||o.working||o.cardRetry)?"The order key let the server"+(o.cardRetry?" and the card company":"")+" recognise repeats and return the saved result. ":"")+(o.ignored?"The kitchen recognised the repeated order number. ":"")+(!o.saved&&!o.working&&!o.ignored&&!o.cardRetry?"The repeat never reached anything that could double up.":""));
+  const fixes=[];if(!o.useKey&&dup)fixes.push("Turn on the order key ($2 / month).");if(extra&&o.created.length===1&&!UI.kmem)fixes.push("Turn on Kitchen remembers order numbers ($1 / month).");
+  const rows=[["What happened",K.what(o)],["Impact",impact],["Root cause",root.join(" ")],["What would have prevented it",bad?K.prev+(fixes.length?" Here: "+fixes.join(" "):""):"It was prevented. "+K.prev],["The software name",K.sw]];
+  $("pmt").textContent=K.ic+" "+K.t+(bad?"":" · handled")+" · order key "+(o.useKey?"on":"off")+" · kitchen memory "+(UI.kmem?"on":"off");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,c])=>{H("dt",null,a,dl);H("dd",null,c,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Everyone did something reasonable: the customer couldn't see the payment had worked, so they tried again. Networks lose messages; the outcome came from how repeats were handled, not from anyone's mistake.",dl);
+  const pm=$("pm");pm.className="pm"+(bad?"":" good");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- render
+const mix=(a,b,f)=>{const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const A=p(a),B=p(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*f).toString(16).padStart(2,"0")).join("")};
+function render(rdt){moveMsgs();const k=reduced?1:Math.min(1,rdt*3);
+  const o=cur;let t1="Pizza Empire",t2="Margherita, large",t3="$15.00",bt="Pay $15",bc=GREEN,sp=false,sc="#0b0f16";
+  if(o&&o.state==="waiting"){t1="Paying…";t2="waiting for the shop";t3=Math.floor(T-o.waitT)+" s of "+TO+" s";sp=true;bt="Pay $15";bc="#334155"}
+  else if(o&&o.state==="timeout"){t1="No answer";t2="Did it work?";t3=o.app&&o.autoUsed<o.auto?"the app will retry":"try again?";bt="Pay $15";bc=AMBER;sc=AMBER}
+  else if(o&&o.paid){t1="Paid ✓";t2="Order #"+o.paidNo;t3=o.charges>1?"…charged "+o.charges+"×":"thank you!";bt="New order";bc=GREEN;sc=o.charges>1?RED:GREEN}
+  ph1.textContent=t1;ph1.setAttribute("fill",o&&o.paid?(o.charges>1?RED:GREEN):o&&o.state==="timeout"?AMBER:TEXT);ph2.textContent=t2;ph3.textContent=t3;pbtx.textContent=bt;pbtn.setAttribute("fill",bc);scr.setAttribute("stroke",sc);
+  spin.setAttribute("opacity",sp?"1":"0");if(sp)arc.setAttribute("transform",`rotate(${(T*360)%360})`);
+  let f="🙂",m="hungry";if(o){if(o.settled&&o.charges>1){f="😤";m="refunded"}else if(o.charges>=3){f="🤬";m="furious!"}else if(o.charges===2){f="😠";m="angry!"}else if(o.paid){f="😀";m="happy"}else if(o.state==="timeout"){f="😟";m="worried"}else if(o.state==="waiting"&&T-o.waitT>2.5){f="😐";m="waiting…"}}
+  face.textContent=f;mood.textContent=m;
+  // boxes
+  const fl=(el,t,c)=>{const on=T-t<.9;el.setAttribute("stroke",on?c:LINE);el.setAttribute("stroke-width",on?"2.5":"1.5")};fl(sBox,flash.s,flash.sc);fl(cBox,flash.c,flash.cc);fl(kBox,flash.k,flash.kc);
+  sStat.textContent=srvMsg;cStat.textContent=cardMsg;kStat.textContent=kMsg;
+  const sk=[...srvKeys].slice(-3);sKT.setAttribute("fill",UI.key?MUTE:"#64748b");
+  sRows.forEach((r,i)=>{const e=sk[i];if(e){r.textContent=e[0]+" → "+(e[1].done?"#"+e[1].no+" ✓":"working…");r.setAttribute("fill",e[1].done?GREEN:BLUE)}else r.textContent=i===0&&!sk.length?(UI.key?"(none yet)":"(off: no keys)"):"";if(!e)r.setAttribute("fill","#64748b")});
+  sFoot.textContent=UI.key?"key store on · $2 / month":"every request looks new";
+  const ck=[...cardKeys.keys()].slice(-3);cRows.forEach((r,i)=>{r.textContent=ck[i]?ck[i]+" ✓ charged":i===0?"(none)":"";r.setAttribute("fill",ck[i]?GREEN:"#64748b")});
+  cFoot.textContent="charges made: "+stmt.filter(s=>s.a<0).length;
+  kFoot.textContent=(UI.kmem?"remembers order numbers":"no memory of past tickets")+(ignored?" · repeats ignored: "+ignored:"");kFoot.setAttribute("fill",ignored?GREEN:MUTE);
+  // pizzas
+  pizzas.forEach((p,i)=>{p.bake+=((T-p.t0>.4?1:0)-p.bake)*k;p.s+=(1-p.s)*(reduced?1:Math.min(1,rdt*6));
+    p.base.setAttribute("fill",mix("#f3e2b8","#e0a24a",Math.min(1,p.bake)));
+    p.g.setAttribute("transform",`translate(${428+(i%4)*48} ${376+Math.floor(i/4)*40}) scale(${p.s.toFixed(3)})`)});
+  // orders list
+  const so=shop.slice(-6);oRows.forEach((r,i)=>{const e=so[i];if(!e){r.a.textContent=r.b.textContent=r.c.textContent="";return}
+    r.a.textContent="#"+e.no;r.a.setAttribute("fill",e.rep?AMBER:TEXT);r.b.textContent=e.rep?"1 pizza · $15 · repeat of #"+e.of+"?":"1 pizza · $15 paid";r.b.setAttribute("fill",e.rep?AMBER:"#cbd5e1");
+    r.c.textContent=e.key||"no key";r.c.setAttribute("fill",e.key?BLUE:"#64748b")});
+  oFoot.textContent=shop.length?`${plural(shop.length,"order")} created · ${plural(orders.filter(x=>x.created.length).length,"pizza")} wanted`:"No orders yet.";oFoot.setAttribute("fill",shop.length>orders.filter(x=>x.created.length).length?AMBER:MUTE);
+  const sm=stmt.slice(-6);mRows.forEach((r,i)=>{const e=sm[i];if(!e){r.a.textContent=r.b.textContent="";return}
+    r.a.textContent=e.d+(e.dup?" (again)":"");r.a.setAttribute("fill",e.dup?RED:e.ref?GREEN:"#cbd5e1");r.b.textContent=cents(e.a);r.b.setAttribute("fill",e.dup?RED:e.ref?GREEN:TEXT)});
+  const net=-stmt.reduce((s,e)=>s+e.a,0),nw=orders.filter(x=>x.charges||x.created.length).length;mFoot.textContent=stmt.length?`Total paid: $${net.toFixed(2)} for ${plural(nw,"pizza")} ordered`:"No charges yet.";
+  $("clock").textContent="Shop clock "+clk(T)}
+
+// ---------- caption, stats and controls
+function explain(){const o=cur;let hint="";
+  if(!o)hint="Press 💳 Tap Pay to order a $15 pizza, or start with step 1 on the left.";
+  else if(o.state==="timeout"&&!(o.app||o.autoUsed<o.auto))hint="The phone gave up waiting. It can't tell whether the payment worked. Press Tap Pay again, like a real customer would.";
+  else if(o.settled&&!story)hint="Done. Try another step, flip a fix, or draw an incident.";
+  const s=(story&&T-storyT<9)?story:"";$("caption").textContent=(s+" "+hint).trim()||"Watching the shop. "+(o&&o.paid?"Order complete.":"");
+  const ch=$("schip");const st=!o?"ready":o.settled?(o.charges>1||o.pizzas>1?"bad":"ok"):o.state==="timeout"?"warn":o.paid&&o.charges>1?"bad":"busy";
+  ch.className="chip "+({ready:"ok",ok:"ok",busy:"ok",warn:"cap",bad:"over"})[st];ch.textContent=({ready:"Ready",ok:"Order done",busy:"Order in flight",warn:"Phone timed out",bad:"Charged twice"})[st];
+  const again=$("again");again.disabled=!o||o.paid;again.classList.toggle("nudge",!!o&&o.state==="timeout"&&!(o.app||o.autoUsed<o.auto));
+  $("payNote").textContent=o&&!o.paid?"Tap Pay now counts as another tap on the same order.":"A pizza costs $15.";
+  const wanted=tot.wanted+(o&&!o.settled&&o.created.length?1:0);
+  $("sMade").textContent=tot.made;$("sMade").style.color=tot.made>wanted?"var(--amber)":"var(--text)";$("sMadeB").textContent=plural(wanted,"pizza")+" ordered";
+  $("sChg").textContent=money(tot.charged);$("sChg").style.color=tot.charged>wanted*PRICE?"var(--red)":"var(--text)";$("sChgB").textContent="should be "+money(wanted*PRICE);
+  $("sRef").textContent=money(tot.refunds);$("sRefB").textContent=plural(tot.dupC,"duplicate charge")+" refunded";
+  const lost=tot.ing+tot.sup+tot.cb;$("sLost").textContent=money(lost);$("sLostB").textContent=lost?`pizzas ${money(tot.ing)} · support ${money(tot.sup)} · chargebacks ${money(tot.cb)}`:"pizzas $5 · support $8 · chargeback $15";
+  const fc=(UI.key?KEYC:0)+(UI.kmem?KMC:0);$("sFix").textContent=money(fc)+"/mo";$("sFixB").textContent=fc?[UI.key?"keys $2":"",UI.kmem?"kitchen memory $1":""].filter(Boolean).join(" · "):"keys $2 · kitchen memory $1"}
+function tick(){for(const e of evs.slice().sort((a,b)=>a.at-b.at)){if(e.at>T)break;evs.splice(evs.indexOf(e),1);if(e.ord){e.ord.pend--;touch(e.ord)}e.fn()}
+  stepMsgs();
+  for(const o of orders){if(o.settled)continue;
+    if(o===cur&&o.state==="waiting"&&T-o.waitT>=TO){o.state="timeout";touch(o);
+      if(o.autoUsed<o.auto){o.autoUsed++;say(o.app?"Timed out. The app retries on its own in a moment.":"No answer after 5 s. The customer frowns and taps Pay again.");at(.6,()=>{if(cur===o&&!o.paid)tap(o)},o)}
+      else say("No answer after 5 s. The phone gives up: “Something went wrong. Try again?” But did the payment go through?")}
+    if((o.paid||o.abandoned)&&o.pend===0&&T-o.last>1.2)settle(o)}
+  if(T>=nextSurp){if(!cur||cur.settled){nextSurp=T+40+Math.random()*10;draw()}else nextSurp=T+3}}
+let speed=1,playing=true;
+function syncUI(){$("key").setAttribute("aria-pressed",UI.key);$("kmem").setAttribute("aria-pressed",UI.kmem);$("lose").setAttribute("aria-pressed",UI.lose)}
+$("pay").onclick=()=>{if(!cur||cur.paid)startOrder();else tap(cur,cur.state==="waiting"&&T-cur.waitT<1.5);explain()};
+$("again").onclick=()=>{if(cur&&!cur.paid)tap(cur,cur.state==="waiting"&&T-cur.waitT<1.5);explain()};
+$("lose").onclick=()=>{UI.lose=!UI.lose;syncUI();if(cur&&!cur.paid&&!cur.inc)cur.lostLeft=UI.lose?Math.max(1,cur.lostLeft):0;say(UI.lose?"The network will now lose the first “Got it!” reply of each order.":"Replies get through again.");explain()};
+$("key").onclick=()=>{UI.key=!UI.key;syncUI();say(UI.key?"Order keys on. The app makes one key per order and sends it with every attempt. It applies from the next order.":"Order keys off from the next order: every request will look brand new to the server.");explain()};
+$("kmem").onclick=()=>{UI.kmem=!UI.kmem;syncUI();say(UI.kmem?"The kitchen now keeps a list of the order numbers it has made, and bins any ticket it has seen.":"The kitchen forgets which tickets it has made.");explain()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{const on=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",on);nextSurp=on?T+3:Infinity};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{resetWorld();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"The lost reply",d:"The server charges the card, then its “Got it!” reply is lost.",try:"Watch the green envelope vanish with a ✕. The phone spins, then times out. Press Tap Pay again, then read the card statement and the orders list.",u:{key:false,lose:true,kmem:false},go:()=>startOrder()},
+ {t:"Give the order a key",d:"Same lost reply, but now each order carries a key.",try:"When the phone times out, press Tap Pay again. The request carries the same key, so the server finds it in Saved order keys and sends back the saved answer: one pizza, $15.",u:{key:true,lose:true,kmem:false},go:()=>startOrder()},
+ {t:"The double tap",d:"Two taps, a split second apart. No key.",try:"Two requests, two orders, $30 and two pizzas. Now switch on Use an order key, press Tap Pay and then press it again straight away: the second gets “Still working…”.",u:{key:false,lose:false,kmem:false},go:()=>startOrder({double:true})},
+ {t:"The printer repeats itself",d:"Paid once, but the printer prints the same ticket twice.",try:"Watch two “Make pizza” tickets drop into the kitchen and two pizzas come out. Switch on Kitchen remembers order numbers, then click this step again: the repeat goes in the bin.",keepK:true,u:{key:true,lose:false},go:()=>startOrder({printerDup:true,inc:"printer"})},
+ {t:"Safe to repeat?",d:"Some commands are harmless twice. Some aren't.",try:"Scroll to the order ticket below the shop. Press each button: READY three times is still READY; “add 1 pizza” three times adds three; with a request ID the repeats are ignored.",u:{key:true,lose:false,kmem:true},go:()=>{$("safe").scrollIntoView({behavior:reduced?"auto":"smooth",block:"center"})}},
+ {t:"A night of surprises",d:"Both fixes on. Surprise me on.",try:"Incidents arrive every 45 s of shop time: lost replies, double taps, app retries, a printer jam, a slow card company. Each one should end with a green postmortem. Then switch the order key off and watch Money lost climb.",u:{key:true,lose:false,kmem:true},surp:true,go:()=>draw()}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));const km=UI.kmem;Object.assign(UI,st.u);if(st.keepK)UI.kmem=km;syncUI();
+    $("surp").setAttribute("aria-pressed",!!st.surp);resetWorld();if(st.surp)nextSurp=45;playing=true;$("play").textContent="❚❚ Pause";at(.5,st.go);explain()}});
+
+// ---------- safe to repeat
+const sv={st:"COOKING",n:2,w:2,ids:new Set(),rid:51,busy:false};
+function sDraw(changed){$("tSt").textContent=sv.st;$("tSt").style.color=sv.st==="READY"?"#15803d":"#0f172a";$("tN").textContent=sv.n;$("tN").style.color=sv.n!==sv.w?"#b91c1c":"#0f172a";$("tW").textContent=sv.w;
+  if(changed){const el=$(changed);el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash")}
+  $("sAddK").textContent=`“Add 1 pizza, request r-${sv.rid}” ×3`}
+function sLog(t,c){const ul=$("slog");const li=H("li",c,t);ul.prepend(li);while(ul.children.length>5)ul.lastChild.remove()}
+function sRun(kind){if(sv.busy)return;sv.busy=true;document.querySelectorAll(".sbtn button").forEach(b=>b.disabled=true);
+  if(kind!=="set")sv.w++;const rid="r-"+sv.rid;let i=0;
+  const one=()=>{i++;
+    if(kind==="set"){const was=sv.st;sv.st="READY";sDraw("tSt");sLog(`Copy ${i}: set #104 to READY → READY`+(was==="READY"?" (no change)":""),"ok")}
+    else if(kind==="add"){sv.n++;sDraw("tN");sLog(`Copy ${i}: add 1 pizza → ${sv.n} pizzas`,i>1?"bad":"ok")}
+    else{if(sv.ids.has(rid))sLog(`Copy ${i}: ${rid} seen before → ignored, still ${sv.n}`,"skip");else{sv.ids.add(rid);sv.n++;sDraw("tN");sLog(`Copy ${i}: ${rid} is new → ${sv.n} pizzas`,"ok")}}
+    if(i<3)setTimeout(one,reduced?0:420);else{sv.busy=false;document.querySelectorAll(".sbtn button").forEach(b=>b.disabled=false);if(kind==="key")sv.rid++;sDraw();
+      $("scap").textContent=kind==="set"?"“Set to READY” is naturally idempotent: it says what the end state should be, so the 2nd and 3rd copies change nothing. In HTTP terms it's like PUT.":
+        kind==="add"?`“Add 1 pizza” is not idempotent: it says what to change, so each copy changes it again. The customer asked for ${sv.w}; the ticket says ${sv.n}. In HTTP terms it's like POST.`:
+        `Same “add”, made safe: the request carries an ID, the kitchen remembers IDs it has applied, and copies 2 and 3 are ignored. The next press is a new request, so it gets a new ID (r-${sv.rid}).`}};
+  one()}
+$("sSet").onclick=()=>sRun("set");$("sAdd").onclick=()=>sRun("add");$("sAddK").onclick=()=>sRun("key");
+$("sReset").onclick=()=>{Object.assign(sv,{st:"COOKING",n:2,w:2,ids:new Set(),rid:51});$("slog").replaceChildren();$("scap").textContent="Order #104: cooking, 2 pizzas. Pick a message to send three times.";sDraw()};
+$("scap").textContent="Order #104: cooking, 2 pizzas. Pick a message to send three times.";sDraw();
+
+// ---------- main loop
+UI.lose=true;syncUI();resetWorld();at(.5,()=>startOrder());
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let d=rdt*speed;while(d>0){const h=Math.min(.05,d);T+=h;tick();d-=h}}
+  render(rdt);if((acc+=rdt)>.2){acc=0;explain()}
+  requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

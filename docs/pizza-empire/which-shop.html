@@ -167,7 +167,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 </section>
 <section class="learn">
   <div class="card"><div class="tag">In the shop</div><p>Share orders by how much each shop can really bake, not by turns. Phone each shop often, stop sending to one that can't bake, and wait for a few good answers before trusting it again. Ask how long the wait is, not just “are you open?”. Keep a second dispatcher: if the only one goes home, two good kitchens sit idle.</p></div>
-  <div class="card"><div class="tag">In software</div><p>A <b>load balancer</b> spreads requests over servers: <b>L4</b> by connection (IP and port), <b>L7</b> by reading the request (URL, headers). Rules: <b>round robin</b>, <b>random</b>, <b>least connections / least outstanding requests</b>, <b>weighted</b>; <b>session affinity</b> or <b>consistent hashing</b> keep a user on one server. <b>Active health checks</b> probe on an interval with fail/pass <b>thresholds</b> (too eager and they <b>flap</b>); <b>passive</b> ones (<b>outlier detection</b>) watch real responses. <b>Readiness</b> means “send me traffic”, <b>liveness</b> “I'm not stuck”. A <b>gray failure</b> passes shallow checks. Run <b>redundant load balancers</b>.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>load balancer</b> spreads requests over servers. Rules: <b>round robin</b>, <b>random</b>, <b>least connections / least outstanding requests</b> (our “least busy”) and <b>weighted</b>. <b>Active health checks</b> probe on an interval with fail/pass <b>thresholds</b> (too eager and they <b>flap</b>). A <b>gray failure</b> passes shallow checks, so check something real, such as response time. Run <b>redundant load balancers</b>.</p><p style="margin-top:8px;color:var(--mute);font-size:13px"><b>Going further:</b> L4 and L7 balancing, session affinity and consistent hashing, passive checks (outlier detection), and readiness versus liveness probes.</p></div>
   <div class="card"><div class="tag">Remember</div><p>Spread work by how much each server can really do, check health often, and never trust a single dispatcher.</p></div>
 </section>
 <nav class="pn"><a href="charged-twice.html">← Lesson 7: Charged twice</a><a href="one-menu.html">Next: Two shops, one menu →</a></nav>
@@ -499,4 +499,5 @@ function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
 explain();requestAnimationFrame(frame);
 }
 </script>
+<script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
 </body></html>

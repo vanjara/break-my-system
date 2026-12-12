@@ -207,4 +207,5 @@ function frame(now){const rdt=Math.min(.1,(now-last)/1000);last=now;
   render(rdt);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 </script>
+<script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
 </body></html>

@@ -433,4 +433,5 @@ document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.
 try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
 }
 </script>
+<script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
 </body></html>

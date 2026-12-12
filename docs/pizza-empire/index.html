@@ -86,7 +86,7 @@ const LESSONS=[
 {n:18,act:4,slug:"security",ic:"🔐",title:"Keeping the till safe",about:"Authentication, secrets and least privilege.",ready:false},
 ];
 const ready=LESSONS.filter(l=>l.ready).length;
-$("pt").textContent=ready+" of "+LESSONS.length+" lessons ready";requestAnimationFrame(()=>requestAnimationFrame(()=>$("pf").style.width=(100*ready/LESSONS.length)+"%"));
+$("pt").textContent=ready+" of "+LESSONS.length+" lessons published";requestAnimationFrame(()=>requestAnimationFrame(()=>$("pf").style.width=(100*ready/LESSONS.length)+"%"));
 ACTS.forEach(([k,name,blurb],a)=>{const sec=H("section","act",null,$("acts"));const hd=H("header",null,null,sec);H("span","tag",k,hd);H("h2",null,name,hd);H("p",null,blurb,hd);
   const g=H("div","grid",null,sec);
   LESSONS.filter(l=>l.act===a).forEach(l=>{const c=l.ready?H("a","lesson",null,g):H("div","lesson soon",null,g);if(l.ready)c.href=l.slug+".html";

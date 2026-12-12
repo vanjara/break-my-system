@@ -208,10 +208,10 @@ const DEFS=[
 {k:"health",a:2,l:8,f:"which-shop",ic:"🩺",n:"Health checks + second dispatcher",c:300,d:"Test-bake at every shop; stop sending orders to a sick one until it is fixed."},
 {k:"sync",a:2,l:9,f:"one-menu",ic:"📋",n:"Menu copy mode: sync",c:150,d:"A price change reaches every shop before it counts. Off means async: shops catch up later."},
 {k:"bulk",a:2,l:10,f:"warehouse",ic:"🚚",n:"Timeouts + fridge + bulkheads",c:300,d:"Stop waiting on a slow warehouse, cook from the fridge, keep each shop's stock separate."},
-{k:"board",a:2,l:11,f:"order-ready",ic:"📣",n:"Order board",c:100,d:"A screen shows ready orders, so nobody depends on the text service."},
-{k:"cache",a:3,l:12,f:"premade-dough",ic:"🥟",n:"Dough cache",c:200,d:"Pre-made dough in the fridge, so cooks keep going when fresh dough stops."},
+{k:"board",a:2,l:11,f:"order-ready",ic:"📣",n:"Order board",c:100,d:"The kitchen pins “order ready” to a shared board instead of phoning each service, so a dead text service can't hold up the pizzas."},
+{k:"cache",a:3,l:12,f:"premade-dough",ic:"🥟",n:"Dough cache",c:200,d:"A fridge of ready dough next to the cooks: a cache. It saves the trip for fresh dough, and tonight it also covers a short stop in supply."},
 {k:"auto",a:3,l:13,f:"part-time-staff",ic:"⏱️",n:"Autoscaling part-timers",c:350,d:"On-call part-timers arrive half a minute into a surprise rush and add 50% capacity."},
-{k:"standby",a:3,l:15,f:"city-outage",ic:"⛈",n:"Warm standby in City B",c:700,d:"A switched-on kitchen in City B takes City A's orders if City A goes dark."}];
+{k:"standby",a:3,l:15,f:"city-outage",ic:"⛈",n:"Warm standby in City B",c:700,d:"A switched-on spare order desk in City B, copied every few minutes. It takes over City A's orders and keeps the records if City A's office goes dark."}];
 const DEF=Object.fromEntries(DEFS.map(d=>[d.k,d]));
 const INC=[
 {k:"rush",def:"oven",ic:"📈",t:"Kickoff rush",d:"Every shop jumps from 7 to 14 orders a minute for 2½ minutes.",dur:2.5,sc:"all"},
@@ -225,7 +225,7 @@ const INC=[
 {k:"text",def:"board",ic:"📵",t:"Text service down",d:"“Order ready” texts fail for 3 minutes. Pizzas sit and go cold.",dur:3,sc:"all"},
 {k:"dough",def:"cache",ic:"🥟",t:"Dough mixer jams",d:"City A's fresh dough stops for 3 minutes.",dur:3,sc:"cityA"},
 {k:"ot",def:"auto",ic:"🏈",t:"Overtime! Surprise rush",d:"The game goes to overtime: orders +70% everywhere for 3 minutes.",dur:3,sc:"all"},
-{k:"storm",def:"standby",ic:"⛈",t:"Storm in City A",d:"City A loses power for 4 minutes, and its order records with it.",dur:4,sc:"cityA"}];
+{k:"storm",def:"standby",ic:"⛈",t:"Storm in City A",d:"City A's order office loses power for 4 minutes: its shops can't take orders, and the records go with it.",dur:4,sc:"cityA"}];
 const PRESETS={cheap:["cap","jitter"],bal:["oven","cap","jitter","idem","bulk","board","standby"],gold:DEFS.map(d=>d.k).filter(k=>k!=="cache"),none:[]};
 const $$=n=>(n<0?"−$":"$")+Math.abs(Math.round(n)).toLocaleString("en-US");const N=n=>Math.round(n).toLocaleString("en-US");
 const fm=m=>isFinite(m)?m.toFixed(1)+" min":"—";

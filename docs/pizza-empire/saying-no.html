@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saying no · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza shop on game night, when orders arrive faster than the kitchen can bake. Switch between accepting everyone, capping the line, quoting the wait at the door and a token-bucket limit for a party planner ordering 40 pizzas, then draw incidents and read blameless postmortems. Teaches backpressure, load shedding, rate limiting, HTTP 429 and 503 with Retry-After.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#shop{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.off{font-size:12.5px;color:var(--mute);border:1px dashed var(--line);border-radius:8px;padding:6px 10px;line-height:1.25}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.cmp{margin-top:16px}.cmp .scroll{overflow-x:auto}
+.cmp table{width:100%;border-collapse:collapse;font-size:14px;min-width:760px}.cmp th{color:var(--mute);font-weight:600;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}.cmp th:first-child,.cmp td:first-child{text-align:left}
+.cmp td{padding:7px 8px;border-bottom:1px solid #1b2433;text-align:right;font-variant-numeric:tabular-nums}.cmp td.bad{color:var(--red)}.cmp td.good{color:var(--acc)}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 4 · Backpressure</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 4 · Backpressure and rate limits</div><h1>Saying no</h1>
+<p class="lede">It's game night. Orders pour in at 10 a minute, but one cook and one oven can only finish 4. Customers who wait longer than their patience walk out angry: they waited <i>and</i> got nothing, and their pizza may already be in the oven. Can the shop do better by saying no sooner?</p></header>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="10" aria-pressed="true">10×</button><button data-sp="30">30×</button><button id="restart">↺ Restart night</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="shop" viewBox="0 0 1000 436" role="img" aria-label="Animated shop: customers arrive at the door, wait in line, a cook preps, an oven bakes, pizzas are served. Piles show customers turned away at the door, customers who walked out after waiting, and pizzas made for nobody."></svg></div></div>
+    <p class="note">White tickets are regulars, pink are the party planner, lilac are duplicate orders. Kitchen times are sped up like lesson 1: a real pizza takes minutes, not 10 seconds, but the arithmetic is the same.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="Door rule"><span class="lbl">At the door</span>
+        <button class="pol" data-pol="all">Accept everyone<small>$0 / month</small></button>
+        <button class="pol" data-pol="cap">Cap the line<small>$0 / month · a sign</small></button>
+        <button class="pol" data-pol="quote">Quote the wait<small>$40 / month · wait screen</small></button></div>
+      <div class="row"><span class="lbl">Big orders</span>
+        <button class="pol" id="lim" aria-pressed="false">Per-customer limit<small>$0 / month · a rule at the till</small></button>
+        <span class="off">More cook + oven: ~$6,000 / month<br>Not tonight (lesson 13)</span></div>
+      <div class="row"><div class="grp"><label for="pat">Patience</label><input id="pat" type="range" min="2" max="20" value="10"><output id="patv">10 min</output></div>
+        <div class="grp"><label for="cap">Line cap</label><input id="cap" type="range" min="2" max="30" value="8"><output id="capv">8</output></div></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws one every few shop minutes</span></div>
+      <p class="note">Prices and money are illustrative: $15 per pizza, $10 sorry voucher for a walk-out, $4 ingredients per wasted pizza.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Pizzas served</span><strong id="sServed">0</strong><small id="sRate">kitchen max 4/min</small></div>
+  <div class="stat"><span>Turned away fast</span><strong id="sTurn" style="color:var(--amber)">0</strong><small>knew in seconds</small></div>
+  <div class="stat"><span>Walked out after waiting</span><strong id="sWalk" style="color:var(--red)">0</strong><small id="sWaste">0 pizzas wasted</small></div>
+  <div class="stat"><span>Average wait (served)</span><strong id="sWait">—</strong><small>last 5 shop minutes</small></div>
+  <div class="stat"><span>Money tonight</span><strong id="sEarn" style="color:var(--acc)">$0</strong><small id="sLost">−$0 lost sales</small><small id="sDmg">−$0 vouchers + waste</small></div>
+</section>
+<section class="card cmp">
+  <h3>Same 30-minute game night, three door rules</h3>
+  <p class="note" id="cmpNote"></p>
+  <div class="scroll"><table><thead><tr><th>Door rule</th><th>Served</th><th>Turned away fast</th><th>Walked out angry</th><th>Pizzas wasted</th><th>Average wait</th><th>Still in line at 30:00</th><th>Lost sales</th><th>Vouchers + waste</th></tr></thead><tbody id="cmpB"></tbody></table></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>A quick "sorry, we're full" at the door is kinder than a long wait that ends in nothing. A screen showing the wait lets each customer decide. A big party gets a few pizzas now and a time to come back for more.</p></div>
+  <div class="card"><div class="tag">In software</div><p>Give every queue a maximum size and shed work beyond it (load shedding, admission control). An overloaded server answers <b>503 Service Unavailable</b>; a client over its token-bucket rate limit gets <b>429 Too Many Requests</b>. Both can carry <b>Retry-After</b>. Limits are usually per client or API key.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Fail fast beats fail slow. Every queue needs a limit. Tell callers when to come back.</p></div>
+</section>
+<nav class="pn"><a href="database.html">← Lesson 3: How does the shop remember orders?</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const COOK=10,BAKE=15,PRICE=15,VOUCHER=10,INGR=4,SHELF=2,BUCKET=5,REFILL=30,DEMAND=10,PARTY=40;
+const money=n=>"$"+Math.round(n).toLocaleString();
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+function rng(seed){let s=seed;return()=>(s=(s*16807)%2147483647)/2147483647}
+
+// ---------- the shop simulation (no drawing in here)
+function makeShop(o){
+  const R=o.rand||Math.random;
+  const s={t:0,policy:o.policy,cap:o.cap,limit:!!o.limit,P:o.P,mul:1,bake:BAKE,dup:false,dupTag:null,tagNow:null,
+    queue:[],cook:null,shelf:[],oven:null,plan:{pending:0,tokens:BUCKET,tag:null},seq:0,
+    st:{served:0,turned:0,walked:0,wasted:0,earned:0,lost:0,declined:0},recent:[],tags:{},onNew:o.onNew||null};
+  const gap=()=>-Math.log(1-R())*60/(DEMAND*s.mul);
+  s.nextArr=gap();
+  s.T=tag=>s.tags[tag]||(s.tags[tag]={placed:0,res:0,served:0,turned:0,walked:0,wasted:0,lost:0});
+  s.est=()=>(s.queue.length+s.shelf.length+(s.oven?1:0))*s.bake+COOK+s.bake;
+  function finish(o,kind){const g=o.tag?s.T(o.tag):null;o.stage=kind;
+    if(kind==="served"){s.st.served++;s.st.earned+=PRICE;s.recent.push([s.t,s.t-o.arr]);if(g){g.served++;g.res++}}
+    else if(kind==="turned"){if(o.dup){if(g)g.res++;return}s.st.turned++;s.st.lost+=PRICE;if(o.declined)s.st.declined++;if(g){g.turned++;g.res++;g.lost+=PRICE}}
+    else if(kind==="waste"){s.st.wasted++;s.st.lost+=INGR;if(g){g.wasted++;g.lost+=INGR;if(o.dup)g.res++}}}
+  function walk(o,inKitchen){o.gone=true;s.st.walked++;s.st.lost+=PRICE+VOUCHER;const g=o.tag?s.T(o.tag):null;if(g){g.walked++;g.res++;g.lost+=PRICE+VOUCHER}if(!inKitchen)o.stage="walked"}
+  s.arrive=(kind,tag,counted)=>{
+    const o={id:++s.seq,arr:s.t,pat:kind==="dup"?Infinity:kind==="planner"?s.P*1.5:s.P*(.5+R()),stage:"door",rem:0,gone:false,dup:kind==="dup",planner:kind==="planner",tag:tag||null};
+    if(tag&&!counted)s.T(tag).placed++;
+    if(s.onNew)s.onNew(o);
+    if(s.policy==="cap"&&s.queue.length>=s.cap){finish(o,"turned");return}
+    if(s.policy==="quote"&&!o.dup&&!o.planner&&s.est()>o.pat){o.declined=true;finish(o,"turned");return}
+    o.stage="q";s.queue.push(o)};
+  s.party=tag=>{s.T(tag).placed+=PARTY;s.plan.pending+=PARTY;s.plan.tag=tag};
+  s.step=dt=>{s.t+=dt;
+    while(s.t>=s.nextArr){s.arrive(null,s.tagNow);if(s.dup)s.arrive("dup",s.dupTag);s.nextArr+=gap()}
+    if(s.limit)s.plan.tokens=Math.min(BUCKET,s.plan.tokens+dt/REFILL);
+    while(s.plan.pending>0&&(s.policy!=="cap"||s.queue.length<s.cap)&&(!s.limit||s.plan.tokens>=1)){if(s.limit)s.plan.tokens--;s.plan.pending--;s.arrive("planner",s.plan.tag,true)}
+    for(let i=s.queue.length-1;i>=0;i--){const o=s.queue[i];if(s.t-o.arr>o.pat){s.queue.splice(i,1);walk(o,false)}}
+    for(const o of [s.cook,...s.shelf,s.oven])if(o&&!o.gone&&s.t-o.arr>o.pat)walk(o,true);
+    if(s.oven){s.oven.rem-=dt;if(s.oven.rem<=0){const o=s.oven;s.oven=null;finish(o,o.gone||o.dup?"waste":"served")}}
+    if(!s.oven&&s.shelf.length){const o=s.shelf.shift();o.stage="oven";o.rem=s.bake;o.bakeLen=s.bake;s.oven=o}
+    if(s.cook){s.cook.rem-=dt;if(s.cook.rem<=0&&s.shelf.length<SHELF){const o=s.cook;s.cook=null;o.stage="shelf";s.shelf.push(o)}}
+    if(!s.cook&&s.queue.length){const o=s.queue.shift();o.stage="cook";o.rem=COOK;s.cook=o}
+    while(s.recent.length&&s.t-s.recent[0][0]>300)s.recent.shift()};
+  return s}
+
+// ---------- incident deck
+const W=p=>p==="all"?"all":p==="cap"?"cap":"quote";
+const DECK=[
+ {k:"bus",ic:"🚌",t:"A bus of 30 fans pulls up",d:"30 orders arrive in the same second, on top of the usual 10 a minute.",dur:180,
+  start:(s,tag)=>{for(let i=0;i<30;i++)s.arrive(null,tag)},
+  what:"A bus of 30 fans arrived in the same second, on top of the usual 10 orders a minute.",
+  root:(p)=>({all:"The line had no limit. 30 extra tickets meant about 7½ extra minutes of oven time (30 × 15 s) for everyone behind them, so patience ran out further down the line.",cap:"The line was capped, so most of the bus read the sign and left within seconds. The people already inside barely noticed.",quote:"The quote jumped by several minutes, so fans who couldn't wait that long left at once instead of finding out the hard way."})[W(p)],
+  prev:(p)=>p==="all"?"Cap the line or quote the wait, so a burst becomes a few fast no's instead of a long wait for everyone.":"Nothing more at the door. Only a bigger kitchen would serve more of them, and that costs real money.",
+  sw:"A traffic burst. Bounded queues and load shedding: answer 503 Service Unavailable with Retry-After instead of queuing forever."},
+ {k:"slow",ic:"🐢",t:"The oven runs slow",d:"A door seal fails. For 3 minutes bakes take 30 s instead of 15: the kitchen drops from 4 to 2 pizzas a minute.",dur:180,window:true,
+  start:s=>{s.bake=30},end:s=>{s.bake=BAKE},
+  what:"The oven ran slow for 3 minutes: bakes took 30 s instead of 15, so the kitchen dropped from 4 to 2 pizzas a minute.",
+  root:(p)=>({all:"Capacity halved while demand didn't. With no limit, the line just got longer and older.",cap:"The cap kept the line short, but each place in it now took twice as long, so waits doubled for those inside.",quote:"People inside had been quoted a wait for a healthy oven. When it slowed, the quote was wrong and some ran out of patience."})[W(p)],
+  prev:()=>"Let the limit follow capacity instead of a fixed number: when the oven slows, shrink the line or re-quote. Spare ovens are lesson 5.",
+  sw:"A degraded dependency. Adaptive concurrency limits and admission control: accept only what you can finish now. A wait estimate from the good days is a stale promise."},
+ {k:"blog",ic:"📸",t:"A food blogger posts",d:"Demand doubles to 20 orders a minute for 2 minutes.",dur:120,
+  start:(s,tag)=>{s.mul=2;s.tagNow=tag},end:s=>{s.mul=1;s.tagNow=null},
+  what:"A food blogger posted about the shop. Demand doubled to 20 orders a minute for 2 minutes.",
+  root:(p)=>({all:"Every extra customer was let in, so the line grew by about 16 a minute and held them for a long wait.",cap:"The cap absorbed the spike: extra people were turned away at once, and those inside kept their normal wait.",quote:"The quote rose quickly and impatient newcomers chose not to wait. A fair, informed no."})[W(p)],
+  prev:(p)=>p==="all"?"Shed load at the door: cap the line or quote the wait.":"Already handled at the door. Adding staff just for rush hours is autoscaling, lesson 13.",
+  sw:"A flash crowd (sometimes called the hug of death). Load shedding keeps the service working for the requests it accepts."},
+ {k:"party",ic:"🎉",t:"The party planner calls",d:"One customer orders 40 pizzas at once: 10 minutes of oven time.",dur:240,
+  start:(s,tag)=>s.party(tag),
+  what:"One party planner ordered 40 pizzas at once: about 10 minutes of oven time for a single customer.",
+  root:(p,lim)=>lim?"The token bucket let the planner in at 2 a minute (5 at once to start), so regulars kept getting a place in line.":({all:"Nothing stopped one customer from taking 10 minutes of the kitchen. Everyone behind the 40 tickets waited much longer.",cap:"The planner kept trying the door and grabbed every place that opened in the capped line, so for about 10 minutes almost every regular was turned away.",quote:"The planner ignored the screen, the quote shot up by about 10 minutes, and regulars stopped joining."})[W(p)],
+  prev:(p,lim)=>lim?"Working as intended. Telling the planner exactly when to come back (Retry-After) saves them phoning every few seconds.":"A per-customer limit: a token bucket that refills at a fixed rate, so one customer can't take the whole kitchen.",
+  sw:"A greedy client, also called a noisy neighbour. Per-client or per-API-key token-bucket rate limits: answer 429 Too Many Requests with Retry-After."},
+ {k:"dup",ic:"👯",t:"Website bug: every order sent twice",d:"For 2 minutes each order arrives twice. Nobody is waiting for the copies.",dur:120,
+  start:(s,tag)=>{s.dup=true;s.dupTag=tag},end:s=>{s.dup=false},
+  what:"A website bug sent every order twice for 2 minutes. Nobody was waiting for the copies.",
+  root:(p)=>p==="cap"?"Copies took places in the capped line. Some were turned away (harmless), but the rest pushed real customers out and got baked for nobody.":"Every copy joined the line and got baked, using oven time that real customers needed.",
+  prev:()=>"Recognise a repeat by its order ID so a copy counts once. That's idempotency, lesson 7. A line limit only caps the damage.",
+  sw:"Duplicate requests from a client bug or blind retries. Idempotency keys fix the cause; load shedding limits the blast radius."}];
+const MELT={ic:"🔥",t:"Game night overload",what:"Game night overload: about 10 orders a minute for a kitchen that makes 4. The line grew by roughly 6 every minute.",
+  root:()=>"The shop said yes to everyone. A yes it couldn't keep turned into a long wait, then an angry walk-out, sometimes after the pizza was already in the oven.",
+  prev:()=>"Say no early: cap the line (a fast, polite no) or quote the wait (customers decide). Both serve about as many pizzas.",
+  sw:"An unbounded queue leading to timeouts and wasted work (goodput collapse). Fix it with bounded queues, load shedding (503 with Retry-After) and admission control."};
+
+// ---------- drawing: static layer
+const svg=$("shop");
+const C={door:[70,190],cook:[435,152],oven:[635,152],served:[830,196],turned:[290,370],walked:[620,370],waste:[950,370]};
+const txt=(x,y,t,a)=>S("text",Object.assign({x,y,"font-size":"13",fill:"#8b9ab3"},a||{}),svg,t);
+[["Door",70],["Line",245],["Cook",410],["Oven",610],["Served",830]].forEach(([t,x])=>txt(x,30,t,{"text-anchor":"middle","font-size":"15","font-weight":"600"}));
+const defs=S("defs",{},svg);const mk=S("marker",{id:"arr",viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto"},defs);S("path",{d:"M0 0L10 5L0 10z",fill:"#3a4a63"},mk);
+const glow=S("radialGradient",{id:"heat"},defs);S("stop",{offset:"0%","stop-color":"#fb923c","stop-opacity":".55"},glow);S("stop",{offset:"100%","stop-color":"#fb923c","stop-opacity":"0"},glow);
+[[112,150],[322,350],[467,476],[544,553],[667,770]].forEach(([a,b])=>S("line",{x1:a,y1:160,x2:b,y2:160,stroke:"#3a4a63","stroke-width":"2","marker-end":"url(#arr)"},svg));
+S("text",{x:70,y:200,"text-anchor":"middle","font-size":"34"},svg,"🚪");
+// sign / screen above the door
+const board=S("g",{opacity:"0",style:"transition:opacity .3s"},svg);
+const boardR=S("rect",{x:8,y:52,width:124,height:62,rx:9,fill:"#0f1a2b",stroke:"#60a5fa","stroke-width":"2"},board);
+const board1=S("text",{x:70,y:74,"text-anchor":"middle","font-size":"12",fill:"#93c5fd"},board,"");
+const board2=S("text",{x:70,y:96,"text-anchor":"middle","font-size":"16","font-weight":"700",fill:"#e2e8f0"},board,"");
+const board3=S("text",{x:70,y:110,"text-anchor":"middle","font-size":"11",fill:"#8b9ab3"},board,"");
+// planner + token bucket
+const planG=S("g",{opacity:"0"},svg);S("text",{x:30,y:244,"font-size":"20"},planG,"🎉");const planN=S("text",{x:56,y:242,"font-size":"13","font-weight":"700",fill:"#f9a8d4"},planG,"");S("text",{x:56,y:257,"font-size":"12",fill:"#8b9ab3"},planG,"waiting outside");
+const buck=S("g",{opacity:"0"},svg);S("path",{d:"M14 266 L126 266 L120 290 L20 290 Z",fill:"#182131",stroke:"#60a5fa","stroke-width":"1.5"},buck);
+const tokC=[];for(let i=0;i<BUCKET;i++)tokC.push(S("circle",{cx:32+i*19,cy:278,r:7,fill:"#60a5fa"},buck));
+const buckL=S("text",{x:70,y:304,"text-anchor":"middle","font-size":"12",fill:"#93c5fd"},buck,"token bucket · 2/min");
+// line slots for the cap
+const capG=S("g",{},svg);
+const gp=i=>[170+(i%7)*25,74+Math.floor(i/7)*26];
+const lineN=S("text",{x:245,y:292,"text-anchor":"middle","font-size":"13",fill:"#8b9ab3"},svg,"");
+// kitchen
+function station(x,name,emo){const g=S("g",{},svg);const heat=name==="Oven"?S("ellipse",{cx:x+55,cy:155,rx:78,ry:46,fill:"url(#heat)",opacity:"0"},g):null;
+  const box=S("rect",{x,y:120,width:110,height:72,rx:12,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},g);
+  S("text",{x:x+10,y:139,"font-size":"12",fill:"#8b9ab3"},g,name);S("text",{x:x+12,y:166,"font-size":"20"},g,emo);
+  S("rect",{x:x+10,y:178,width:90,height:5,rx:2.5,fill:"#263247"},g);const bar=S("rect",{x:x+10,y:178,width:0,height:5,rx:2.5,fill:name==="Oven"?"#fb923c":"#60a5fa"},g);
+  return{box,bar,heat}}
+const stCook=station(355,"Cook","👩‍🍳"),stOven=station(555,"Oven","🔥");
+S("rect",{x:478,y:136,width:66,height:36,rx:8,fill:"none",stroke:"#334155","stroke-dasharray":"4 4"},svg);S("text",{x:511,y:190,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"oven shelf");
+const ovenSlow=S("text",{x:610,y:110,"text-anchor":"middle","font-size":"12","font-weight":"700",fill:"#fbbf24",opacity:"0"},svg,"▼ SLOW: 30 s a bake");
+const servN=S("text",{x:830,y:100,"text-anchor":"middle","font-size":"42","font-weight":"700",fill:"#e2e8f0"},svg,"0");
+txt(830,122,"pizzas served",{"text-anchor":"middle"});const servM=S("text",{x:830,y:145,"text-anchor":"middle","font-size":"14","font-weight":"700",fill:"#4ade80"},svg,"+$0");
+// piles
+function pile(x,label,col,note){S("rect",{x,y:316,width:318,height:112,rx:12,fill:"#121926",stroke:col,"stroke-opacity":".45","stroke-width":"1.5"},svg);
+  S("text",{x:x+16,y:340,"font-size":"14","font-weight":"650",fill:col},svg,label);
+  const n=S("text",{x:x+16,y:378,"font-size":"34","font-weight":"700",fill:col},svg,"0");
+  const m=S("text",{x:x+16,y:400,"font-size":"13",fill:"#cbd5e1"},svg,"");S("text",{x:x+16,y:419,"font-size":"13",fill:"#8b9ab3"},svg,note);return{n,m}}
+const pT=pile(8,"🪧 Turned away at the door","#fbbf24","Fast: they knew in seconds");
+const pW=pile(341,"😠 Walked out after waiting","#f87171","Slow: they waited first");
+const pX=pile(674,"🗑️ Pizzas made for nobody","#94a3b8","Customer gone, or a duplicate");
+const tokL=S("g",{},svg);
+
+// ---------- live state
+let shop,toks=[],speed=10,playing=true,active=[],incSeq=0,meltShown=false,nextSurp=Infinity,incTimer=0,lastDraw="",snap=false;
+const UI={policy:"all",cap:8,limit:false,P:10};
+function newShop(){toks=[];tokL.replaceChildren();active=[];meltShown=false;$("pm").hidden=true;
+  shop=makeShop({policy:UI.policy,cap:UI.cap,limit:UI.limit,P:UI.P*60,onNew:o=>{o.x=o.planner?70:10;o.y=o.planner?240:190;o.op=0;toks.push(o)}});
+  if($("surp").getAttribute("aria-pressed")==="true")nextSurp=200+Math.random()*100;drawCap()}
+function warm(sec){for(let i=0;i<sec/.25;i++)shop.step(.25);toks=toks.filter(o=>!term(o));snap=true}
+const term=o=>o.stage==="served"||o.stage==="turned"||o.stage==="walked"||o.stage==="waste";
+function drawCap(){capG.replaceChildren();if(UI.policy!=="cap")return;for(let i=0;i<Math.min(UI.cap,56);i++){const [x,y]=gp(i);S("rect",{x:x-11,y:y-12,width:22,height:24,rx:4,fill:"none",stroke:"#fbbf24","stroke-opacity":".4","stroke-dasharray":"3 3"},capG)}}
+
+// ---------- tokens
+function makeTok(o){const g=S("g",{},tokL);const tk=S("g",{},g);
+  o.paper=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:o.dup?"#c4b5fd":o.planner?"#f9a8d4":"#f1f5f9"},tk);
+  [[-4,4,-4],[-4,4,1],[-4,1,6]].forEach(([a,b,y])=>S("line",{x1:a,y1:y,x2:b,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
+  const pz=S("g",{opacity:"0"},g);o.base=S("circle",{r:10,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},pz);
+  [[-3,-3],[4,-1],[-1,4]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:1.8,fill:"#c2410c"},pz));o.el=g;o.tk=tk;o.pz=pz}
+function target(o){
+  switch(o.stage){
+    case"q":return o.qi<56?gp(o.qi):[245,262];
+    case"cook":return C.cook;case"oven":return C.oven;case"shelf":return [496+o.si*30,154];
+    case"served":return C.served;case"turned":return C.turned;case"walked":return C.walked;case"waste":return C.waste;default:return C.door}}
+function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
+function render(rdt,now){const s=shop;
+  s.queue.forEach((o,i)=>o.qi=i);s.shelf.forEach((o,i)=>o.si=i);
+  const k=reduced||snap?1:Math.min(1,rdt*8);
+  for(const o of toks){if(!o.el)makeTok(o);const [tx,ty]=target(o);
+    if(term(o)&&o.endR==null)o.endR=now;
+    const age=o.endR==null?0:(now-o.endR)/1000;
+    const top=o.stage==="q"&&o.qi>=56?0:age<.7?1:Math.max(0,1-(age-.7)/.6);
+    o.x+=(tx-o.x)*k;o.y+=(ty-o.y)*k;o.op+=(top-o.op)*(snap?1:Math.min(1,rdt*10));
+    o.el.setAttribute("transform",`translate(${o.x.toFixed(1)},${o.y.toFixed(1)})`);o.el.setAttribute("opacity",o.op.toFixed(2));
+    const pizza=o.stage==="shelf"||o.stage==="oven"||o.stage==="served"||o.stage==="waste"||(o.stage==="cook"&&o.rem<COOK*.6);
+    o.tk.setAttribute("opacity",pizza?0:1);o.pz.setAttribute("opacity",pizza?1:0);
+    const bake=o.stage==="oven"?1-o.rem/o.bakeLen:o.stage==="served"||o.stage==="waste"?1:0;
+    o.base.setAttribute("fill",mix("#f3e2b8","#e9a23b",Math.max(0,Math.min(1,bake))));
+    o.base.setAttribute("stroke",o.gone||o.dup?"#f87171":"#c28a3a");
+    if(o.stage==="turned")o.paper.setAttribute("fill","#fbbf24");else if(o.stage==="walked")o.paper.setAttribute("fill","#f87171")}
+  toks=toks.filter(o=>{if(o.endR!=null&&(now-o.endR)/1000>1.4){o.el&&o.el.remove();return false}return true});snap=false;
+  stCook.bar.setAttribute("width",s.cook?90*Math.min(1,1-s.cook.rem/COOK):0);stCook.box.setAttribute("stroke",s.cook?"#3b5b8a":"#263247");
+  stOven.bar.setAttribute("width",s.oven?90*(1-s.oven.rem/s.oven.bakeLen):0);stOven.heat.setAttribute("opacity",s.oven?.9:0);stOven.box.setAttribute("stroke",s.bake>BAKE?"#fbbf24":s.oven?"#9a5a22":"#263247");
+  ovenSlow.setAttribute("opacity",s.bake>BAKE?1:0);
+  const q=s.queue.length;lineN.textContent=q+" in line"+(q>56?" (+"+(q-56)+" more)":"")+(s.policy==="cap"?" · cap "+s.cap:"");
+  lineN.setAttribute("fill",s.policy==="cap"&&q>=s.cap?"#fbbf24":"#8b9ab3");
+  const em=Math.max(1,Math.round(s.est()/60));
+  if(s.policy==="quote"){board.setAttribute("opacity",1);boardR.setAttribute("stroke","#60a5fa");board1.textContent="Wait right now";board2.textContent="about "+em+" min";board3.textContent="screen · $40/mo"}
+  else if(s.policy==="cap"){const full=q>=s.cap;board.setAttribute("opacity",1);boardR.setAttribute("stroke",full?"#fbbf24":"#334155");board1.textContent=full?"Sorry, we're full":"Come on in";board2.textContent=full?"back in ~"+Math.max(1,Math.round(s.cap*s.bake/60))+" min":"room inside";board3.textContent=full?"503 + Retry-After":"line cap "+s.cap}
+  else board.setAttribute("opacity",0);
+  planG.setAttribute("opacity",s.plan.pending>0?1:0);planN.textContent="×"+s.plan.pending;
+  buck.setAttribute("opacity",s.limit?1:0);tokC.forEach((c,i)=>c.setAttribute("opacity",Math.max(.12,Math.min(1,s.plan.tokens-i))));
+  servN.textContent=s.st.served;servM.textContent="+"+money(s.st.earned);
+  pT.n.textContent=s.st.turned;pT.m.textContent="−"+money(s.st.turned*PRICE)+" in lost sales";
+  pW.n.textContent=s.st.walked;pW.m.textContent="−"+money(s.st.walked*(PRICE+VOUCHER))+" ($15 sale + $10 voucher)";
+  pX.n.textContent=s.st.wasted;pX.m.textContent="−"+money(s.st.wasted*INGR)+" in ingredients";
+  $("clock").textContent="Shop clock "+clk(s.t)}
+
+// ---------- incidents and postmortems
+function fire(def){const s=shop,tag="i"+(++incSeq);def.start(s,tag);
+  active.push({def,tag,t0:s.t,end:s.t+def.dur,ended:false,snap:Object.assign({},s.st),policy:s.policy,limit:s.limit});
+  lastDraw=def.k;$("incT").textContent=def.ic+" "+def.t;$("incD").textContent=def.d;$("inc").classList.add("show");
+  clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function draw(){const busy=new Set(active.map(a=>a.def.k));let pool=DECK.filter(d=>!busy.has(d.k)&&d.k!==lastDraw);if(!pool.length)pool=DECK.filter(d=>!busy.has(d.k));if(!pool.length)return;fire(pool[Math.floor(Math.random()*pool.length)])}
+function checkIncidents(){const s=shop;
+  for(const a of active.slice()){
+    if(!a.ended&&s.t>=a.end){a.ended=true;a.def.end&&a.def.end(s)}
+    if(!a.ended)continue;
+    let ready=false,d;
+    if(a.def.window){if(s.t>=a.end+60){ready=true;const st=s.st,p=a.snap;d={turned:st.turned-p.turned,walked:st.walked-p.walked,wasted:st.wasted-p.wasted,served:st.served-p.served,lost:st.lost-p.lost,placed:null,left:0}}}
+    else{const g=s.T(a.tag),left=g.placed-g.res;if(left<=0||s.t>=a.t0+720){ready=true;d={turned:g.turned,walked:g.walked,wasted:g.wasted,served:g.served,lost:g.lost,placed:g.placed,left:Math.max(0,left)}}}
+    if(ready){active.splice(active.indexOf(a),1);postmortem(a.def,d,a.policy,a.limit,a.t0,s.t)}}
+  if(!meltShown&&s.policy==="all"&&s.st.walked>=20&&!active.length){meltShown=true;const st=s.st;postmortem(MELT,{turned:st.turned,walked:st.walked,wasted:st.wasted,served:st.served,lost:st.lost,placed:null,left:0},"all",s.limit,0,s.t)}
+  if(s.t>=nextSurp){nextSurp=s.t+200+Math.random()*100;draw()}}
+function postmortem(def,d,policy,limit,t0,t1){
+  const lost=d.turned+d.walked,scope=def.window?`During the incident and the minute after (${clk(t0)}–${clk(t1)})`:def===MELT?`Tonight so far (to ${clk(t1)})`:`Of the ${d.placed} orders it brought`;
+  const rows=[["What happened",def.what],
+    ["Impact",`${scope}: ${lost} orders lost (${d.turned} turned away fast, ${d.walked} walked out after waiting) · ${d.wasted} pizzas made for nobody · ${money(d.lost)} lost${d.placed?` · ${d.served} served`:""}${d.left?` · ${d.left} still waiting politely outside`:""}.`],
+    ["Root cause",def.root(policy,limit)],["What would have prevented it",def.prev(policy,limit)],["The software name",def.sw]];
+  $("pmt").textContent=def.ic+" "+def.t+" · door rule: "+{all:"accept everyone",cap:"cap the line",quote:"quote the wait"}[policy]+(limit?" + per-customer limit":"");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Nobody did anything wrong: the shop followed its rules. This is about the rules.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=shop,st=s.st,q=s.queue.length,em=Math.max(1,Math.round(s.est()/60)),rate=DEMAND*s.mul,kc=60/s.bake;
+  let t;const inc=active.find(a=>!a.ended);
+  if(s.policy==="all")t=st.walked===0?`Everyone gets in. About ${rate} orders arrive a minute and the kitchen finishes ${kc} (the oven is the bottleneck), so the line grows by about ${rate-kc} a minute. A new customer now faces about ${em} min. Nobody has run out of patience yet…`
+    :`Customers are walking out after waiting as long as their patience allows (${Math.round(UI.P/2)}–${Math.round(UI.P*1.5)} min, depending on the person). ${st.walked} so far, each a lost $15 sale plus a $10 sorry voucher, and ${st.wasted} pizza${st.wasted===1?" was":"s were"} finished after their customer had gone. Every yes now is a promise the kitchen can't keep.`;
+  else if(s.policy==="cap")t=q>=s.cap?`The line is full (cap ${s.cap}). The next customer reads the sign and leaves in seconds (amber pile). Those inside wait about ${em} min, so almost nobody walks out angry. The kitchen stays just as busy.`
+    :`The line is capped at ${s.cap} and has room right now. Once it fills, newcomers get a quick, polite no instead of a long wait.`;
+  else t=`The screen says "about ${em} min". Each customer compares that with their own patience: ${st.declined} chose to leave right away (cheap), the rest chose to wait, so walk-outs stay rare. Waits are long, but nobody is surprised.`;
+  if(s.limit&&s.plan.pending>0)t=`The planner still has ${s.plan.pending} orders outside. The bucket holds ${BUCKET} tokens and gains one every ${REFILL} s; each order spends one. No token means "429: try again in ${Math.ceil((1-(s.plan.tokens%1))*REFILL)} s", so the planner waits outside, not in your line. `+t;
+  else if(!s.limit&&s.plan.pending>0)t=`The planner has ${s.plan.pending} more orders and keeps trying the door: every time a place opens, they grab it, so regulars get turned away. Turn on the per-customer limit. `+t;
+  else if(s.limit&&!inc&&s.st.served<3)t+=` The per-customer limit only matters when someone orders many at once: draw incidents until the planner shows up.`;
+  if(inc)t=`${inc.def.ic} ${inc.def.t}, ${clk(Math.max(0,inc.end-s.t))} left. `+t;
+  if(UI.P*60!==s.P)t+=` (New patience applies to customers arriving from now.)`;
+  $("caption").textContent=t;
+  const ic=$("ichip");if(inc){ic.hidden=false;ic.textContent=inc.def.ic+" "+inc.def.t+" · "+clk(Math.max(0,inc.end-s.t))}else ic.hidden=true;
+  $("sServed").textContent=st.served;$("sRate").textContent="kitchen max "+kc+"/min";$("sTurn").textContent=st.turned;$("sWalk").textContent=st.walked;
+  $("sWaste").textContent=st.wasted+" pizza"+(st.wasted===1?"":"s")+" wasted";
+  $("sWait").textContent=s.recent.length?fmtS(s.recent.reduce((a,x)=>a+x[1],0)/s.recent.length):"—";
+  $("sEarn").textContent="+"+money(st.earned);$("sLost").textContent="−"+money((st.turned+st.walked)*PRICE)+" lost sales";$("sDmg").textContent="−"+money(st.walked*VOUCHER+st.wasted*INGR)+" vouchers + waste"}
+
+// ---------- compare table (same seeded night per rule)
+function compare(){const out=[["all","Accept everyone"],["cap","Cap the line at "+UI.cap],["quote","Quote the wait ($40/mo)"]].map(([p,n])=>{
+    const s=makeShop({policy:p,cap:UI.cap,P:UI.P*60,rand:rng(4242)});let w=0,c=0;
+    for(let i=0;i<7200;i++){const before=s.recent.length;s.step(.25);if(s.recent.length>before){const r=s.recent[s.recent.length-1];w+=r[1];c++}}
+    return{n,st:s.st,avg:c?w/c:null,left:s.queue.length}});
+  const best=k=>Math.min(...out.map(r=>k(r))),worst=k=>Math.max(...out.map(r=>k(r)));
+  const b=$("cmpB");b.replaceChildren();
+  out.forEach(r=>{const tr=H("tr",null,null,b);H("td",null,r.n,tr);H("td",null,r.st.served,tr);H("td",null,r.st.turned,tr);
+    H("td",r.st.walked===worst(x=>x.st.walked)&&r.st.walked>0?"bad":r.st.walked===best(x=>x.st.walked)?"good":"",r.st.walked,tr);H("td",null,r.st.wasted,tr);
+    H("td",r.avg===best(x=>x.avg)?"good":"",fmtS(r.avg),tr);H("td",null,r.left,tr);H("td",null,money((r.st.turned+r.st.walked)*PRICE),tr);
+    const dmg=r.st.walked*VOUCHER+r.st.wasted*INGR;H("td",dmg===best(x=>x.st.walked*VOUCHER+x.st.wasted*INGR)?"good":dmg===worst(x=>x.st.walked*VOUCHER+x.st.wasted*INGR)?"bad":"",money(dmg),tr)});
+  $("cmpNote").textContent=`Simulated with patience ${UI.P} min and line cap ${UI.cap}; no incidents, no planner. Lost sales come out similar under every rule, because the kitchen still makes 4 a minute (and the open-door line is full of people who will mostly walk out). Saying no early changes who pays: fewer vouchers, less waste, shorter waits. Illustrative numbers.`}
+let cmpT=0;const recompare=()=>{clearTimeout(cmpT);cmpT=setTimeout(compare,150)};
+
+// ---------- controls
+function syncUI(){document.querySelectorAll("[data-pol]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.pol===UI.policy));
+  $("lim").setAttribute("aria-pressed",UI.limit);$("pat").value=UI.P;$("patv").textContent=UI.P+" min";$("cap").value=UI.cap;$("capv").textContent=UI.cap;$("cap").disabled=UI.policy!=="cap"}
+document.querySelectorAll("[data-pol]").forEach(b=>b.onclick=()=>{UI.policy=b.dataset.pol;shop.policy=UI.policy;syncUI();drawCap();explain()});
+$("lim").onclick=()=>{UI.limit=!UI.limit;shop.limit=UI.limit;syncUI();explain()};
+$("pat").oninput=e=>{UI.P=+e.target.value;shop.P=UI.P*60;$("patv").textContent=UI.P+" min";recompare()};
+$("cap").oninput=e=>{UI.cap=+e.target.value;shop.cap=UI.cap;$("capv").textContent=UI.cap;drawCap();recompare()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{const on=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",on);nextSurp=on?shop.t+30:Infinity};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newShop();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"Game night starts",d:"Accept everyone. 10 orders a minute, the kitchen makes 4.",try:"Watch the line grow by about 6 a minute. Around 8 to 10 minutes on the shop clock (under a minute at 10×), the first customers run out of patience and red walk-outs begin.",cfg:{policy:"all",limit:false,P:10},warm:0},
+ {t:"They waited, then left",d:"Same rule, 15 minutes into the night.",try:"Look at the red pile, and at pizzas with a red rim: their customer left while they were baking. Check the money lost below.",cfg:{policy:"all",limit:false,P:10},warm:900},
+ {t:"Cap the line",d:"At most 8 in line. Everyone else hears no at once.",try:"Compare the amber pile (gone in seconds) with step 2's red one. Average wait drops to about 3 min. Drag the line cap.",cfg:{policy:"cap",cap:8,limit:false,P:10},warm:900},
+ {t:"Quote the wait",d:"A screen by the door shows the wait. Customers decide.",try:"Read the screen. People with less patience leave at once; those who stay chose to. Drag Patience and watch the quote settle.",cfg:{policy:"quote",limit:false,P:10},warm:900},
+ {t:"The party planner",d:"Line capped at 8, no per-customer limit.",try:"40 pink tickets grab every place in line, and regulars are turned away for minutes. Watch the amber pile jump.",cfg:{policy:"cap",cap:8,limit:false,P:10},warm:300,inc:"party"},
+ {t:"One token at a time",d:"Same planner, with a token bucket: 5 at once, then 2 a minute.",try:"Watch the bucket by the door refill. Regulars keep getting in. Then press Draw an incident, or turn on Surprise me.",cfg:{policy:"cap",cap:8,limit:true,P:10},warm:300,inc:"party"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));Object.assign(UI,st.cfg);syncUI();newShop();if(st.warm)warm(st.warm);
+    if(st.inc)fire(DECK.find(d=>d.k===st.inc));playing=true;$("play").textContent="❚❚ Pause";recompare();explain()}});
+syncUI();newShop();compare();
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);shop.step(h);sdt-=h}checkIncidents()}
+  render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does the shop remember orders? · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated explainer of databases using a pizza shop order book: rows packed into pages, a table scan that checks rows one by one, building an index, and a B-tree lookup from root to leaf to row, plus a slider showing how scans and index lookups scale.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.scale{margin-top:16px}.sbar{display:grid;grid-template-columns:170px 1fr 150px;gap:12px;align-items:center;margin:10px 0}
+.sbar .track{height:18px;background:var(--panel2);border-radius:9px;overflow:hidden}.sbar .fill{height:100%;border-radius:9px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.sbar .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.words{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.words div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.words b{color:var(--acc)}.words span{display:block;color:#cbd5e1;font-size:13.5px}
+select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+@media(max-width:880px){.words{grid-template-columns:1fr 1fr}.sbar{grid-template-columns:110px 1fr 100px}}
+.pics{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.flow{stroke-dasharray:5 6;animation:flow 1.1s linear infinite}@keyframes flow{to{stroke-dashoffset:-22}}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+.mini{width:100%;border-collapse:collapse;font-size:12.5px}.mini th{color:var(--mute);font-weight:600;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}.mini td{padding:4px 6px;border-bottom:1px solid #1b2433}.mini tr.on td{background:#14301f}.mini caption{caption-side:bottom;text-align:left;color:var(--mute);font-size:12px;padding-top:4px}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 3 · Databases</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 3 · Databases</div><h1>How does the shop remember orders?</h1>
+<p class="lede">Paper tickets work for one cook. With many cooks, phone and web orders, and a power cut now and then, the shop needs a <b>database</b>: shared memory that saves orders, finds them fast and survives a crash. Here's what happens inside one.</p></header>
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Three ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Database <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 200" role="img" aria-label="One database in the middle shared by the phone, the website, the cooks and the owner">
+   <g font-size="22" text-anchor="middle"><text x="48" y="44">📞</text><text x="312" y="44">💻</text><text x="48" y="166">👩‍🍳</text><text x="312" y="166">📊</text></g>
+   <g font-size="11" fill="#8b9ab3" text-anchor="middle"><text x="48" y="62">phone</text><text x="312" y="62">website</text><text x="48" y="186">cooks</text><text x="312" y="186">owner</text></g>
+   <g stroke="#60a5fa" stroke-width="2" fill="none"><path class="flow" d="M72 40 L132 74"/><path class="flow" d="M288 40 L228 74"/><path class="flow" d="M72 160 L132 126"/><path class="flow" d="M288 160 L228 126"/></g>
+   <g><ellipse cx="180" cy="68" rx="50" ry="13" fill="#1d2a40" stroke="#60a5fa" stroke-width="2"/><path d="M130 68 V132 A50 13 0 0 0 230 132 V68" fill="#182131" stroke="#60a5fa" stroke-width="2"/><path d="M130 100 A50 13 0 0 0 230 100" fill="none" stroke="#2b3d5a" stroke-width="2"/></g>
+   <text x="180" y="112" text-anchor="middle" font-size="13" font-weight="700" fill="#e2e8f0">Orders</text>
+   <text class="hl" style="--d:.3s" x="180" y="28" text-anchor="middle" font-size="12" fill="#4ade80">save · find · update · keep</text>
+  </svg>
+  <p class="def">The shop's <b>shared memory</b>. Everyone reads and writes the same orders, and nothing is lost when the power blinks.</p>
+  <table class="mini"><thead><tr><th>Order</th><th>Pizza</th><th>Status</th></tr></thead><tbody><tr><td>#1016</td><td>Margherita</td><td>Delivered</td></tr><tr class="on"><td>#1017</td><td>Mushroom</td><td>Baking</td></tr><tr><td>#1018</td><td>Veggie</td><td>Preparing</td></tr></tbody><caption>A <b>table</b> of orders. Each line is a <b>row</b> (one order); each heading is a <b>column</b> (one detail).</caption></table>
+  <p class="ex"><b>Example:</b> the website saves #1017, the cook marks it "Baking", and a customer on the phone hears "it's in the oven", all from the same row.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Index <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 200" role="img" aria-label="A sorted index list pointing from order 1017 straight to page 4">
+   <text x="20" y="20" font-size="11" fill="#8b9ab3">INDEX · sorted</text>
+   <rect x="16" y="28" width="130" height="150" rx="10" fill="#182131" stroke="#263247"/>
+   <g font-size="13" fill="#e2e8f0"><text x="30" y="54">1015 → page 2</text><text x="30" y="84">1016 → page 1</text><text x="30" y="144">1018 → page 3</text><text x="30" y="172" fill="#8b9ab3">…</text></g>
+   <rect class="hl" style="--d:.1s" x="22" y="96" width="118" height="26" rx="6" fill="#14301f" stroke="#4ade80"/>
+   <text x="30" y="114" font-size="13" font-weight="700" fill="#e2e8f0">1017 → page 4</text>
+   <text x="214" y="20" font-size="11" fill="#8b9ab3">TABLE · any old order</text>
+   <g font-size="11" fill="#8b9ab3">
+    <rect x="210" y="28" width="130" height="34" rx="7" fill="#182131" stroke="#263247"/><text x="220" y="49">page 1 · #1016 #1003…</text>
+    <rect x="210" y="68" width="130" height="34" rx="7" fill="#182131" stroke="#263247"/><text x="220" y="89">page 2 · #1009 #1015…</text>
+    <rect x="210" y="108" width="130" height="34" rx="7" fill="#182131" stroke="#263247"/><text x="220" y="129">page 3 · #1018 #1001…</text>
+    <rect x="210" y="148" width="130" height="34" rx="7" fill="#182131" stroke="#263247"/></g>
+   <rect class="hl" style="--d:1.1s" x="210" y="148" width="130" height="34" rx="7" fill="#14301f" stroke="#4ade80"/>
+   <text x="220" y="169" font-size="11" fill="#e2e8f0">page 4 · <tspan font-weight="700">#1017</tspan> #1022…</text>
+   <path class="draw" style="--d:.4s" d="M140 109 C 180 109, 175 165, 208 165" fill="none" stroke="#4ade80" stroke-width="2.5"/>
+  </svg>
+  <p class="def">A <b>sorted shortcut list</b>: each order number with the page its row is on. Like the index at the back of a cookbook ("Mushroom pizza … page 42").</p>
+  <p class="ex"><b>Example:</b> to find #1017 <i>without</i> an index, check rows page by page until you hit it (up to all 30). <i>With</i> one: look up 1017 in the sorted list, jump to page 4. Done.</p>
+  <p class="ex"><b>The catch:</b> every new order must also be added to the list, so saving gets a little slower.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · B-tree <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 200" role="img" aria-label="A B-tree: the root sends 1017 to the middle leaf, which points to the row on page 4">
+   <rect x="70" y="12" width="220" height="38" rx="9" fill="#182131" stroke="#263247"/>
+   <rect class="hl" style="--d:0s" x="70" y="12" width="220" height="38" rx="9" fill="none" stroke="#4ade80" stroke-width="2"/>
+   <text x="180" y="27" text-anchor="middle" font-size="10" fill="#8b9ab3">ROOT · signposts</text>
+   <text x="180" y="43" text-anchor="middle" font-size="12" fill="#e2e8f0">&lt;1011 · 1011–1020 · ≥1021</text>
+   <g stroke="#334155" stroke-width="2"><line x1="120" y1="50" x2="60" y2="96"/><line x1="240" y1="50" x2="300" y2="96"/></g>
+   <line class="draw" style="--d:.3s" x1="180" y1="50" x2="180" y2="96" stroke="#4ade80" stroke-width="2.5"/>
+   <g font-size="11" text-anchor="middle">
+    <rect x="12" y="96" width="98" height="38" rx="8" fill="#182131" stroke="#263247"/><text x="61" y="112" fill="#8b9ab3">LEAF A</text><text x="61" y="127" fill="#e2e8f0">1001 … 1010</text>
+    <rect x="131" y="96" width="98" height="38" rx="8" fill="#182131" stroke="#263247"/><text x="180" y="112" fill="#8b9ab3">LEAF B</text><text x="180" y="127" fill="#e2e8f0" font-size="10">1011 … <tspan font-weight="700" fill="#4ade80">1017</tspan> … 1020</text>
+    <rect x="250" y="96" width="98" height="38" rx="8" fill="#182131" stroke="#263247"/><text x="299" y="112" fill="#8b9ab3">LEAF C</text><text x="299" y="127" fill="#e2e8f0">1021 … 1030</text></g>
+   <rect class="hl" style="--d:.9s" x="131" y="96" width="98" height="38" rx="8" fill="none" stroke="#4ade80" stroke-width="2"/>
+   <g stroke="#475569" stroke-dasharray="3 4"><line x1="110" y1="115" x2="131" y2="115"/><line x1="229" y1="115" x2="250" y2="115"/></g>
+   <line class="draw" style="--d:1.1s" x1="180" y1="134" x2="180" y2="162" stroke="#4ade80" stroke-width="2.5"/>
+   <rect class="hl" style="--d:1.6s" x="105" y="162" width="150" height="30" rx="8" fill="#14301f" stroke="#4ade80"/>
+   <text class="hl" style="--d:1.6s" x="180" y="182" text-anchor="middle" font-size="12" fill="#e2e8f0">#1017 · Mushroom · page 4</text>
+   <g font-size="10" fill="#fbbf24"><text class="hl" style="--d:0s" x="296" y="28">① root</text><text class="hl" style="--d:.9s" x="236" y="150">② leaf</text><text class="hl" style="--d:1.6s" x="262" y="182">③ row</text></g>
+  </svg>
+  <p class="def">The usual <b>shape of an index</b>: a short, wide tree. The <b>root</b> holds signposts, the <b>leaves</b> hold the sorted numbers, and every leaf is the same distance down (it stays <b>balanced</b>).</p>
+  <p class="ex"><b>Example:</b> find #1017. Root: "1011–1020? go to the middle." Leaf B: "1017 is on page 4." Read page 4. Three reads, wherever the row was stored.</p>
+  <p class="ex"><b>Why it scales:</b> each page holds hundreds of signposts, so even 10 million orders need only ~4 levels.</p>
+ </div>
+</div></section>
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><label for="pick" class="lbl">Find order</label><select id="pick"></select><button id="find" class="go">Find</button><button id="idx">Build index</button></div><span class="tag" id="counter">Rows checked 0 · Pages read 0</span></div>
+    <svg id="db" viewBox="0 0 1000 560" role="img" aria-label="Orders stored in six pages on disk, and an order-number index shaped as a B-tree"></svg>
+    <p class="caption" id="caption" aria-live="polite"></p>
+  </div>
+</section>
+<section class="card scale">
+  <h3>Now grow the shop: how much reading to find one order?</h3>
+  <div class="grp"><label for="size" class="lbl">Orders saved</label><input id="size" type="range" min="0" max="7" value="2" style="width:260px"><output id="sv" style="min-width:110px">10,000</output></div>
+  <div class="sbar"><div>Without an index<br><small class="tag">scan every page</small></div><div class="track"><div class="fill" id="f1" style="background:#f87171"></div></div><div class="v" id="v1"></div></div>
+  <div class="sbar"><div>With an index<br><small class="tag">root → leaf → row</small></div><div class="track"><div class="fill" id="f2" style="background:#4ade80"></div></div><div class="v" id="v2"></div></div>
+  <p class="tag" style="text-transform:none;letter-spacing:0">Bars use a log scale. Assumes about 100 rows per page and 200 entries per index page; real numbers vary, the shape doesn't.</p>
+</section>
+<section class="words">
+  <div><b>Row</b><span>One saved order: number, pizza, status.</span></div>
+  <div><b>Page</b><span>A fixed-size block on disk holding many rows. The database reads whole pages, like pulling a binder off a shelf.</span></div>
+  <div><b>Scan</b><span>Reading every page until you find what you need. Fine for 30 orders, painful for 30 million.</span></div>
+  <div><b>Index</b><span>A separate sorted list of order numbers, each pointing to its row, like the index at the back of a book.</span></div>
+  <div><b>B-tree</b><span>The usual shape of an index: a short, wide tree of pages. The root says which way to go; the leaves hold the sorted keys.</span></div>
+  <div><b>The catch</b><span>Every index takes space and must be updated on every new order, so writes get slower. Index what you search by.</span></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>Finding #1027 in a pile of tickets means flipping through them all. An alphabetized ticket index takes you straight to it.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A slow query is very often a missing index. Databases like MySQL and Postgres use B-trees for most indexes.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Scans grow with the table; B-tree lookups grow one level per ~200× more data. Indexes make reads fast and writes slower.</p></div>
+</section>
+<nav class="pn"><a href="queues.html">← Lesson 2: Queues</a><a href="index.html">All lessons →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PZ=["Margherita","Pepperoni","Mushroom","Veggie","Hawaiian","Four cheese","BBQ chicken","Margherita","Pepperoni","Mushroom"];
+const N=30,ORD=[];for(let i=0;i<N;i++)ORD.push(1001+i);
+// storage order: wherever there was room (fixed shuffle)
+const STORE=ORD.slice();{let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;for(let i=N-1;i>0;i--){const j=Math.floor(r()*(i+1));[STORE[i],STORE[j]]=[STORE[j],STORE[i]]}}
+const pizza=n=>PZ[(n*7)%PZ.length];
+const svg=$("db");let indexed=false,busy=false;
+const ease=p=>p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const tween=(ms,fn)=>new Promise(res=>{if(reduced){fn(1);res();return}const s0=performance.now();const f=n=>{const p=Math.min(1,(n-s0)/ms);fn(ease(p));p<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)});
+const sleep=ms=>new Promise(r=>setTimeout(r,reduced?0:ms));
+// ---- table pages
+S("text",{x:10,y:22,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},svg,"Orders table, as stored on disk");
+const pages=[],rows={};
+for(let p=0;p<6;p++){const x=10+p*165,y=34;const g=S("g",{},svg);
+  const box=S("rect",{x,y,width:155,height:170,rx:12,fill:"#121926",stroke:"#263247","stroke-width":"1.5",style:"transition:stroke .2s"},g);
+  S("text",{x:x+10,y:y+20,"font-size":"11",fill:"#8b9ab3"},g,"PAGE "+(p+1));pages.push(box);
+  for(let r=0;r<5;r++){const n=STORE[p*5+r],ry=y+30+r*27;
+    const rr=S("rect",{x:x+6,y:ry,width:143,height:23,rx:5,fill:"#182131",style:"transition:fill .15s"},g);
+    S("text",{x:x+14,y:ry+16,"font-size":"12","font-weight":"700",fill:"#e2e8f0"},g,"#"+n);
+    S("text",{x:x+60,y:ry+16,"font-size":"11",fill:"#8b9ab3"},g,pizza(n));
+    rows[n]={rect:rr,x:x+6,y:ry,page:p,slot:r};}}
+// ---- index
+const ix=S("g",{opacity:"0",style:"transition:opacity .5s"},svg);
+S("text",{x:10,y:258,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},ix,"Order-number index (a small B-tree)");
+const root=S("rect",{x:380,y:276,width:240,height:52,rx:12,fill:"#182131",stroke:"#263247","stroke-width":"1.5",style:"transition:stroke .2s"},ix);
+S("text",{x:500,y:296,"text-anchor":"middle","font-size":"11",fill:"#8b9ab3"},ix,"ROOT PAGE");
+S("text",{x:500,y:317,"text-anchor":"middle","font-size":"13",fill:"#e2e8f0"},ix,"below 1011 · 1011–1020 · 1021 and up");
+const LX=[30,360,690],LY=400;const leafBox=[],links=[],chips={};
+LX.forEach((x,l)=>{links.push(S("line",{x1:500,y1:328,x2:x+140,y2:LY,stroke:"#334155","stroke-width":"2",style:"transition:stroke .2s"},ix));
+  leafBox.push(S("rect",{x,y:LY,width:280,height:104,rx:12,fill:"#121926",stroke:"#263247","stroke-width":"1.5",style:"transition:stroke .2s"},ix));
+  S("text",{x:x+10,y:LY+18,"font-size":"11",fill:"#8b9ab3"},ix,"LEAF PAGE "+"ABC"[l]+" · sorted");
+  for(let k=0;k<10;k++){const n=1001+l*10+k,cx=x+10+(k%5)*53,cy=LY+28+Math.floor(k/5)*36;
+    const g=S("g",{opacity:"0"},ix);const r=S("rect",{x:cx,y:cy,width:48,height:28,rx:6,fill:"#182131",stroke:"#263247"},g);
+    S("text",{x:cx+24,y:cy+13,"text-anchor":"middle","font-size":"11","font-weight":"700",fill:"#e2e8f0"},g,n);
+    S("text",{x:cx+24,y:cy+24,"text-anchor":"middle","font-size":"9",fill:"#8b9ab3"},g,"→ p"+(rows[n].page+1));
+    chips[n]={g,r,x:cx,y:cy}}});
+S("text",{x:500,y:524,"text-anchor":"middle","font-size":"11",fill:"#8b9ab3"},ix,"leaves are linked A ⇄ B ⇄ C, so a range like 1005–1014 is one walk");
+const fx=S("g",{},svg);
+// ---- helpers
+function resetMarks(){Object.values(rows).forEach(r=>r.rect.setAttribute("fill","#182131"));pages.forEach(p=>p.setAttribute("stroke","#263247"));
+  [root,...leafBox].forEach(b=>b.setAttribute("stroke","#263247"));links.forEach(l=>l.setAttribute("stroke","#334155"));Object.values(chips).forEach(c=>c.r.setAttribute("stroke","#263247"));fx.replaceChildren()}
+const count=(r,p)=>$("counter").textContent="Rows checked "+r+" · Pages read "+p;
+const say=s=>$("caption").textContent=s;
+function lock(b){busy=b;["find","idx","pick"].forEach(id=>$(id).disabled=b);document.querySelectorAll(".step").forEach(x=>x.disabled=b)}
+async function scan(n){resetMarks();count(0,0);say("No index, so the database starts at page 1 and checks every row in storage order…");
+  let checked=0,read=new Set();
+  for(let i=0;i<N;i++){const m=STORE[i],r=rows[m];if(!read.has(r.page)){read.add(r.page);pages[r.page].setAttribute("stroke","#fbbf24")}
+    checked++;count(checked,read.size);
+    if(m===n){r.rect.setAttribute("fill","#166534");say(`Found #${n} after checking ${checked} rows on ${read.size} pages. Every search without an index can mean reading the whole table.`);return}
+    r.rect.setAttribute("fill","#4a3a12");await sleep(70)}}
+async function build(){resetMarks();ix.setAttribute("opacity","1");say("Building the index: each order number is copied into a sorted list, split across leaf pages, with a note of which page its row lives on.");
+  const flights=[];
+  STORE.forEach((n,i)=>{const r=rows[n],c=chips[n];const fly=S("rect",{width:48,height:28,rx:6,fill:"#60a5fa",opacity:"0"},fx);
+    flights.push(sleep(i*35).then(()=>tween(650,p=>{fly.setAttribute("opacity",p<.95?.9:0);fly.setAttribute("x",r.x+40+(c.x-r.x-40)*p);fly.setAttribute("y",r.y+(c.y-r.y)*p-Math.sin(p*Math.PI)*40)})).then(()=>{c.g.setAttribute("opacity","1");fly.remove()}))});
+  await Promise.all(flights);indexed=true;$("idx").textContent="Remove index";
+  say("Index built. It cost extra storage, and from now on every new order must be added here too. Now press Find again.")}
+function unbuild(){indexed=false;ix.setAttribute("opacity","0");Object.values(chips).forEach(c=>c.g.setAttribute("opacity","0"));$("idx").textContent="Build index";resetMarks();count(0,0);say("Index removed. Searches are back to scanning.")}
+async function seek(n){resetMarks();count(0,0);const l=Math.floor((n-1001)/10),c=chips[n],r=rows[n];
+  root.setAttribute("stroke","#4ade80");count(0,1);say(`Root page: is ${n} below 1011, between 1011 and 1020, or above? → leaf ${"ABC"[l]}.`);await sleep(650);
+  links[l].setAttribute("stroke","#4ade80");const dot=S("circle",{r:6,fill:"#4ade80"},fx);
+  await tween(500,p=>{dot.setAttribute("cx",500+(LX[l]+140-500)*p);dot.setAttribute("cy",328+(LY-328)*p)});dot.remove();
+  leafBox[l].setAttribute("stroke","#4ade80");c.r.setAttribute("stroke","#4ade80");count(0,2);say(`Leaf ${"ABC"[l]}: ${n} is here, and it says the row is on page ${r.page+1}.`);await sleep(650);
+  const path=S("path",{d:`M${c.x+24} ${c.y} C ${c.x+24} ${c.y-120}, ${r.x+71} ${r.y+150}, ${r.x+71} ${r.y+23}`,fill:"none",stroke:"#4ade80","stroke-width":"2.5"},fx);
+  const len=path.getTotalLength();path.setAttribute("stroke-dasharray",len);await tween(550,p=>path.setAttribute("stroke-dashoffset",len*(1-p)));
+  pages[r.page].setAttribute("stroke","#4ade80");r.rect.setAttribute("fill","#166534");count(1,3);
+  say(`Found #${n} by reading just 3 pages: root → leaf → table page ${r.page+1}. No scanning, no matter where the row was stored.`)}
+async function find(){if(busy)return;lock(true);const n=+$("pick").value;await(indexed?seek(n):scan(n));lock(false)}
+$("find").onclick=find;
+$("idx").onclick=async()=>{if(busy)return;lock(true);indexed?unbuild():await build();lock(false)};
+ORD.forEach(n=>{const o=H("option",null,"#"+n,$("pick"));o.value=n});$("pick").value=STORE[27];
+// ---- steps
+const STEPS=[
+ {t:"What's saved",d:"Each order is a row. Rows are packed into pages on disk.",try:"Notice the numbers aren't in order: new rows go wherever there's room.",go:async()=>{if(indexed)unbuild();resetMarks();count(0,0);for(const p of pages){p.setAttribute("stroke","#60a5fa");await sleep(120)}say("30 orders, stored as rows in 6 pages. The database always reads a whole page at a time. The order they're stored in is just where there was room, not by number.")}},
+ {t:"Find without an index",d:"The only option is a scan.",try:"Watch it check rows one by one. Try other order numbers with Find.",go:async()=>{if(indexed)unbuild();await scan(+$("pick").value)}},
+ {t:"Build an index",d:"A sorted copy of the order numbers.",try:"Each number flies into a sorted leaf page, with a note of where its row lives.",go:async()=>{if(!indexed)await build()}},
+ {t:"Find with the index",d:"Root → leaf → the exact page.",try:"Same order, 3 pages instead of a scan. Try a few with Find.",go:async()=>{if(!indexed)await build();await seek(+$("pick").value)}},
+ {t:"Scale it up",d:"What if the shop had millions of orders?",try:"Drag the slider under the picture.",go:async()=>{$("size").focus();$("size").scrollIntoView({behavior:reduced?"auto":"smooth",block:"center"})}}
+];
+STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
+  b.onclick=async()=>{if(busy)return;document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));lock(true);await s.go();lock(false)}});
+say("Pick a step on the left, or press Find to search for an order.");
+// ---- scale
+const SZ=[30,1000,10000,100000,1000000,10000000,100000000,1000000000];
+function scale(){const n=SZ[+$("size").value];$("sv").textContent=n.toLocaleString();
+  const scanP=Math.max(1,Math.ceil(n/100)),lv=Math.max(1,Math.ceil(Math.log(n)/Math.log(200)-1e-9)),ixP=lv+1;
+  const w=v=>Math.max(2,Math.log10(v+1)/Math.log10(1e7+1)*100)+"%";
+  $("f1").style.width=w(scanP);$("f2").style.width=w(ixP);$("v1").textContent=scanP.toLocaleString()+" pages";$("v2").textContent=ixP+" pages"}
+$("size").oninput=scale;scale();
+// ---- picture guide: play each picture when it scrolls into view, replay on demand
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+</script>
+</body></html>

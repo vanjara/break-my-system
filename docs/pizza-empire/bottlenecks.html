@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why is my pizza late? · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza kitchen where order tickets become pizzas at cook stations and bake in ovens. Change orders per minute, hire cooks and add ovens to find the bottleneck, see a queue build, and catch up on a backlog. Guided steps explain capacity and throughput in plain language.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.capbars{margin-top:16px}.capbars h3{display:flex;justify-content:space-between;align-items:baseline}
+.cb{display:grid;grid-template-columns:150px 1fr 90px;align-items:center;gap:12px;margin:10px 0}
+.cb .name{font-size:14px}.cb .name small{display:block;color:var(--mute);font-size:12px}
+.track{position:relative;height:16px;background:var(--panel2);border-radius:8px;overflow:visible}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:#3b82f6;transition:width .5s cubic-bezier(.2,.8,.2,1),background .3s}
+.fill.neck{background:var(--amber)}
+.dline{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--text);transition:left .5s cubic-bezier(.2,.8,.2,1)}
+.dline i{position:absolute;top:-18px;left:-30px;width:62px;text-align:center;font-style:normal;font-size:11px;color:var(--text)}
+.cb .val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.legend{color:var(--mute);font-size:13px;margin:4px 0 0}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 1 · Bottlenecks</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 1 · Bottlenecks</div><h1>Why is my pizza late?</h1>
+<p class="lede">A pizza shop is a chain of steps: an order ticket goes to a cook, the pizza goes into an oven, then it's served. Make the shop busier and find the one step that holds everything up.</p></header>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="4">4×</button><button data-sp="10">10×</button></div><span class="tag" id="clock">Shop clock 0:00</span></div>
+    <svg id="kitchen" viewBox="0 0 1000 380" role="img" aria-label="Animated kitchen: tickets wait, cooks prepare pizzas, pizzas wait for an oven, ovens bake, pizzas are served"></svg>
+    <div class="controls">
+      <div class="grp"><label for="demand">Orders per minute</label><input id="demand" type="range" min="1" max="20" value="1"><output id="dv">1</output></div>
+      <div class="grp"><span class="lbl">Cooks</span><button id="cm" aria-label="Remove a cook">−</button><output id="cv">1</output><button id="cp" aria-label="Hire a cook">+</button></div>
+      <div class="grp"><span class="lbl">Ovens</span><button id="om" aria-label="Remove an oven">−</button><output id="ov">1</output><button id="op" aria-label="Add an oven">+</button></div>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Shop status</span><strong><span class="chip ok" id="status">Keeping up</span></strong></div>
+  <div class="stat"><span>Orders arriving</span><strong id="sIn">1/min</strong></div>
+  <div class="stat"><span>Kitchen can finish</span><strong id="sMax">4/min</strong></div>
+  <div class="stat"><span>Orders waiting</span><strong id="sWait">0</strong></div>
+  <div class="stat"><span>Recent extra wait</span><strong id="sAvg">—</strong></div>
+</section>
+<section class="card capbars">
+  <h3>How much each step can handle <span class="tag">per minute</span></h3>
+  <div class="cb"><div class="name">Cooks<small id="cTxt">1 × 6 per min</small></div><div class="track"><div class="fill" id="cFill"></div><div class="dline" id="dl1"><i>orders</i></div></div><div class="val" id="cVal">6</div></div>
+  <div class="cb"><div class="name">Ovens<small id="oTxt">1 × 4 per min</small></div><div class="track"><div class="fill" id="oFill"></div><div class="dline" id="dl2"><i>orders</i></div></div><div class="val" id="oVal">4</div></div>
+  <p class="legend">A cook preps a pizza in 10 seconds (6 a minute). An oven bakes one in 15 seconds (4 a minute). The white line is how many orders arrive. The shorter (amber) bar is the <b>bottleneck</b>: the whole shop can only go that fast.</p>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>The slowest step sets the pace for everyone. Adding more of anything else just makes people wait in a different place.</p></div>
+  <div class="card"><div class="tag">In software</div><p>Web servers might handle 1,000 requests a second while the database handles 300. The system does 300. Adding web servers changes nothing.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Find the bottleneck first. Fixing it reveals the next one. Old backlogs only clear with <i>spare</i> capacity: backlog ÷ (capacity − demand).</p></div>
+</section>
+<nav class="pn"><a href="index.html">← All lessons</a><a href="queues.html">Next: Why busy shops get slow →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const COOK=10,BAKE=15,MAXC=4,MAXO=3;
+const STEPS=[
+ {t:"A quiet shop",d:"One cook, one oven, one order a minute.",try:"Follow one ticket: the cook turns it into a pizza, the oven bakes it, then it's served.",s:{d:1,c:1,o:1}},
+ {t:"A bit busier",d:"Three orders a minute.",try:"Look at the bars below the kitchen. Which step is closest to full?",s:{d:3,c:1,o:1}},
+ {t:"The rush",d:"Six orders a minute.",try:"Where does the pile form: before the cook, or before the oven?",s:{d:6,c:1,o:1}},
+ {t:"Fix it",d:"Same rush. You can hire cooks or add ovens.",try:"Hire a cook first. Did the pile shrink? Now add an oven instead.",s:{d:6,c:1,o:1}},
+ {t:"Catch up",d:"The rush left 20 orders waiting.",try:"Only spare capacity clears a pile: 8 − 6 = 2 a minute, so about 10 minutes. Try 10× speed.",s:{d:6,c:2,o:2,b:20}},
+ {t:"The ceiling",d:"Fifteen orders a minute, kitchen full.",try:"The kitchen fits 4 cooks and 3 ovens. Can it keep up? What would you do instead?",s:{d:15,c:4,o:3}}
+];
+let cfg,speed=1,playing=true,t,nextArr,orders,queue,ovenQ,cooks,ovens,seq,doneLog;
+const svg=$("kitchen");
+// ---- static layer
+const defs=S("defs",{},svg);
+const glow=S("radialGradient",{id:"heat"},defs);S("stop",{offset:"0%","stop-color":"#fb923c","stop-opacity":".55"},glow);S("stop",{offset:"100%","stop-color":"#fb923c","stop-opacity":"0"},glow);
+const mk=S("marker",{id:"arr",viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto"},defs);S("path",{d:"M0 0L10 5L0 10z",fill:"#3a4a63"},mk);
+const COLS=[{x:215,t:"Tickets waiting"},{x:390,t:"Cooks"},{x:560,t:"Waiting for oven"},{x:735,t:"Ovens"},{x:905,t:"Served"}];
+const headers=COLS.map(c=>S("text",{x:c.x,y:30,"text-anchor":"middle","font-size":"14","font-weight":"600",fill:"#8b9ab3"},svg,c.t));
+const neckTag=S("text",{x:0,y:50,"text-anchor":"middle","font-size":"12","font-weight":"700",fill:"#fbbf24",opacity:"0"},svg,"▲ BOTTLENECK");
+S("text",{x:40,y:200,"text-anchor":"middle","font-size":"26"},svg,"🚪");S("text",{x:40,y:228,"text-anchor":"middle","font-size":"11",fill:"#8b9ab3"},svg,"customers");
+[[66,104],[318,336],[446,464],[652,680],[790,850]].forEach(([a,b])=>S("line",{x1:a,y1:200,x2:b,y2:200,stroke:"#3a4a63","stroke-width":"2","marker-end":"url(#arr)"},svg));
+const servedNum=S("text",{x:905,y:110,"text-anchor":"middle","font-size":"40","font-weight":"700",fill:"#e2e8f0"},svg,"0");
+S("text",{x:905,y:132,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},svg,"pizzas served");
+const qMore=S("text",{x:215,y:362,"text-anchor":"middle","font-size":"13",fill:"#fbbf24"},svg,"");
+const oqMore=S("text",{x:560,y:362,"text-anchor":"middle","font-size":"13",fill:"#fbbf24"},svg,"");
+const stationLayer=S("g",{},svg);const tokenLayer=S("g",{},svg);
+let stations={cook:[],oven:[]};
+const cy=(i,n)=>70+(i+.5)*(290/n);
+function drawStations(){stationLayer.replaceChildren();stations={cook:[],oven:[]};
+  [["cook",cfg.c,340,"Cook"],["oven",cfg.o,685,"Oven"]].forEach(([k,n,x,name])=>{for(let i=0;i<n;i++){const y=cy(i,n);const g=S("g",{},stationLayer);
+    const heat=k==="oven"?S("ellipse",{cx:x+50,cy:y,rx:70,ry:42,fill:"url(#heat)",opacity:"0"},g):null;
+    const box=S("rect",{x,y:y-30,width:100,height:60,rx:12,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},g);
+    S("text",{x:x+10,y:y-12,"font-size":"11",fill:"#8b9ab3"},g,name+" "+(i+1));
+    S("text",{x:x+10,y:y+8,"font-size":"18"},g,k==="cook"?"👩‍🍳":"🔥").setAttribute("opacity",".9");
+    S("rect",{x:x+10,y:y+18,width:80,height:4,rx:2,fill:"#263247"},g);
+    const bar=S("rect",{x:x+10,y:y+18,width:0,height:4,rx:2,fill:k==="cook"?"#60a5fa":"#fb923c"},g);
+    stations[k].push({box,bar,heat,x:x+70,y:y-4});}});}
+// ---- tokens: ticket and pizza
+function makeToken(o){const g=S("g",{opacity:"0"},tokenLayer);
+  const tk=S("g",{},g);S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:"#f1f5f9"},tk);S("line",{x1:-4,y1:-4,x2:4,y2:-4,stroke:"#94a3b8","stroke-width":"1.5"},tk);S("line",{x1:-4,y1:1,x2:4,y2:1,stroke:"#94a3b8","stroke-width":"1.5"},tk);S("line",{x1:-4,y1:6,x2:1,y2:6,stroke:"#94a3b8","stroke-width":"1.5"},tk);
+  const pz=S("g",{opacity:"0"},g);const base=S("circle",{r:10,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},pz);
+  [[-3,-3],[4,-1],[-1,4]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:1.8,fill:"#c2410c"},pz));
+  o.el=g;o.tk=tk;o.pz=pz;o.base=base;}
+function reset(s){cfg={d:s.d,c:s.c,o:s.o};t=0;nextArr=0;orders=[];queue=[];ovenQ=[];cooks=Array(MAXC).fill(null);ovens=Array(MAXO).fill(null);seq=0;doneLog=[];tokenLayer.replaceChildren();
+  for(let i=0;i<(s.b||0);i++){const o=spawn(0);o.x=215;o.y=200}
+  drawStations();syncControls();assign();}
+function spawn(at){const o={id:++seq,stage:"q",arr:at,x:40,y:200,op:0};makeToken(o);orders.push(o);queue.push(o);return o}
+function assign(){
+  for(let i=0;i<cfg.o;i++)if(!ovens[i]&&ovenQ.length){const o=ovenQ.shift();o.stage="oven";o.slot=i;o.rem=BAKE;ovens[i]=o}
+  for(let i=0;i<cfg.c;i++)if(!cooks[i]&&queue.length){const o=queue.shift();o.stage="cook";o.slot=i;o.rem=COOK;cooks[i]=o}}
+function simStep(dt){t+=dt;
+  while(t>=nextArr){spawn(nextArr);nextArr+=60/cfg.d}
+  for(let i=0;i<cfg.o;i++){const o=ovens[i];if(o){o.rem-=dt;if(o.rem<=0){ovens[i]=null;o.stage="done";o.doneAt=t;doneLog.push({at:t,extra:t-o.arr-COOK-BAKE});if(doneLog.length>40)doneLog.shift();servedCount++}}}
+  for(let i=0;i<cfg.c;i++){const o=cooks[i];if(o){o.rem-=dt;if(o.rem<=0){cooks[i]=null;o.stage="oq";ovenQ.push(o)}}}
+  assign()}
+let servedCount=0;
+function gridPos(i,x0){const col=i%7,row=Math.floor(i/7);return [x0+col*25,72+row*26]}
+function target(o){
+  if(o.stage==="q"){const i=queue.indexOf(o);return i<77?[...gridPos(i,140),1]:[215,330,0]}
+  if(o.stage==="oq"){const i=ovenQ.indexOf(o);return i<77?[...gridPos(i,485),1]:[560,330,0]}
+  if(o.stage==="cook"){const s=stations.cook[o.slot];return [s.x,s.y,1]}
+  if(o.stage==="oven"){const s=stations.oven[o.slot];return [s.x,s.y,1]}
+  const age=t-o.doneAt;return [905+Math.min(age,3)*14,200,Math.max(0,1-age/2.2)]}
+function render(rdt){
+  const k=reduced?1:Math.min(1,rdt*9);
+  for(const o of orders){const [tx,ty,top]=target(o);o.x+=(tx-o.x)*k;o.y+=(ty-o.y)*k;o.op+=(top-o.op)*Math.min(1,rdt*8);
+    o.el.setAttribute("transform",`translate(${o.x.toFixed(1)},${o.y.toFixed(1)})`);o.el.setAttribute("opacity",o.op.toFixed(2));
+    const isPizza=o.stage!=="q"&&!(o.stage==="cook"&&o.rem>COOK*.7);
+    o.tk.setAttribute("opacity",isPizza?0:1);o.pz.setAttribute("opacity",isPizza?1:0);
+    let bake=o.stage==="oven"?1-o.rem/BAKE:o.stage==="done"?1:0;
+    o.base.setAttribute("fill",mix("#f3e2b8","#e9a23b",bake));}
+  orders=orders.filter(o=>!(o.stage==="done"&&t-o.doneAt>3)||(o.el.remove(),false));
+  stations.cook.forEach((s,i)=>{const o=cooks[i];s.bar.setAttribute("width",o?80*(1-o.rem/COOK):0);s.box.setAttribute("stroke",o?"#3b5b8a":"#263247")});
+  stations.oven.forEach((s,i)=>{const o=ovens[i];s.bar.setAttribute("width",o?80*(1-o.rem/BAKE):0);s.heat.setAttribute("opacity",o?.9:0);s.box.setAttribute("stroke",o?"#9a5a22":"#263247")});
+  qMore.textContent=queue.length>77?"+"+(queue.length-77)+" more":"";oqMore.textContent=ovenQ.length>77?"+"+(ovenQ.length-77)+" more":"";
+  servedNum.textContent=servedCount;const m=Math.floor(t/60),sec=Math.floor(t%60);$("clock").textContent="Shop clock "+m+":"+String(sec).padStart(2,"0");}
+function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
+function explain(){
+  const cc=cfg.c*6,oc=cfg.o*4,max=Math.min(cc,oc),d=cfg.d,neck=cc===oc?"both":cc<oc?"cooks":"ovens";
+  const waiting=queue.length+ovenQ.length,spare=max-d;
+  const pile=neck==="ovens"?"in front of the ovens":neck==="cooks"?"at the ticket rail":"in front of both";
+  const neckName=neck==="both"?"cooks and ovens":neck;
+  let txt;
+  if(d>max)txt=`Orders arrive at ${d} a minute, but the ${neckName} can only finish ${max}. The pile ${pile} grows by about ${d-max} every minute, so every new customer waits longer than the last. More ${neck==="ovens"?"cooks":neck==="cooks"?"ovens":"of one kind"} alone won't help.`;
+  else if(d===max)txt=`Exactly at capacity: ${d} arrive and ${max} can be finished each minute. Nothing is spare, so any pile that forms never shrinks.`;
+  else if(waiting>cfg.c+2)txt=`Catching up: the kitchen can do ${max} a minute and ${d} arrive, so ${spare} a minute is spare. The ${waiting} waiting orders should clear in about ${Math.ceil(waiting/spare)} minutes.`;
+  else txt=`The kitchen can finish ${max} a minute and only ${d} arrive, so orders flow straight through. The busiest step is the ${neck==="both"?"cooks and ovens":neck} at ${Math.round(100*d/max)}% busy.`;
+  $("caption").textContent=txt;
+  const st=$("status");st.textContent=d>max?"Falling behind":d===max?"At capacity":waiting>cfg.c+2?"Catching up":"Keeping up";st.className="chip "+(d>max?"over":d===max||waiting>cfg.c+2?"cap":"ok");
+  $("sIn").textContent=d+"/min";$("sMax").textContent=max+"/min";$("sWait").textContent=waiting;
+  const rec=doneLog.filter(x=>t-x.at<120);$("sAvg").textContent=rec.length?fmtS(Math.max(0,rec.reduce((a,x)=>a+x.extra,0)/rec.length)):"—";
+  const scale=v=>Math.min(100,v/24*100)+"%";
+  $("cFill").style.width=scale(cc);$("oFill").style.width=scale(oc);$("cFill").classList.toggle("neck",cc<=oc);$("oFill").classList.toggle("neck",oc<=cc);
+  $("dl1").style.left=scale(d);$("dl2").style.left=scale(d);$("cVal").textContent=cc;$("oVal").textContent=oc;
+  $("cTxt").textContent=cfg.c+" × 6 per min";$("oTxt").textContent=cfg.o+" × 4 per min";
+  headers.forEach(h=>h.setAttribute("fill","#8b9ab3"));
+  const hx=neck==="cooks"?390:neck==="ovens"?735:null;
+  if(hx){neckTag.setAttribute("x",hx);neckTag.setAttribute("opacity","1");headers[hx===390?1:3].setAttribute("fill","#fbbf24")}else neckTag.setAttribute("opacity","0");}
+function syncControls(){$("demand").value=cfg.d;$("dv").textContent=cfg.d;$("cv").textContent=cfg.c;$("ov").textContent=cfg.o;
+  $("cm").disabled=cfg.c<=1;$("cp").disabled=cfg.c>=MAXC;$("om").disabled=cfg.o<=1;$("op").disabled=cfg.o>=MAXO}
+function setCount(kind,delta){const key=kind==="cook"?"c":"o",arr=kind==="cook"?cooks:ovens,max=kind==="cook"?MAXC:MAXO,n=cfg[key]+delta;if(n<1||n>max)return;
+  if(delta<0){const o=arr[n];if(o){arr[n]=null;if(kind==="cook"){o.stage="q";queue.unshift(o)}else{o.stage="oq";ovenQ.unshift(o)}}}
+  cfg[key]=n;drawStations();syncControls();assign();}
+$("demand").oninput=e=>{cfg.d=+e.target.value;$("dv").textContent=cfg.d;nextArr=Math.min(nextArr,t+60/cfg.d)};
+$("cp").onclick=()=>setCount("cook",1);$("cm").onclick=()=>setCount("cook",-1);$("op").onclick=()=>setCount("oven",1);$("om").onclick=()=>setCount("oven",-1);
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));servedCount=0;reset(s.s);playing=true;$("play").textContent="❚❚ Pause"}});
+reset(STEPS[0].s);
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.05,sdt);simStep(h);sdt-=h}}
+  render(rdt);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+</script>
+</body></html>

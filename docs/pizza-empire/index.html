@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Break My System</title>
+<meta name="claude:search" content="A hub for Pizza Shop Lab, a set of interactive one-page lessons that teach system design with one pizza shop: bottlenecks, queues and wait times, databases and indexes, backpressure, single points of failure, retries and jitter, and idempotency, with more topics coming such as load balancing, caching and messaging. Dark, clean cards linking to each lesson. Similar to an explorable explanations course.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hub{padding:48px 0 10px}.hub h1{font-size:clamp(2.2rem,6vw,3.6rem)}.hub h1 span{color:var(--acc)}
+.prog{display:flex;align-items:center;gap:12px;margin:18px 0 0;max-width:520px}.prog .track{flex:1;height:10px;background:var(--panel2);border-radius:5px;overflow:hidden}.prog .fill{height:100%;background:linear-gradient(90deg,#4ade80,#fbbf24);border-radius:5px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.how{margin:26px 0 8px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.how .tag{display:block;margin-bottom:8px}.how ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:#cbd5e1}.how li{display:flex;align-items:center;gap:8px}.how li b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#0f2a1a;color:var(--acc);font-size:12px}
+.act{margin-top:34px}.act header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:10px}.act header h2{margin:0}.act header p{margin:0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.lesson{display:flex;flex-direction:column;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--text);text-decoration:none;min-height:150px;transition:transform .2s,border-color .2s}
+a.lesson:hover{transform:translateY(-3px);border-color:var(--acc)}.lesson .n{font-family:ui-monospace,monospace;font-size:12px;color:var(--mute)}.lesson h3{margin:0;font-size:1.02rem}.lesson p{margin:0;color:var(--mute);font-size:13.5px;flex:1}
+.lesson .go2{font-size:13px;font-weight:650;color:var(--acc)}.lesson.soon{opacity:.55}.lesson.soon .go2{color:var(--mute)}
+.lesson .ic{font-size:1.5rem}
+footer.f{margin:50px 0;padding-top:16px;border-top:1px solid var(--line);color:var(--mute);font-size:13px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}footer.f a{color:var(--blue)}
+@media(max-width:900px){.grid{grid-template-columns:1fr 1fr}}@media(max-width:620px){.act header p{flex-basis:100%}.how ol{display:grid;grid-template-columns:1fr 1fr}}@media(max-width:520px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+
+<main class="wrap">
+<header class="hub"><div class="tag">Break My System · Pizza Empire</div><h1>Grow a pizza shop.<br><span>Learn what breaks.</span></h1>
+<p class="lede">Start with one cook and one oven. Grow into a franchise. Every lesson adds one new problem, shows what it costs when it fails, and gives it the name engineers use. No setup, just click and play.</p>
+<div class="prog"><div class="track"><div class="fill" id="pf" style="width:0"></div></div><span class="tag" id="pt"></span></div>
+<div class="how"><span class="tag">How every lesson works</span><ol><li><b>1</b>Read a short story</li><li><b>2</b>Watch it happen</li><li><b>3</b>Change one thing</li><li><b>4</b>Learn its real name</li></ol></div>
+</header>
+<div id="acts"></div>
+<footer class="f"><span>Simplified models for learning, not performance predictions.</span><span><a href="https://github.com/vanjara/break-my-system">GitHub ↗</a></span></footer>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ACTS=[["Act 1","One shop","Find out how one kitchen works, and where it jams."],["Act 2","The busy shop","Rushes, breakdowns and angry callers."],["Act 3","The second shop","Two shops share customers, a menu and a warehouse."],["Act 4","The franchise","Speed, cost and disasters at city scale."],["Act 5","Later","Money and trust."]];
+const LESSONS=[
+{n:1,act:0,slug:"bottlenecks",ic:"🍕",title:"Why is my pizza late?",about:"Bottlenecks and capacity: the slowest step sets the pace.",ready:true},
+{n:2,act:0,slug:"queues",ic:"🧾",title:"Why do busy shops get slow?",about:"Queues and waiting: why 90% busy feels terrible.",ready:true},
+{n:3,act:0,slug:"database",ic:"📒",title:"How does the shop remember orders?",about:"Databases, pages, scans, indexes and B-trees.",ready:true},
+{n:4,act:1,slug:"saying-no",ic:"✋",title:"Saying no",about:"Backpressure and rate limits: turn some away, or make everyone wait?",ready:true},
+{n:5,act:1,slug:"oven-breaks",ic:"🔥",title:"The oven breaks",about:"Single points of failure, spares and blast radius.",ready:true},
+{n:6,act:1,slug:"call-back",ic:"📞",title:"Everyone calls back at once",about:"Retries, backoff, jitter and the thundering herd.",ready:true},
+{n:7,act:1,slug:"charged-twice",ic:"💳",title:"Charged twice",about:"Idempotency: doing it twice should count once.",ready:true},
+{n:8,act:2,slug:"which-shop",ic:"🧭",title:"Which shop?",about:"Load balancing and health checks.",ready:false},
+{n:9,act:2,slug:"one-menu",ic:"📋",title:"Two shops, one menu",about:"Replication and consistency: who has the new price?",ready:false},
+{n:10,act:2,slug:"warehouse",ic:"🚚",title:"The shared warehouse",about:"Shared dependencies, cascading failure, bulkheads.",ready:false},
+{n:11,act:2,slug:"order-ready",ic:"📣",title:"“Order ready!”",about:"Messaging and events: who needs to know?",ready:false},
+{n:12,act:3,slug:"premade-dough",ic:"🥟",title:"Pre-made dough",about:"Caching: faster, but sometimes stale.",ready:false},
+{n:13,act:3,slug:"part-time-staff",ic:"⏱️",title:"Part-time staff",about:"Autoscaling and cost: pay for peak, or react to it?",ready:false},
+{n:14,act:3,slug:"central-kitchen",ic:"🏭",title:"Central kitchen or local?",about:"Monolith vs microservices, honestly.",ready:false},
+{n:15,act:3,slug:"city-outage",ic:"⚡",title:"The city loses power",about:"Multi-region and disaster recovery.",ready:false},
+{n:16,act:3,slug:"game-night",ic:"🏆",title:"Game Night",about:"Finale: a budget, random incidents, design your empire.",ready:false},
+{n:17,act:4,slug:"payments",ic:"💵",title:"Paying for pizza",about:"Payments, ledgers and reconciliation.",ready:false},
+{n:18,act:4,slug:"security",ic:"🔐",title:"Keeping the till safe",about:"Authentication, secrets and least privilege.",ready:false},
+];
+const ready=LESSONS.filter(l=>l.ready).length;
+$("pt").textContent=ready+" of "+LESSONS.length+" lessons ready";requestAnimationFrame(()=>requestAnimationFrame(()=>$("pf").style.width=(100*ready/LESSONS.length)+"%"));
+ACTS.forEach(([k,name,blurb],a)=>{const sec=H("section","act",null,$("acts"));const hd=H("header",null,null,sec);H("span","tag",k,hd);H("h2",null,name,hd);H("p",null,blurb,hd);
+  const g=H("div","grid",null,sec);
+  LESSONS.filter(l=>l.act===a).forEach(l=>{const c=l.ready?H("a","lesson",null,g):H("div","lesson soon",null,g);if(l.ready)c.href=l.slug+".html";
+    H("span","ic",l.ic,c);H("span","n","LESSON "+l.n,c);H("h3",null,l.title,c);H("p",null,l.about,c);H("span","go2",l.ready?"Play →":"Coming soon",c)})});
+</script>
+</body></html>

@@ -88,15 +88,15 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   </div>
 </section>
 <section class="stats">
-  <div class="stat"><span>Everyone through in</span><strong id="sThru">—</strong><small id="sThruB">from the crash to the last caller</small></div>
-  <div class="stat"><span>Line re-crashes</span><strong id="sRe" style="color:var(--amber)">0</strong><small id="sPeak">peak 0 calls/s while up</small></div>
-  <div class="stat"><span>Wasted calls</span><strong id="sWaste">0</strong><small>busy signals: all of them load</small></div>
-  <div class="stat"><span>Money lost</span><strong id="sMoney" style="color:var(--red)">$0</strong><small id="sMoneyB">0 hung up × $15</small></div>
+  <div class="stat"><span>Latest crowd through in</span><strong id="sThru">—</strong><small id="sThruB">from the crash to the last caller</small></div>
+  <div class="stat"><span>Re-crashes, whole shop</span><strong id="sRe" style="color:var(--amber)">0</strong><small id="sPeak">peak 0 calls/s while up</small></div>
+  <div class="stat"><span>Wasted calls, whole shop</span><strong id="sWaste">0</strong><small>every caller's busy signals: all of them load</small></div>
+  <div class="stat"><span>Money lost, whole shop</span><strong id="sMoney" style="color:var(--red)">$0</strong><small id="sMoneyB">0 hung up × $15</small></div>
   <div class="stat"><span>Your fixes cost</span><strong id="sFix">$0/mo</strong><small id="sFixB">lines $100 each · jitter $0</small></div>
 </section>
 <section class="card" style="margin-top:16px">
   <h3>Your runs</h3>
-  <p class="note" style="margin-bottom:8px">Each finished crash run lands here so you can compare retry plans and lines side by side.</p>
+  <p class="note" style="margin-bottom:8px">Each finished crash run lands here so you can compare retry plans and lines side by side. Counts are for the crowd of 200 only.</p>
   <ul class="runs" id="runs"><li>No finished runs yet. A run finishes when all 200 customers have got through or hung up.</li></ul>
 </section>
 <section class="card cb">
@@ -314,7 +314,7 @@ function overlap(b){return sim.batches.some(o=>o!==b&&o.t0<(b.t1??Infinity)&&(o.
 function postmortem(b){const K=KIND[b.kind];
   const thru=b.gone?`Not everyone got through: ${b.gone} hung up after 2 minutes of trying.`:`Everyone got through ${Math.round(b.lastServed-b.t0)} s after it started.`;
   const rows=[["What happened",K.what(b)],
-    ["Impact",`${b.n} callers: ${b.served} got through, ${b.gone} hung up for good (${money(b.gone*15)} in pizzas not sold). ${thru} The line re-crashed ${b.recr} time${b.recr===1?"":"s"}; ${num(b.wasted)} calls were wasted on busy signals; the busiest second while the line was up had ${num(b.peak)} calls.${overlap(b)?" Other crowds were calling at the same time, so some of this belongs to them.":""}`],
+    ["Impact",`This crowd only: ${b.n} callers, ${b.served} got through, ${b.gone} hung up for good (${money(b.gone*15)} in pizzas not sold). ${thru} While this crowd was calling, the line re-crashed ${b.recr} time${b.recr===1?"":"s"}; this crowd's own calls hit a busy signal ${num(b.wasted)} times; the busiest second while the line was up had ${num(b.peak)} calls. The whole-shop stats below also count ordinary callers caught in the same jam.${overlap(b)?" Other crowds were calling at the same time, so some of this belongs to them.":""}`],
     ["Root cause",K.root(b)],["What would have prevented it",K.prev(b)+(b.lines?` The ${b.lines} extra line${b.lines>1?"s":""} cost ${money(b.lines*100)} a month and only raise the point where the crowd knocks the line over.`:"")],
     ["The software name",K.sw]];
   $("pmt").textContent=K.ic+" "+K.t+" · retry plan: "+SNAME[b.strat].toLowerCase()+(b.lines?" · "+b.lines+" extra line"+(b.lines>1?"s":""):"");
@@ -346,11 +346,11 @@ function explain(){const s=sim,cap=s.cap(),L=s.last,parts=[];
   // stats
   const b=s.batches[s.batches.length-1];
   if(!b){$("sThru").textContent="—";$("sThruB").textContent="the crash hasn't happened yet"}
-  else if(b.t1!=null&&!b.gone){$("sThru").textContent=Math.round(b.lastServed-b.t0)+" s";$("sThru").style.color="var(--acc)";$("sThruB").textContent=`all ${b.n} through, from the crash on`}
-  else if(b.t1!=null){$("sThru").textContent="never";$("sThru").style.color="var(--red)";$("sThruB").textContent=`${b.gone} of ${b.n} hung up`}
-  else{$("sThru").textContent=Math.round(s.t-b.t0)+" s…";$("sThru").style.color="var(--text)";$("sThruB").textContent=`${b.served} of ${b.n} through so far`}
+  else if(b.t1!=null&&!b.gone){$("sThru").textContent=Math.round(b.lastServed-b.t0)+" s";$("sThru").style.color="var(--acc)";$("sThruB").textContent=`all ${b.n} in this crowd got through`}
+  else if(b.t1!=null){$("sThru").textContent="never";$("sThru").style.color="var(--red)";$("sThruB").textContent=`${b.gone} of ${b.n} in this crowd hung up`}
+  else{$("sThru").textContent=Math.round(s.t-b.t0)+" s…";$("sThru").style.color="var(--text)";$("sThruB").textContent=`${b.served} of ${b.n} in this crowd through so far`}
   $("sRe").textContent=s.st.recrash;$("sPeak").textContent="peak "+num(s.st.peakUp)+" calls/s while up";
-  $("sWaste").textContent=num(s.st.wasted);$("sMoney").textContent=money(s.st.lost);$("sMoneyB").textContent=num(s.st.gone)+" hung up × $15";
+  $("sWaste").textContent=num(s.st.wasted);$("sMoney").textContent=money(s.st.lost);const cg=s.batches.reduce((a,x)=>a+x.gone,0);$("sMoneyB").textContent=`${num(s.st.gone)} hung up × $15: ${num(cg)} from crowds + ${num(s.st.gone-cg)} other callers`;
   $("sFix").textContent=money(UI.lines*100)+"/mo";$("sFixB").textContent=UI.lines?UI.lines+" line"+(UI.lines>1?"s":"")+" × $100 · jitter $0":"lines $100 each · jitter $0"}
 
 // ---------- controls

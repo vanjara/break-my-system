@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "jest",
-    "test:demo": "node --test tests/pizza-demo.test.cjs",
+    "test:demo": "node --test tests/pizza-demo.test.cjs tests/pizza-empire-call-back.test.cjs",
     "test:watch": "jest --watch",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",

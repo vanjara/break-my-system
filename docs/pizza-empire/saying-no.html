@@ -349,7 +349,7 @@ function compare(){const out=[["all","Accept everyone"],["cap","Cap the line at 
     H("td",r.st.walked===worst(x=>x.st.walked)&&r.st.walked>0?"bad":r.st.walked===best(x=>x.st.walked)?"good":"",r.st.walked,tr);H("td",null,r.st.wasted,tr);
     H("td",r.avg===best(x=>x.avg)?"good":"",fmtS(r.avg),tr);H("td",null,r.left,tr);H("td",null,money((r.st.turned+r.st.walked)*PRICE),tr);
     const dmg=r.st.walked*VOUCHER+r.st.wasted*INGR;H("td",dmg===best(x=>x.st.walked*VOUCHER+x.st.wasted*INGR)?"good":dmg===worst(x=>x.st.walked*VOUCHER+x.st.wasted*INGR)?"bad":"",money(dmg),tr)});
-  $("cmpNote").textContent=`Simulated with patience ${UI.P} min and line cap ${UI.cap}; no incidents, no planner. Lost sales come out similar under every rule, because the kitchen still makes 4 a minute (and the open-door line is full of people who will mostly walk out). Saying no early changes who pays: fewer vouchers, less waste, shorter waits. Illustrative numbers.`}
+  $("cmpNote").textContent=`Simulated with patience ${UI.P} min and line cap ${UI.cap}; no incidents, no planner. “Accept everyone” can show the smallest lost sales, but only because its line is still long at 30:00 (see “Still in line”), and most of those people will walk out too. The kitchen makes 4 a minute under every rule, so the real difference is who pays: saying no early means fewer vouchers, less waste and shorter waits. Illustrative numbers.`}
 let cmpT=0;const recompare=()=>{clearTimeout(cmpT);cmpT=setTimeout(compare,150)};
 
 // ---------- controls

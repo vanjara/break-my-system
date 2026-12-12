@@ -35,6 +35,8 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 .pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
 @media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*,.charts>*{min-width:0}.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#kitchen{min-width:700px}}
 .capbars{margin-top:16px}.capbars h3{display:flex;justify-content:space-between;align-items:baseline}
 .cb{display:grid;grid-template-columns:150px 1fr 90px;align-items:center;gap:12px;margin:10px 0}
 .cb .name{font-size:14px}.cb .name small{display:block;color:var(--mute);font-size:12px}
@@ -54,7 +56,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="steps" id="steps" aria-label="Guided steps"></div>
   <div class="card">
     <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="4">4×</button><button data-sp="10">10×</button></div><span class="tag" id="clock">Shop clock 0:00</span></div>
-    <svg id="kitchen" viewBox="0 0 1000 380" role="img" aria-label="Animated kitchen: tickets wait, cooks prepare pizzas, pizzas wait for an oven, ovens bake, pizzas are served"></svg>
+    <div class="vis"><svg id="kitchen" viewBox="0 0 1000 380" role="img" aria-label="Animated kitchen: tickets wait, cooks prepare pizzas, pizzas wait for an oven, ovens bake, pizzas are served"></svg></div>
     <div class="controls">
       <div class="grp"><label for="demand">Orders per minute</label><input id="demand" type="range" min="1" max="20" value="1"><output id="dv">1</output></div>
       <div class="grp"><span class="lbl">Cooks</span><button id="cm" aria-label="Remove a cook">−</button><output id="cv">1</output><button id="cp" aria-label="Hire a cook">+</button></div>

@@ -35,6 +35,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 .pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
 @media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
 .lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
 .vis{overflow-x:auto;border-radius:10px}
 @media(max-width:600px){#map{min-width:700px}}
@@ -185,7 +186,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="card"><div class="tag">In software</div><p>Direct synchronous calls are <b>tight coupling</b>; publishing <b>events</b> to a <b>broker</b> decouples producers from consumers. A <b>message queue</b> (RabbitMQ, Amazon SQS) hands each message to one of several <b>competing consumers</b>; <b>publish/subscribe</b> gives every subscriber a copy. <b>Log-based messaging</b> (Kafka) keeps <b>topics</b> split into <b>partitions</b>, and each <b>consumer group</b> tracks its own <b>offsets</b>, so <b>retention</b> allows <b>replay</b>; order is kept per partition, so give one order's events the same key. Watch <b>consumer lag</b>. Delivery is usually <b>at-least-once</b>, so make consumers <b>idempotent</b>, and send <b>poison messages</b> to a <b>dead-letter queue</b>.</p></div>
   <div class="card"><div class="tag">Remember</div><p>Announce events instead of calling everyone. Let each listener keep its own place, and make repeats harmless.</p></div>
 </section>
-<nav class="pn"><a href="warehouse.html">← Lesson 10: The shared warehouse</a><a href="index.html">All lessons →</a></nav>
+<nav class="pn"><a href="warehouse.html">← Lesson 10: The shared warehouse</a><a href="premade-dough.html">Next: Pre-made dough →</a></nav>
 </main>
 
 <script>"use strict";
@@ -426,7 +427,7 @@ function checkOuts(){const s=sim,m=maxLag();
 function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx(),d={};for(const k in st)d[k]=st[k]-p[k];d.tray=sim.tray.length-p.tray;
   const cost=d.lost*PRICE+d.late*COST.late+d.dup*COST.dup+d.wasted*COST.trip;
   const rows=[["What happened",K.what(r,x)],
-    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.lost,"order")} lost from the line · kitchen stuck ${fmtS(d.stuck)} · ${pl(d.late,"late notice")} · ${pl(d.dup,"duplicate text")}${d.dupSaved?` (${d.dupSaved} repeat skipped)`:""} · furthest behind: ${r.lag} events · ${money(cost)} lost (illustrative).${r.modes.size>1?" The setup was switched during the incident, so this mixes both.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.lost,"order")} lost from the line · kitchen stuck ${fmtS(d.stuck)} · ${pl(d.late,"late notice")} · ${pl(d.dup,"duplicate text")}${d.dupSaved?` (${d.dupSaved} repeat skipped)`:""} · furthest behind: ${r.lag} event${r.lag===1?'':'s'} · ${money(cost)} lost (illustrative).${r.modes.size>1?" The setup was switched during the incident, so this mixes both.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
     ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw]];
   $("pmt").textContent=TITLE[r.kind]+" · "+(x.mode==="A"?"kitchen calls everyone":"shared order board")+([x.dedupe&&"remembers texts",x.tray&&"problem tray"].filter(Boolean).map(t=>" · "+t).join(""));
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});

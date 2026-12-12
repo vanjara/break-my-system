@@ -138,7 +138,7 @@ test('simulation outcomes are unchanged for the fixed seed', () => {
     2: 'Wait 5 s: 34 of 200 through · 21 re-crashes · 4,376 wasted calls · $2,490 lost · $0/mo',
     3: 'Exponential backoff: 86 of 200 through · 3 re-crashes · 1,287 wasted calls · $1,710 lost · $0/mo',
     4: 'Backoff + jitter: 200 of 200 through in 51 s · 0 re-crashes · 1,020 wasted calls · $0 lost · $0/mo',
-    5: 'Exponential backoff + 2 lines: 200 of 200 through in 94 s · 1 re-crashes · 973 wasted calls · $0 lost · lines $200/mo',
+    5: 'Exponential backoff + 2 lines: 200 of 200 through in 94 s · 1 re-crash · 973 wasted calls · $0 lost · lines $200/mo',
   };
   for (const [stepNo, expected] of Object.entries(runs)) {
     const a = crashRun(Number(stepNo));

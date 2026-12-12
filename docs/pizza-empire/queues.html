@@ -35,6 +35,8 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 .pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
 @media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lab>*,.charts>*{min-width:0}.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#shop{min-width:700px}#dots,#curve{min-width:440px}}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.charts p{color:var(--mute);font-size:13px;margin:0 0 8px}
 @media(max-width:880px){.charts{grid-template-columns:1fr}}
 </style></head><body>
@@ -46,7 +48,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="steps" id="steps" aria-label="Guided steps"></div>
   <div class="card">
     <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="4" aria-pressed="true">4×</button><button data-sp="10">10×</button></div><span class="tag" id="clock">Shop clock 0:00</span></div>
-    <svg id="shop" viewBox="0 0 1000 220" role="img" aria-label="Animated line of order tickets waiting for one oven"></svg>
+    <div class="vis"><svg id="shop" viewBox="0 0 1000 220" role="img" aria-label="Animated line of order tickets waiting for one oven"></svg></div>
     <div class="controls">
       <div class="grp"><label for="busy">How busy is the oven?</label><input id="busy" type="range" min="20" max="95" step="5" value="75"><output id="bv">75%</output></div>
       <div class="grp"><span class="lbl">Customers arrive</span><button id="even">Evenly spaced</button><button id="rand" aria-pressed="true">At random</button></div>
@@ -62,8 +64,8 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="stat"><span>Longest wait</span><strong id="sMax">—</strong></div>
 </section>
 <section class="charts">
-  <div class="card"><h3>Each pizza's wait</h3><p>Every dot is one order: how long it waited in line before baking. Last 10 minutes of shop time.</p><svg id="dots" viewBox="0 0 460 230" role="img" aria-label="Wait time of each recent order"></svg></div>
-  <div class="card"><h3>Busier means much slower</h3><p>Average wait as the oven gets busier. With random customers the curve shoots up near 100%. Your shop is the dot.</p><svg id="curve" viewBox="0 0 460 230" role="img" aria-label="Average wait versus how busy the oven is"></svg></div>
+  <div class="card"><h3>Each pizza's wait</h3><p>Every dot is one order: how long it waited in line before baking. Last 10 minutes of shop time.</p><div class="vis"><svg id="dots" viewBox="0 0 460 230" role="img" aria-label="Wait time of each recent order"></svg></div></div>
+  <div class="card"><h3>Busier means much slower</h3><p>Average wait as the oven gets busier. With random customers the curve shoots up near 100%. Your shop is the dot.</p><div class="vis"><svg id="curve" viewBox="0 0 460 230" role="img" aria-label="Average wait versus how busy the oven is"></svg></div></div>
 </section>
 <section class="learn">
   <div class="card"><div class="tag">In the shop</div><p>A line (queue) lets the oven keep working through a burst of orders. It doesn't add capacity; it just holds orders until the oven is free.</p></div>

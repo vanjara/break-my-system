@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pre-made dough · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza kitchen with a fridge of ready-made dough between the orders and a distant warehouse. Each order is a green hit from the fridge or an amber miss that sends a truck; change the fridge size, how long dough keeps and what to throw out when full, change a recipe and clear the old dough, and draw incidents such as a power cut or every tray expiring at once, with blameless postmortems. Teaches caching: hit rate, cache-aside, TTL, LRU eviction, stale data and invalidation, cold caches, cache stampedes, request coalescing and jitter.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
+.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:700px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}.note a,.caption a,.pic a{color:var(--blue)}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1.2s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+.pic.play .ho{animation:fadeout .4s ease forwards;animation-delay:var(--d,0s)}@keyframes fadeout{to{opacity:0}}
+.bar{transform-box:fill-box;transform-origin:left}.pic.play .bar{animation:drain 2s linear forwards;animation-delay:var(--d,0s)}@keyframes drain{to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.ho{opacity:0}.draw{stroke-dashoffset:0}.bar{transform:scaleX(0)}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+input[type=range]{width:200px}.row output{font-weight:700;font-variant-numeric:tabular-nums}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 12 · Caching</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 12 · Act 4 · The franchise</div><h1>Pre-made dough</h1>
+<p class="lede">Every pizza needs dough, and fetching fresh dough from the warehouse takes 10 s. So the shop keeps a fridge of ready-made dough: if the dough is in the fridge, the cook starts at once; if not, the order still waits for the warehouse truck. Much faster, until the recipe changes and the fridge is full of old dough.</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Hit or miss <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="A Margherita order finds its dough in the fridge and starts at once: a hit. A Truffle order doesn't: a miss, so a truck fetches it from the warehouse in 10 seconds and a copy goes into the fridge.">
+   <rect x="128" y="34" width="104" height="122" rx="10" fill="#151c2a" stroke="#60a5fa"/><text x="180" y="26" text-anchor="middle" font-size="11.5" fill="#60a5fa">🧊 fridge</text>
+   <circle cx="158" cy="68" r="15" fill="#f3e2b8" stroke="#f87171" stroke-width="3"/><text x="158" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0b0f16">M</text>
+   <circle cx="202" cy="68" r="15" fill="#f3e2b8" stroke="#fb923c" stroke-width="3"/><text x="202" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0b0f16">P</text>
+   <circle class="hl" style="--d:2.2s" cx="180" cy="120" r="15" fill="#f3e2b8" stroke="#2dd4bf" stroke-width="3"/><text class="hl" style="--d:2.2s" x="180" y="124" text-anchor="middle" font-size="11" font-weight="700" fill="#0b0f16">T</text>
+   <rect x="12" y="52" width="70" height="30" rx="4" fill="#f1f5f9"/><text x="47" y="71" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b0f16">Margherita</text>
+   <rect x="12" y="110" width="70" height="30" rx="4" fill="#f1f5f9"/><text x="47" y="129" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b0f16">Truffle</text>
+   <path class="draw" style="--d:.2s" d="M82 67 L140 67" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+   <text class="hl" style="--d:.8s" x="300" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#4ade80">✓ hit</text><text class="hl" style="--d:.8s" x="300" y="76" text-anchor="middle" font-size="10.5" fill="#4ade80">starts at once</text>
+   <path class="draw" style="--d:1s" d="M82 125 L124 125" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+   <text class="hl" style="--d:1.2s" x="105" y="160" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fbbf24">✕ miss</text>
+   <path class="draw" style="--d:1.3s" d="M330 176 L196 176 L188 140" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 4" fill="none"/>
+   <text x="346" y="152" text-anchor="end" font-size="11" fill="#8b9ab3">🏭 warehouse</text>
+   <text class="hl" style="--d:1.4s" x="276" y="170" font-size="16">🚚</text><text class="hl" style="--d:1.6s" x="292" y="106" text-anchor="middle" font-size="10.5" fill="#fbbf24">10 s, then a copy</text><text class="hl" style="--d:1.6s" x="292" y="119" text-anchor="middle" font-size="10.5" fill="#fbbf24">goes in the fridge</text>
+  </svg>
+  <p class="def">A <b>cache</b> is a small, fast store of copies kept close to where they're needed: here, a fridge of ready dough next to the cooks. Finding what you need in it is a <b>hit</b>; not finding it is a <b>miss</b>. The share of lookups that hit is the <b>hit rate</b>. Look in the fridge first, fetch on a miss, then keep a copy: that pattern is called <b>cache-aside</b>.</p>
+  <p class="ex"><b>Example:</b> Margherita dough is in the fridge: a hit, and the cook starts at once. Truffle isn't: a miss, the truck takes 10 s, and a Truffle tray goes into the fridge for the next Truffle order.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Keeps for, and what to throw out <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Each tray has a timer that runs down. The fridge has three slots, all full; trays were last used 2 seconds, 40 seconds and 3 minutes ago. A new Truffle tray arrives and replaces the one used 3 minutes ago.">
+   <text x="14" y="22" font-size="12" font-weight="700" fill="#e2e8f0">Every tray keeps for a set time</text>
+   <circle cx="34" cy="50" r="13" fill="#f3e2b8" stroke="#f87171" stroke-width="3"/><rect x="56" y="46" width="120" height="8" rx="4" fill="#263247"/><rect class="bar" x="56" y="46" width="120" height="8" rx="4" fill="#4ade80"/>
+   <text class="hl" style="--d:2s" x="186" y="55" font-size="11" fill="#f87171">gone off → thrown out</text>
+   <line x1="10" y1="76" x2="350" y2="76" stroke="#263247"/>
+   <text x="14" y="96" font-size="12" font-weight="700" fill="#e2e8f0">Fridge full: who goes?</text>
+   <g fill="#151c2a" stroke="#263247"><rect x="20" y="108" width="62" height="64" rx="8"/><rect x="92" y="108" width="62" height="64" rx="8"/><rect x="164" y="108" width="62" height="64" rx="8"/></g>
+   <circle cx="51" cy="130" r="12" fill="#f3e2b8" stroke="#f87171" stroke-width="3"/><circle cx="123" cy="130" r="12" fill="#f3e2b8" stroke="#fb923c" stroke-width="3"/>
+   <g class="ho" style="--d:1.4s"><circle cx="195" cy="130" r="12" fill="#f3e2b8" stroke="#facc15" stroke-width="3"/></g>
+   <g font-size="9.5" fill="#8b9ab3" text-anchor="middle"><text x="51" y="162">used 2 s ago</text><text x="123" y="162">used 40 s ago</text><text x="195" y="162" class="ho" style="--d:1.4s">3 min ago</text></g>
+   <text class="hl" style="--d:.8s" x="195" y="135" text-anchor="middle" font-size="22" fill="#f87171">✕</text>
+   <rect x="280" y="112" width="58" height="30" rx="4" fill="#f1f5f9"/><text x="309" y="131" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0b0f16">Truffle</text>
+   <path class="draw" style="--d:1.2s" d="M280 127 L232 127" stroke="#2dd4bf" stroke-width="2" fill="none"/>
+   <g class="hl" style="--d:1.8s"><circle cx="195" cy="130" r="12" fill="#f3e2b8" stroke="#2dd4bf" stroke-width="3"/><text x="195" y="162" font-size="9.5" fill="#2dd4bf" text-anchor="middle">new</text></g>
+   <text class="hl" style="--d:2s" x="180" y="186" text-anchor="middle" font-size="11" fill="#cbd5e1">out goes the tray used longest ago (LRU)</text>
+  </svg>
+  <p class="def">Each tray has a use-by time, its <b>time to live (TTL)</b>; when it runs out the tray is thrown out and the next order misses. When the fridge is full, something has to go to make room: <b>eviction</b>. A common rule is <b>least recently used (LRU)</b>: throw out the tray used longest ago, because it's the least likely to be needed soon.</p>
+  <p class="ex"><b>Example:</b> the fridge holds Margherita, Pepperoni and Hawaiian. A Truffle tray arrives. Hawaiian hasn't been used for 3 minutes, so it goes, not Margherita, which was used 2 s ago.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · Old recipe <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="The warehouse switches Margherita to recipe 2. The fridge still holds a recipe 1 tray, so the next pizza goes out on the old recipe. Throwing out the old tray means the next order fetches recipe 2.">
+   <rect x="236" y="18" width="110" height="64" rx="8" fill="#151c2a" stroke="#263247"/><text x="291" y="38" text-anchor="middle" font-size="11" fill="#8b9ab3">🏭 recipe book</text>
+   <text class="ho" style="--d:.5s" x="291" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">Margherita v1</text>
+   <text class="hl" style="--d:.5s" x="291" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#4ade80">Margherita v2</text>
+   <rect x="14" y="18" width="110" height="64" rx="8" fill="#151c2a" stroke="#60a5fa"/><text x="69" y="38" text-anchor="middle" font-size="11" fill="#60a5fa">🧊 fridge</text>
+   <g class="ho" style="--d:2.2s"><circle cx="50" cy="62" r="12" fill="#f3e2b8" stroke="#f87171" stroke-width="3"/><text x="84" y="66" text-anchor="middle" font-size="11" fill="#e2e8f0">v1</text></g>
+   <text class="hl" style="--d:1s" x="69" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="#f87171">still v1: stale</text>
+   <text class="hl" style="--d:1.4s" x="14" y="130" font-size="12" fill="#e2e8f0">🍕 next Margherita → old recipe 😠</text>
+   <line x1="10" y1="146" x2="350" y2="146" stroke="#263247"/>
+   <text class="hl" style="--d:2s" x="14" y="170" font-size="12" fill="#4ade80">🧹 throw out the v1 tray → the next order fetches v2</text>
+  </svg>
+  <p class="def">When the original changes, the copy doesn't know: it's <b>stale</b>. It stays wrong until its TTL runs out, unless someone throws it out on purpose when the original changes: <b>invalidation</b>. A short TTL keeps mistakes short but costs more trips; a long one saves trips but serves old dough for longer.</p>
+  <p class="ex"><b>Example:</b> the warehouse moves Margherita to recipe 2, but the fridge's tray is recipe 1 and keeps for 10 more minutes. Every Margherita until then goes out on the old recipe, unless a cook clears that tray.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · Empty fridge, everything at once <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Left: after a power cut the fridge is empty and every order sends a truck. Right: all tray timers reach zero together and many trucks go out at once; with one truck per kind and staggered timers, only a few go.">
+   <line x1="180" y1="8" x2="180" y2="182" stroke="#263247"/>
+   <g font-size="12" font-weight="700" text-anchor="middle" fill="#e2e8f0"><text x="90" y="22">Power cut: cold</text><text x="270" y="22">All go off at 7:00</text></g>
+   <rect x="20" y="36" width="60" height="58" rx="8" fill="#151c2a" stroke="#f87171"/><text x="50" y="70" text-anchor="middle" font-size="11" fill="#f87171">empty</text>
+   <g class="hl" style="--d:.4s" font-size="14"><text x="96" y="52">🚚</text><text x="122" y="52">🚚</text><text x="148" y="52">🚚</text><text x="96" y="76">🚚</text><text x="122" y="76">🚚</text><text x="148" y="76">🚚</text></g>
+   <text class="hl" style="--d:.8s" x="90" y="118" text-anchor="middle" font-size="11" fill="#fbbf24">every order misses</text>
+   <text class="hl" style="--d:1.4s" x="90" y="146" text-anchor="middle" font-size="11" fill="#4ade80">each miss leaves a copy:</text><text class="hl" style="--d:1.4s" x="90" y="161" text-anchor="middle" font-size="11" fill="#4ade80">hit rate climbs (warm-up)</text>
+   <g fill="#263247"><rect x="200" y="40" width="60" height="6" rx="3"/><rect x="200" y="54" width="60" height="6" rx="3"/><rect x="200" y="68" width="60" height="6" rx="3"/></g>
+   <g fill="#4ade80"><rect class="bar" x="200" y="40" width="60" height="6" rx="3"/><rect class="bar" x="200" y="54" width="60" height="6" rx="3"/><rect class="bar" x="200" y="68" width="60" height="6" rx="3"/></g>
+   <g class="hl" style="--d:2s" font-size="13"><text x="270" y="52">🚚🚚🚚</text><text x="270" y="72">🚚🚚🚚</text></g>
+   <text class="hl" style="--d:2s" x="270" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="#f87171">stampede</text>
+   <text class="hl" style="--d:2.4s" x="270" y="132" text-anchor="middle" font-size="10.5" fill="#4ade80">fix: one truck per kind,</text><text class="hl" style="--d:2.4s" x="270" y="146" text-anchor="middle" font-size="10.5" fill="#4ade80">others wait for it</text>
+   <text class="hl" style="--d:2.6s" x="270" y="168" text-anchor="middle" font-size="10.5" fill="#4ade80">and stagger the timers</text>
+  </svg>
+  <p class="def">An empty cache is <b>cold</b>: every order misses until it <b>warms up</b>. If every tray goes off at the same moment, every order misses at once and floods the warehouse: a <b>cache stampede</b>. Two fixes: <b>request coalescing</b>, where one cook fetches and the others wait for that truck, and <b>staggered expiry</b>, a little random extra time on each tray (<b>jitter</b>, as in <a href="call-back.html">lesson 6</a>).</p>
+  <p class="ex"><b>Example:</b> the morning cook stocks every tray at 6:00, so they all go off at 7:00, just as the dinner rush starts. Five Margherita orders send five trucks for the same dough, unless the first truck is shared.</p>
+ </div>
+</div></section>
+
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="5" aria-pressed="true">5×</button><button data-sp="10">10×</button><button data-sp="30">30×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop clock 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 440" role="img" aria-label="Animated shop: on the left the latest orders, each marked hit or miss; next the fridge with up to 8 slots of dough trays, each with a timer; then the cooks and the orders waiting for dough; on the right the warehouse with its loading docks, queue and recipe book; along the bottom the road with trucks bringing dough."></svg></div></div>
+    <p class="note">Each dough ball is one kind of pizza dough. A tray serves every order of its kind until it goes off (we pretend it never runs out, as a cache copy doesn't). Times are sped up like the other lessons; the kitchen has enough cooks and ovens tonight, so we only watch the dough.</p>
+    <div class="controls">
+      <div class="row"><span class="lbl">Fridge size</span><input type="range" id="size" min="0" max="8" step="1" aria-label="Fridge size in slots"><output id="sizeO"></output></div>
+      <div class="row" role="group" aria-label="How long dough keeps"><span class="lbl">Dough keeps for</span>
+        <button class="pol" data-ttl="60">1 min<small>fresher · more trips</small></button><button class="pol" data-ttl="180">3 min<small>middle</small></button><button class="pol" data-ttl="600">10 min<small>fewer trips · staler</small></button></div>
+      <div class="row" role="group" aria-label="What to throw out when full"><span class="lbl">When full, throw out</span>
+        <button class="pol" data-ev="1">The tray used longest ago<small>least recently used (LRU)</small></button><button class="pol" data-ev="0">A random tray<small>no bookkeeping</small></button></div>
+      <div class="row" role="group" aria-label="Stampede guards"><span class="lbl">Stampede guards</span>
+        <button class="pol" data-g="coal">One cook fetches, others wait<small>$0 · request coalescing</small></button><button class="pol" data-g="jit">Staggered expiry<small>$0 · each tray keeps ±25%</small></button></div>
+      <div class="row"><span class="lbl">Old recipe</span><button class="pol" id="inval">🧹 Throw out old-recipe dough<small>$0 · invalidation</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">4 cards · Surprise me draws the next one about 45 shop-seconds after the last one ends</span></div>
+      <p class="note">24 orders a minute: Margherita 36%, Pepperoni 24%, Veggie 12%, Hawaiian 9%, BBQ chicken 7%, Four cheese 5%, Spicy 4%, Truffle 3%. The warehouse loads 3 trucks at a time and a trip takes 10 s, so at most 18 trips a minute. Money is illustrative: the fridge costs $40 a month per slot; each truck trip $1; a pizza on an old recipe $5 (a complaint and a refund voucher); a customer who waits over 90 s for dough walks out, a lost $15 sale.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Hit rate (last 2 min)</span><strong id="sH">—</strong><small id="sHb"></small></div>
+  <div class="stat"><span>Average wait for dough (last 2 min)</span><strong id="sW">—</strong><small id="sWb"></small></div>
+  <div class="stat"><span>Warehouse trips (last minute)</span><strong id="sT">0</strong><small id="sTb"></small></div>
+  <div class="stat"><span>Money lost + trips, since start (illustrative)</span><strong id="sM" style="color:var(--red)">$0</strong><small id="sMb"></small></div>
+  <div class="stat"><span>Your fridge costs</span><strong id="sF">$0/mo</strong><small id="sFb"></small></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>The shop keeps copies of the warehouse's dough in a fridge next to the cooks. Most orders find their dough there and start at once, and the warehouse sends far fewer trucks. But the fridge is small, so it keeps what was used recently; dough keeps only so long; when the recipe changes, someone has to clear the old trays; and an empty fridge, or one where everything goes off together, sends every order to the warehouse at once.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>cache</b> (Redis, Memcached, an in-process map) keeps copies of slow data, such as database rows. With <b>cache-aside</b> the app checks the cache, and on a <b>miss</b> reads the database and stores the result; watch the <b>hit rate</b>. Entries expire by <b>TTL</b> and are pushed out by an <b>eviction policy</b> such as <b>LRU</b>. When data changes, cached copies are <b>stale</b> until they expire or are <b>invalidated</b>, one of the “two hard things in computer science”. After a restart a <b>cold cache</b> must <b>warm up</b>; many keys expiring together cause a <b>cache stampede</b>, prevented by <b>request coalescing</b> and <b>jittered TTLs</b>. A <b>CDN</b> is a cache near customers for web pages, images and video.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Caches trade freshness for speed. Decide how stale is OK, and don't let everything expire at once.</p></div>
+</section>
+<nav class="pn"><a href="order-ready.html">← Lesson 11: “Order ready!”</a><a href="part-time-staff.html">Next: Part-time staff →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const DEM=24,TRIP=10,DOCKS=3,PAT=90,PRICE=15,STALE=5,TRIPC=1,SLOT=40,MAXS=8,WIN=120,NEWW=54;
+const KINDS=[["Margherita","M","#f87171",36],["Pepperoni","P","#fb923c",24],["Veggie","V","#4ade80",12],["Hawaiian","H","#facc15",9],["BBQ chicken","B","#a78bfa",7],["Four cheese","F","#e2e8f0",5],["Spicy","S","#f472b6",4],["Truffle","T","#2dd4bf",3],["Kimchi","K","#38bdf8",0]].map(([name,ch,col,w],i)=>({i,name,ch,col,w}));
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const pl=(n,w)=>n+" "+w+(n===1?"":"s");
+const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+const pct=x=>x==null?"—":Math.round(100*x)+"%";
+const ttlTxt=t=>t<60?t+" s":t/60+" min";
+
+// ---------- simulation (no drawing in here)
+function makeSim(cfg,R){R=R||Math.random;
+  const s={t:0,cfg,F:Array(MAXS).fill(null),ver:KINDS.map(()=>1),q:[],run:[],wait:[],look:[],done:[],tl:[],ev:[],recent:[],eff:[],
+    st:{orders:0,hit:0,miss:0,trips:0,dup:0,stale:0,lost:0,evict:0,expired:0,inval:0},power:0,rush:[0,0],newpie:0};
+  let next=0,seq=0;
+  const wt=k=>k.i===8?(s.t<s.newpie?NEWW:0):k.w;
+  function kind(){const tot=KINDS.reduce((a,k)=>a+wt(k),0);let r=R()*tot;for(const k of KINDS){r-=wt(k);if(r<0)return k.i}return 0}
+  s.rate=()=>DEM*(s.t>=s.rush[0]&&s.t<s.rush[1]?2:1);
+  s.find=k=>s.F.findIndex((f,i)=>i<cfg.size&&f&&f.k===k);
+  s.trips=()=>s.run.concat(s.q);
+  function arrive(){const k=kind(),o={id:++seq,k,arr:s.t};s.st.orders++;s.recent.unshift(o);if(s.recent.length>8)s.recent.pop();
+    const i=s.find(k);
+    if(i>=0){const f=s.F[i];f.used=s.t;s.st.hit++;o.hit=1;o.start=s.t;if(f.v<s.ver[k]){s.st.stale++;o.stale=1}
+      s.look.push([s.t,1]);s.done.push([s.t,0]);s.ev.push({o,slot:i});return}
+    s.st.miss++;s.look.push([s.t,0]);s.wait.push(o);s.ev.push({o});
+    const same=s.trips().filter(x=>x.k===k);
+    if(cfg.coal&&same.length){same[same.length-1].w.push(o);o.joined=1}
+    else{if(same.length)s.st.dup++;s.q.push({k,w:[o],rem:0,dur:TRIP})}}
+  function store(k,v){if(!cfg.size||s.t<s.power)return;let i=s.find(k);
+    if(i<0)i=s.F.findIndex((f,j)=>j<cfg.size&&!f);
+    if(i<0){const c=s.F.slice(0,cfg.size).map((f,j)=>[f,j]);i=cfg.lru?c.reduce((a,b)=>b[0].used<a[0].used?b:a)[1]:c[Math.floor(R()*c.length)][1];
+      s.st.evict++;s.ev.push({evict:i,k:s.F[i].k})}
+    const ttl=cfg.ttl*(cfg.jit?.75+.5*R():1);s.F[i]={k,v,used:s.t,ttl,exp:s.t+ttl};s.ev.push({fill:i})}
+  s.step=dt=>{s.t+=dt;s.eff=s.eff.filter(e=>e.until>s.t);
+    for(let i=0;i<MAXS;i++){const f=s.F[i];if(f&&f.exp<=s.t){s.F[i]=null;s.st.expired++}}
+    while(next<=s.t){arrive();next+=-Math.log(1-R())*60/s.rate()}
+    for(let i=s.wait.length-1;i>=0;i--){const o=s.wait[i];if(s.t-o.arr>PAT){o.gone=1;s.wait.splice(i,1);s.st.lost++}}
+    while(s.run.length<DOCKS&&s.q.length){const x=s.q.shift();x.v=s.ver[x.k];x.dur=TRIP;x.rem=x.dur;s.run.push(x);s.st.trips++;s.tl.push(s.t)}
+    for(let i=s.run.length-1;i>=0;i--){const x=s.run[i];x.rem-=dt;if(x.rem>1e-9)continue;s.run.splice(i,1);
+      for(const o of x.w)if(!o.gone){o.start=s.t;s.done.push([s.t,s.t-o.arr]);const j=s.wait.indexOf(o);if(j>=0)s.wait.splice(j,1)}
+      store(x.k,x.v)}
+    while(s.look.length&&s.look[0][0]<s.t-WIN)s.look.shift();while(s.done.length&&s.done[0][0]<s.t-WIN)s.done.shift();while(s.tl.length&&s.tl[0]<s.t-60)s.tl.shift()};
+  s.hitRate=()=>s.look.length?s.look.reduce((a,x)=>a+x[1],0)/s.look.length:null;
+  s.avgWait=()=>s.done.length?s.done.reduce((a,x)=>a+x[1],0)/s.done.length:null;
+  s.tpm=()=>s.tl.length;
+  s.stale=()=>s.F.filter((f,i)=>i<cfg.size&&f&&f.v<s.ver[f.k]);
+  s.setSize=n=>{cfg.size=n;for(let i=n;i<MAXS;i++)s.F[i]=null};
+  s.invalidate=()=>{let n=0;s.F.forEach((f,i)=>{if(f&&f.v<s.ver[f.k]){s.F[i]=null;n++}});s.st.inval+=n;return n};
+  s.cost=()=>s.st.lost*PRICE+s.st.stale*STALE+s.st.trips*TRIPC;
+  return s}
+
+// ---------- incident cards and postmortem text (x = setup when the trouble ended)
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const DECK=[
+ {k:"power",ic:"⚡",t:"Power cut",d:"The fridge goes off for 1 minute. Everything in it is thrown out, and it can't keep anything new until the power is back.",dur:60,go:s=>{s.F.fill(null);s.power=s.t+60}},
+ {k:"batch",ic:"⏰",t:"All the dough was made at 6:00",d:"The morning cook stocked every tray at once, so they all go off at the same moment, in 30 s, just as the dinner rush doubles orders for a minute.",dur:120,
+  go:s=>{const top=KINDS.slice(0,8).sort((a,b)=>b.w-a.w);for(let j=0;j<s.cfg.size;j++)s.F[j]={k:top[j].i,v:s.ver[top[j].i],used:s.t,ttl:30,exp:s.t+30};s.rush=[s.t+30,s.t+90]}},
+ {k:"newpie",ic:"🆕",t:"A new pizza goes viral",d:"Kimchi pizza is suddenly 35% of all orders for 3 minutes. Nobody has any Kimchi dough in the fridge.",dur:180,go:s=>{s.newpie=s.t+180}},
+ {k:"recipe",ic:"📜",t:"The recipe changed",d:"The warehouse switches Margherita to a new dough recipe. Nobody tells the fridge.",dur:180,go:s=>{s.ver[0]++}}];
+const SW_STAMP="A cache stampede (also called dog-piling or a thundering herd): many keys expire together, or a hot key expires under load, and every request goes to the database at once. Fixes: request coalescing (single-flight: one request refills, the rest wait for it), jittered TTLs, and refreshing hot keys just before they expire.";
+const KIND={
+ power:{what:()=>"A power cut emptied the fridge and kept it off for 1 minute.",
+  root:(x,d,r)=>x.size?`With the fridge empty, a cold cache, every order was a miss and sent the warehouse ${pl(d.trips,"truck trip")} in this window (it can send 18 a minute). Up to ${r.maxQ} trips queued at the warehouse and the longest wait reached ${fmtS(r.maxW)}. When the power came back, each miss left a copy and the hit rate climbed back: warm-up.`:"There is no fridge, so the power cut changed nothing: every order already went to the warehouse.",
+  prev:x=>!x.size?"A fridge: even 3 slots turn most orders into hits.":x.coal?"One cook fetching per kind (on) kept duplicate trucks down. Also: re-stock the most popular kinds as soon as the power is back (pre-warming), and keep the warehouse able to take a burst.":"Let one cook fetch per kind while others wait (request coalescing, $0): it cuts the burst of duplicate trucks. Re-stock popular kinds as soon as the power is back (pre-warming).",
+  sw:"A cold cache: after a restart, deploy or flush, every request misses and hits the database at once. Teams pre-warm caches, restart cache nodes one at a time, and make sure the database can survive a burst of misses."},
+ batch:{what:()=>"Every tray had been stocked at the same moment, so they all went off together, just as the dinner rush doubled orders for a minute.",
+  root:(x,d,r)=>`When the trays went off together, orders of every kind missed at the same moment: ${pl(d.trips,"truck trip")} in this window, ${d.dup} of them for dough that was already on its way. Up to ${r.maxQ} trips queued at the warehouse and the longest wait reached ${fmtS(r.maxW)}.`+(d.lost?` ${pl(d.lost,"customer")} gave up waiting.`:"")+(x.coal?" One cook fetching per kind kept it to one truck per kind.":" Each cook who missed sent their own truck."),
+  prev:x=>{const m=[!x.coal&&"let one cook fetch while the others wait (request coalescing, $0)",!x.jit&&"stagger expiry by giving each tray ±25% (jitter, $0), so the refilled trays don't all go off together again"].filter(Boolean);return m.length?"Cheap guards: "+m.join("; and ")+".":"Both guards were on: one truck per kind, and refilled trays go off at different times, so the next wave is spread out."},sw:SW_STAMP},
+ newpie:{what:()=>"A new Kimchi pizza was suddenly 35% of all orders, and none was stocked.",
+  root:(x,d,r)=>x.size?`The first Kimchi orders missed. After that Kimchi had a tray`+(x.lru?", and as the most used dough LRU kept it":", but random eviction sometimes threw it out again")+`. With ${pl(x.size,"slot")} it also pushed out other kinds (${pl(d.evict,"tray")} thrown out to make room). The hit rate fell to ${pct(r.minH)} at worst.`:"There is no fridge, so every order already went to the warehouse.",
+  prev:x=>!x.size?"A fridge.":x.lru?"Throwing out the tray used longest ago (LRU) adapted on its own. A slot or two more for busy nights ($40 a month each) keeps the old favourites too.":"Throw out the tray used longest ago (LRU) rather than a random one: random sometimes throws out Kimchi itself. A slot more for busy nights ($40 a month) also helps.",
+  sw:"Hit rate depends on the working set: the things people actually ask for right now. When it shifts or outgrows the cache, misses rise until the cache adapts. LRU adapts by itself; monitor the hit rate."},
+ recipe:{what:()=>"The warehouse switched Margherita to a new dough recipe. The fridge still held the old dough.",
+  root:(x,d)=>(d.inval?"A cook threw out the old Margherita tray (invalidation), so the next order fetched the new recipe.":"The fridge doesn't hear about recipe changes: a tray stays until it goes off"+(x.size?" (it keeps for "+ttlTxt(x.ttl)+")":"")+".")+` ${pl(d.stale,"pizza")} went out on the old recipe in this window.`,
+  prev:(x,d)=>d.inval?"Working as designed. Better still: the warehouse calls the shop whenever a recipe changes, so the tray is cleared at once.":"Throw out the old tray as soon as the recipe changes (invalidation, $0). Or keep dough for less time: 1 minute limits the damage, at the cost of more trips.",
+  sw:"Stale reads. When a row changes in the database, the cached copy doesn't: delete the key on every write (invalidate), or accept staleness up to the TTL. Phil Karlton's joke: there are only two hard things in computer science, cache invalidation and naming things."}};
+const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));
+
+// ---------- drawing: static layer
+const svg=$("map");
+const box=(x,w,t,sub)=>{const r=S("rect",{x,y:20,width:w,height:300,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);S("text",{x:x+14,y:46,"font-size":"15","font-weight":"700",fill:"#e2e8f0"},svg,t);return[r,S("text",{x:x+14,y:64,"font-size":"11.5",fill:"#8b9ab3"},svg,sub)]};
+box(10,180,"🧾 Orders","newest at the top");
+const[fBox,fSub]=box(200,320,"🧊 Fridge","");
+box(530,210,"👩‍🍳 Cooks","start as soon as dough is here");
+box(750,240,"🏭 Warehouse","3 trucks at a time · 10 s a trip");
+const ball=(g,x,y,r,col,ch)=>{const c=S("circle",{cx:x,cy:y,r,fill:"#f3e2b8",stroke:col,"stroke-width":"3"},g);const t=S("text",{x,y:y+4,"text-anchor":"middle","font-size":"11","font-weight":"700",fill:"#0b0f16"},g,ch);return[c,t]};
+const TK=Array.from({length:8},(_,i)=>{const y=88+i*28,g=S("g",{},svg);const c=S("circle",{cx:28,cy:y,r:7},g);const n=S("text",{x:42,y:y+4,"font-size":"12",fill:"#e2e8f0"},g,"");const st=S("text",{x:180,y:y+4,"text-anchor":"end","font-size":"11","font-weight":"700"},g,"");return{g,c,n,st}});
+const SL=Array.from({length:MAXS},(_,i)=>{const x=212+(i%4)*76,y=78+Math.floor(i/4)*118,g=S("g",{},svg);
+  const r=S("rect",{x,y,width:70,height:110,rx:8,fill:"#151c2a",stroke:"#263247","stroke-width":"1.5"},g);
+  const[c,ch]=ball(g,x+35,y+34,19,"#263247","");const n=S("text",{x:x+35,y:y+70,"text-anchor":"middle","font-size":"10.5",fill:"#e2e8f0"},g,"");
+  S("rect",{x:x+7,y:y+78,width:56,height:5,rx:2.5,fill:"#263247"},g);const bar=S("rect",{x:x+7,y:y+78,width:56,height:5,rx:2.5,fill:"#4ade80"},g);
+  const u=S("text",{x:x+35,y:y+98,"text-anchor":"middle","font-size":"9.5",fill:"#8b9ab3"},g,"");return{g,r,c,ch,n,bar,u,cx:x+35,cy:y+34,fl:0,fc:"#4ade80"}});
+const fOff=S("text",{x:360,y:202,"text-anchor":"middle","font-size":"18","font-weight":"700",fill:"#f87171"},svg,"");
+const hitsT=S("text",{x:544,y:96,"font-size":"12",fill:"#4ade80"},svg,"");
+S("text",{x:544,y:122,"font-size":"12",fill:"#8b9ab3"},svg,"Waiting for dough");
+const WT=Array.from({length:15},(_,i)=>{const g=S("g",{transform:`translate(${560+(i%5)*38},${150+Math.floor(i/5)*44})`},svg);S("rect",{x:-13,y:-17,width:26,height:34,rx:3,fill:"#f1f5f9"},g);const c=S("circle",{cy:-2,r:8,fill:"#f3e2b8","stroke-width":"2.5"},g);const t=S("text",{y:2,"text-anchor":"middle","font-size":"9","font-weight":"700",fill:"#0b0f16"},g,"");const w=S("text",{y:13,"text-anchor":"middle","font-size":"7.5",fill:"#0b0f16"},g,"");return{g,c,t,w}});
+const wMore=S("text",{x:544,y:296,"font-size":"12",fill:"#fbbf24"},svg,"");
+const DK=[0,1,2].map(i=>({t:S("text",{x:764,y:92+i*22,"font-size":"12",fill:"#cbd5e1"},svg,"")}));
+const qT=S("text",{x:764,y:170,"font-size":"12","font-weight":"700"},svg,"");
+const qI=Array.from({length:12},(_,i)=>S("text",{x:764+i*18,y:194,"font-size":"13"},svg,"🚚"));
+S("text",{x:764,y:232,"font-size":"12",fill:"#8b9ab3"},svg,"📖 Recipe book");
+const rbT=[0,1,2].map(i=>S("text",{x:764,y:252+i*18,"font-size":"11.5",fill:"#cbd5e1"},svg,""));
+// road
+S("rect",{x:10,y:332,width:980,height:100,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+S("text",{x:24,y:356,"font-size":"14","font-weight":"700",fill:"#e2e8f0"},svg,"🛣️ Road");
+const rd1=S("text",{x:24,y:380,"font-size":"12",fill:"#8b9ab3"},svg,""),rd2=S("text",{x:24,y:400,"font-size":"12",fill:"#8b9ab3"},svg,""),rd3=S("text",{x:24,y:420,"font-size":"12",fill:"#8b9ab3"},svg,"");
+S("text",{x:520,y:388,"text-anchor":"end","font-size":"18"},svg,"🏪");S("text",{x:975,y:388,"text-anchor":"end","font-size":"18"},svg,"🏭");
+const TR=[0,1,2].map(i=>{const y=356+i*26;S("line",{x1:540,y1:y+6,x2:940,y2:y+6,stroke:"#1c2433","stroke-width":"12","stroke-linecap":"round"},svg);
+  const g=S("g",{},svg);S("text",{y:12,"text-anchor":"middle","font-size":"18"},g,"🚚");const l=S("text",{x:18,y:10,"font-size":"10.5","font-weight":"700"},g,"");return{g,l,x:940}});
+const FLY=Array.from({length:16},()=>({c:S("circle",{r:6,opacity:0},svg),t0:-1e9}));let flyI=0;
+function fly(x0,y0,x1,y1,col){if(reduced)return;const f=FLY[flyI++%FLY.length];Object.assign(f,{x0,y0,x1,y1,t0:performance.now()});f.c.setAttribute("fill",col)}
+
+// ---------- live state
+let sim,speed=5,playing=true,outs=[],nextSurp=Infinity,surp=false,incTimer=0,lastDraw="",snap=false,msg="",msgT=0;
+const UI={size:0,ttl:180,lru:true,coal:false,jit:false};
+function newSim(){outs=[];$("pm").hidden=true;sim=makeSim(UI);snap=true}
+function warm(sec){for(let i=0;i<sec/.1;i++)sim.step(.1);sim.ev=[];snap=true}
+function render(){const s=sim,now=performance.now(),k=reduced||snap?1:.18;
+  // events → flashes and flying dots (at most 10 a frame)
+  s.ev.splice(0,s.ev.length-10);
+  for(const e of s.ev){if(e.slot!=null){const z=SL[e.slot];z.fl=now;z.fc=e.o.stale?"#f87171":"#4ade80";fly(186,88,z.cx,z.cy,z.fc)}
+    else if(e.o)fly(186,88,620,150,"#fbbf24");else if(e.evict!=null){SL[e.evict].fl=now;SL[e.evict].fc="#f87171"}else if(e.fill!=null){SL[e.fill].fl=now;SL[e.fill].fc="#60a5fa"}}
+  s.ev=[];
+  FLY.forEach(f=>{const u=(now-f.t0)/450;if(u<0||u>1){f.c.setAttribute("opacity",0);return}const e=1-(1-u)**2;f.c.setAttribute("cx",f.x0+(f.x1-f.x0)*e);f.c.setAttribute("cy",f.y0+(f.y1-f.y0)*e);f.c.setAttribute("opacity",1-u*.6)});
+  // orders ticker
+  TK.forEach((r,i)=>{const o=s.recent[i];r.g.setAttribute("opacity",o?1:0);if(!o)return;const K=KINDS[o.k];r.c.setAttribute("fill",K.col);r.n.textContent=K.name;
+    const[t,c]=o.hit?(o.stale?["✓ fridge · old","#f87171"]:["✓ fridge","#4ade80"]):o.gone?["✕ walked out","#f87171"]:o.start!=null?["after "+Math.round(o.start-o.arr)+" s","#fbbf24"]:["⏳ truck "+Math.floor(s.t-o.arr)+" s","#fbbf24"];
+    r.st.textContent=t;r.st.setAttribute("fill",c)});
+  // fridge
+  const off=s.t<s.power;fBox.setAttribute("stroke",off?"#f87171":"#60a5fa");
+  fSub.textContent=UI.size?`${UI.size} of ${MAXS} slots · keeps ${ttlTxt(UI.ttl)}${UI.jit?" ±25%":""} · ${UI.lru?"LRU":"random"} out`:"no fridge bought yet";
+  fOff.textContent=off?"⚡ power off · "+Math.ceil(s.power-s.t)+" s":"";
+  SL.forEach((z,i)=>{const f=s.F[i],own=i<UI.size;z.g.setAttribute("opacity",own?1:.3);
+    const fl=Math.max(0,1-(now-z.fl)/600);z.r.setAttribute("stroke",fl>0?z.fc:"#263247");z.r.setAttribute("stroke-width",fl>0?2+2*fl:1.5);
+    if(!f){z.c.setAttribute("opacity",0);z.ch.textContent="";z.n.textContent=own?"empty":"not bought";z.n.setAttribute("fill","#8b9ab3");z.bar.setAttribute("width",0);z.u.textContent=own?"":"$40 / month";return}
+    const K=KINDS[f.k],old=f.v<s.ver[f.k];z.c.setAttribute("opacity",1);z.c.setAttribute("stroke",old?"#f87171":K.col);z.c.setAttribute("fill",old?"#c9a66b":"#f3e2b8");z.ch.textContent=K.ch;
+    z.n.textContent=K.name;z.n.setAttribute("fill","#e2e8f0");const left=Math.max(0,f.exp-s.t);z.bar.setAttribute("width",(56*Math.min(1,left/f.ttl)).toFixed(1));z.bar.setAttribute("fill",left<15?"#fbbf24":"#4ade80");
+    z.u.textContent=old?"⚠ old recipe":"used "+fmtS(s.t-f.used)+" ago";z.u.setAttribute("fill",old?"#f87171":"#8b9ab3")});
+  // cooks
+  const recentHits=s.look.filter(x=>x[1]&&x[0]>s.t-60).length;hitsT.textContent="✓ "+recentHits+" started from the fridge (last min)";
+  WT.forEach((w,i)=>{const o=s.wait[i];w.g.setAttribute("opacity",o?1:0);if(!o)return;const K=KINDS[o.k];w.c.setAttribute("stroke",K.col);w.t.textContent=K.ch;w.w.textContent=Math.floor(s.t-o.arr)+"s"});
+  wMore.textContent=s.wait.length>15?"+"+(s.wait.length-15)+" more waiting":s.wait.length?"":"nobody waiting";wMore.setAttribute("fill",s.wait.length?"#fbbf24":"#4ade80");
+  // warehouse
+  DK.forEach((d,i)=>{const x=s.run[i];d.t.textContent="Dock "+(i+1)+": "+(x?"🚚 "+KINDS[x.k].name+" · "+Math.ceil(x.rem)+" s":"free");d.t.setAttribute("fill",x?"#fbbf24":"#8b9ab3")});
+  qT.textContent=s.q.length?pl(s.q.length,"trip")+" waiting to load":"no queue";qT.setAttribute("fill",s.q.length>3?"#f87171":s.q.length?"#fbbf24":"#4ade80");
+  qI.forEach((e,i)=>e.setAttribute("opacity",i<s.q.length?1:0));
+  const ch=KINDS.filter(K=>s.ver[K.i]>1).map(K=>K.name+": recipe v"+s.ver[K.i]+" (new)");if(s.t<s.newpie)ch.push("Kimchi: new on the menu");if(!ch.length)ch.push("All recipes unchanged");
+  rbT.forEach((t,i)=>{t.textContent=ch[i]||"";t.setAttribute("fill",/new/.test(ch[i]||"")?"#fbbf24":"#cbd5e1")});
+  // road
+  TR.forEach((z,i)=>{const x=s.run[i];let tx=940;if(x)tx=940-400*(1-Math.max(0,x.rem)/x.dur);if(!x||snap)z.x=tx;else z.x+=(tx-z.x)*(k*2>1?1:k*2);
+    z.g.setAttribute("transform",`translate(${z.x.toFixed(1)},${356+i*26})`);z.g.setAttribute("opacity",x?1:0);
+    if(x){z.l.textContent=KINDS[x.k].name+(x.w.length>1?" ×"+x.w.length+" orders":"");z.l.setAttribute("fill",KINDS[x.k].col)}});
+  rd1.textContent=s.tpm()+" trips in the last minute (max 18)";rd1.setAttribute("fill",s.tpm()>=17?"#f87171":"#8b9ab3");
+  rd2.textContent=pl(s.st.dup,"duplicate trip")+" (dough already on its way)";rd2.setAttribute("fill",s.st.dup?"#fbbf24":"#8b9ab3");
+  rd3.textContent=s.t<s.rush[1]&&s.t>=s.rush[0]?"🍽️ dinner rush: 48 orders a minute":"";rd3.setAttribute("fill","#fbbf24");
+  $("clock").textContent="Shop clock "+clk(s.t);snap=false}
+
+// ---------- incidents and postmortems
+const ctx=()=>Object.assign({},UI);
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({},sim.st),maxQ:0,maxW:0,minH:1,ch:false,c0:JSON.stringify(UI)};outs.push(r);return r}
+function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(c){c.go(sim);sim.eff.push({k:c.k,until:sim.t+c.dur});begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+45}
+function draw(){const act=new Set(sim.eff.map(e=>e.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=performance.now();return}fire(pick(pool))}
+function checkOuts(){const s=sim,h=s.hitRate(),w=s.wait.length?s.t-s.wait[0].arr:0;
+  for(const r of outs.slice()){r.maxQ=Math.max(r.maxQ,s.q.length);r.maxW=Math.max(r.maxW,w);if(h!=null&&s.t>r.t0+20)r.minH=Math.min(r.minH,h);if(JSON.stringify(UI)!==r.c0)r.ch=true;
+    if(s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  if(surp&&!s.eff.length&&s.t>=nextSurp)draw()}
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx(),d={};for(const k in st)d[k]=st[k]-p[k];
+  const cost=d.lost*PRICE+d.stale*STALE+d.trips*TRIPC,hr=d.orders?d.hit/d.orders:0;
+  const rows=[["What happened",K.what(r,x)],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.orders,"order")}, ${pct(hr)} found their dough in the fridge · ${pl(d.trips,"truck trip")} · longest wait ${fmtS(r.maxW)} · ${pl(d.lost,"customer")} walked out · ${pl(d.stale,"pizza")} on an old recipe · ${money(cost)} lost and spent (illustrative).${r.ch?" The setup was changed during the incident, so this mixes setups.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
+    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · "+(x.size?pl(x.size,"slot")+", keeps "+ttlTxt(x.ttl)+(x.coal?" · one cook fetches":"")+(x.jit?" · staggered":""):"no fridge");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Power fails, recipes change and fashions shift; nobody did anything wrong. The question is how the fridge was set up to cope.",dl);
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=sim,st=s.st,parts=[],h=s.hitRate(),aw=s.avgWait(),tp=s.tpm();
+  if(!UI.size)parts.push(`There's no fridge, so every order sends a truck to the warehouse: about ${Math.round(s.rate())} a minute, but it can send at most 18 (3 trucks, 10 s each). Every customer waits at least 10 s, and the queue of trips keeps growing${s.wait.length?`: ${s.wait.length} orders are waiting for dough now`:""}.`);
+  else if(s.t<s.power)parts.push(`Power cut: the fridge is empty and can't keep anything for ${Math.ceil(s.power-s.t)} more s. Every order is a miss and goes to the warehouse: a cold cache.`);
+  else{parts.push(`Each order looks in the fridge first. A hit (green) starts at once; a miss (amber) waits for a truck, then a copy goes into the fridge for the next order. Hit rate over the last 2 minutes: ${pct(h)}, so the warehouse makes ${tp} trips a minute instead of about ${Math.round(s.rate())}.`);
+    if(h!=null&&h<.5&&s.power&&s.t-s.power<120)parts.push("The fridge is warming up after the power cut: each miss leaves a copy, so the hit rate climbs.");
+    const full=s.F.slice(0,UI.size).every(Boolean);if(full&&st.evict)parts.push(`The fridge is full, so each new kind pushes out ${UI.lru?"the tray used longest ago (LRU)":"a random tray, sometimes a popular one"}: ${pl(st.evict,"tray")} thrown out so far.`)}
+  const old=s.stale();if(old.length){const f=old[0];parts.push(`The warehouse changed the ${KINDS[f.k].name} recipe, but the fridge still has the old dough: stale. It keeps serving it until it goes off in ${fmtS(f.exp-s.t)}, unless you click “Throw out old-recipe dough”. ${pl(st.stale,"pizza")} on the old recipe so far.`)}
+  else if(s.ver.some(v=>v>1)&&st.stale)parts.push(`The old-recipe dough is gone, so new trays come with the new recipe (${pl(st.stale,"pizza")} went out on the old one).`);
+  const rush=s.t>=s.rush[0]&&s.t<s.rush[1];
+  if(s.t<s.rush[0])parts.push(`Every tray was stocked at the same moment, so all of them go off together in ${Math.ceil(s.rush[0]-s.t)} s, just as the dinner rush starts.`);
+  else if(rush)parts.push(`Dinner rush: 48 orders a minute. `+(UI.coal?"Misses for dough that's already on its way wait for that truck, so there's one truck per kind.":`Every cook who misses sends their own truck, even for dough that's already on its way (${pl(st.dup,"duplicate trip")}): a stampede.`));
+  if(s.t<s.newpie)parts.push(`Kimchi is a third of all orders now${s.find(8)>=0?" and has a tray: it's the most used dough, so LRU keeps it":" and isn't in the fridge yet"}.`);
+  if(UI.size&&s.q.length>3&&!rush)parts.push(`${s.q.length} trips are queued at the warehouse, so every miss waits longer than 10 s.`);
+  let t=parts.join(" ");if(msg&&performance.now()-msgT<5000)t=msg+" "+t;$("caption").textContent=t;
+  const ic=$("ichip");if(s.eff.length||old.length){ic.hidden=false;ic.className="chip "+(s.wait.length>15||s.t<s.power?"over":"cap");ic.textContent=s.t<s.power?"Power cut":old.length?"Old recipe in fridge":"Incident"}else ic.hidden=true;
+  $("sH").textContent=pct(h);$("sH").style.color=h==null?"":h>=.7?"var(--acc)":h>=.4?"var(--amber)":"var(--red)";$("sHb").textContent=`${s.look.filter(x=>x[1]).length} hits · ${s.look.filter(x=>!x[1]).length} misses`;
+  $("sW").textContent=fmtS(aw);$("sW").style.color=aw==null?"":aw<4?"var(--acc)":aw<10?"var(--amber)":"var(--red)";$("sWb").textContent="hits wait 0 s · "+s.wait.length+" waiting now";
+  $("sT").textContent=tp;$("sT").style.color=tp>=17?"var(--red)":tp>=10?"var(--amber)":"var(--acc)";$("sTb").textContent="warehouse max 18 · "+pl(st.dup,"duplicate");
+  $("sM").textContent=money(s.cost());$("sMb").textContent=`walkouts ${money(st.lost*PRICE)} · old recipe ${money(st.stale*STALE)} · trips ${money(st.trips*TRIPC)}`;
+  $("sF").textContent=money(UI.size*SLOT)+"/mo";$("sFb").textContent=UI.size?pl(UI.size,"slot")+" × $40 · guards $0":"no fridge"}
+
+// ---------- controls
+function syncUI(){$("size").value=UI.size;$("sizeO").textContent=pl(UI.size,"slot")+" · $"+UI.size*SLOT+"/mo";
+  document.querySelectorAll("[data-ttl]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.ttl===UI.ttl));
+  document.querySelectorAll("[data-ev]").forEach(b=>b.setAttribute("aria-pressed",(b.dataset.ev==="1")===UI.lru));
+  document.querySelectorAll("[data-g]").forEach(b=>b.setAttribute("aria-pressed",!!UI[b.dataset.g]))}
+$("size").oninput=()=>{UI.size=+$("size").value;sim.setSize(UI.size);syncUI();explain()};
+document.querySelectorAll("[data-ttl]").forEach(b=>b.onclick=()=>{UI.ttl=+b.dataset.ttl;sim.F.forEach(f=>{if(f){f.ttl=UI.ttl;f.exp=Math.min(f.exp,sim.t+UI.ttl)}});syncUI();explain()});
+document.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>{UI.lru=b.dataset.ev==="1";syncUI();explain()});
+document.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{const g=b.dataset.g;UI[g]=!UI[g];syncUI();explain()});
+$("inval").onclick=()=>{const n=sim.invalidate();msg=n?`Threw out ${pl(n,"old-recipe tray")}. The next order of that kind misses once and brings back the new recipe.`:"Nothing to throw out: every tray matches the warehouse's recipe book.";msgT=performance.now();explain()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=!surp;$("surp").setAttribute("aria-pressed",surp);nextSurp=sim.t+8;explain()};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"No fridge",d:"Every order sends a truck to the warehouse for its dough.",try:"Watch every order turn amber (⏳ truck) and pile up under Cooks. The warehouse can send 18 trips a minute, but 24 orders a minute arrive, so its queue and the average wait keep growing.",c:{size:0},warm:60},
+ {t:"A small fridge",d:"4 slots. Look in the fridge first; on a miss, fetch and keep a copy.",try:"Watch the first orders miss, then Margherita and Pepperoni flash green as hits. The hit rate climbs to about two thirds and warehouse trips fall from the maximum 18 to about 8 a minute.",c:{size:4},warm:5},
+ {t:"Fridge full: who goes?",d:"Same fridge, and every slot is taken. Rare kinds still arrive.",try:"Watch a rare kind (Truffle, Spicy) push out the tray used longest ago (LRU). Click “A random tray”: sometimes Margherita or Pepperoni gets thrown out, and over a couple of minutes the hit rate drops a few points. Then drag Fridge size to 6: the hit rate rises past 80%, and so does the cost.",c:{size:4},warm:240},
+ {t:"The recipe changes",d:"5 slots, dough keeps for 10 min. The warehouse changes the Margherita recipe.",try:"Watch the Margherita tray turn ⚠ old recipe and “old recipe” money climb with every Margherita. Click 🧹 Throw out old-recipe dough: the next Margherita misses once and comes back new.",c:{size:5,ttl:600},warm:120,inc:"recipe"},
+ {t:"Power cut",d:"5 slots, keeps 3 min. The fridge empties and is off for a minute.",try:"Watch every order go amber, trucks fill the road and the warehouse queue grow (a cold cache). When the power is back, watch the fridge refill and the hit rate climb again (warm-up).",c:{size:5},warm:180,inc:"power"},
+ {t:"Everything expires at once",d:"Every tray was stocked at the same moment and goes off together, right at the dinner rush.",try:"Watch all the timers hit zero together and duplicate trips pile up. Turn on both Stampede guards, click this step again, and compare duplicate trips and the longest wait in the postmortem.",c:{size:5},warm:120,inc:"batch",keep:1}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));
+    Object.assign(UI,{size:0,ttl:180,lru:true},st.keep?{}:{coal:false,jit:false},st.c);syncUI();newSim();warm(st.warm);
+    if(st.inc)fire(DECK.find(c=>c.k===st.inc));
+    surp=false;$("surp").setAttribute("aria-pressed",false);playing=true;$("play").textContent="❚❚ Pause";msg="";explain()}});
+syncUI();newSim();warm(60);
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  render();if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+window.__lab={makeSim,DECK,UI,sim:()=>sim,fire:k=>fire(DECK.find(c=>c.k===k)),post:()=>{for(const r of outs.slice()){outs.splice(outs.indexOf(r),1);postmortem(r)}},explain};
+// ---- picture guide: play each picture when it scrolls into view, replay on demand
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+}
+</script>
+</body></html>

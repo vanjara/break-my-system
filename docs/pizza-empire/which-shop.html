@@ -35,6 +35,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 .pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
 @media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
 .lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
 .vis{overflow-x:auto;border-radius:10px}
 @media(max-width:600px){#map{min-width:700px}}
@@ -169,7 +170,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="card"><div class="tag">In software</div><p>A <b>load balancer</b> spreads requests over servers: <b>L4</b> by connection (IP and port), <b>L7</b> by reading the request (URL, headers). Rules: <b>round robin</b>, <b>random</b>, <b>least connections / least outstanding requests</b>, <b>weighted</b>; <b>session affinity</b> or <b>consistent hashing</b> keep a user on one server. <b>Active health checks</b> probe on an interval with fail/pass <b>thresholds</b> (too eager and they <b>flap</b>); <b>passive</b> ones (<b>outlier detection</b>) watch real responses. <b>Readiness</b> means “send me traffic”, <b>liveness</b> “I'm not stuck”. A <b>gray failure</b> passes shallow checks. Run <b>redundant load balancers</b>.</p></div>
   <div class="card"><div class="tag">Remember</div><p>Spread work by how much each server can really do, check health often, and never trust a single dispatcher.</p></div>
 </section>
-<nav class="pn"><a href="charged-twice.html">← Lesson 7: Charged twice</a><a href="index.html">All lessons →</a></nav>
+<nav class="pn"><a href="charged-twice.html">← Lesson 7: Charged twice</a><a href="one-menu.html">Next: Two shops, one menu →</a></nav>
 </main>
 
 <script>"use strict";

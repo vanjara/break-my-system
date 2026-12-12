@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Part-time staff · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza-shop day: orders a minute against cook capacity, shaded where cooks are paid but idle and where customers wait, above a kitchen of part-time cooks walking in and going home and a wage meter. Switch between fixed, scheduled and reactive staffing, tune arrival delay, line threshold and min/max cooks, and draw incidents with blameless postmortems. Teaches autoscaling and cost: cold starts, cooldowns and flapping, quotas, cost per request, reserved, on-demand and spot capacity.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
+[hidden]{display:none!important}.lab>*{min-width:0}.stage{position:relative}.toolbar .grp{flex-wrap:wrap}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:680px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}
+.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1.2s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.draw{stroke-dashoffset:0}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+input[type=range]{width:200px}.row output{font-weight:700;font-variant-numeric:tabular-nums;min-width:90px}
+.cmp{margin-top:16px}.cmp h2{font-size:1.05rem}.cr{display:grid;grid-template-columns:180px minmax(0,1fr) 290px;gap:4px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}
+.cr .bt{height:12px;background:var(--panel2);border-radius:6px;overflow:hidden}.cr .bt i{display:block;height:100%;background:var(--blue);border-radius:6px;transition:width .5s}
+.cr .x{color:var(--mute);font-variant-numeric:tabular-nums}.cr .x b{color:var(--text)}.cr .x em{font-style:normal;color:var(--red)}
+@media(max-width:700px){.cr{grid-template-columns:1fr}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 13 · Autoscaling</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 13 · Act 4 · The franchise</div><h1>Part-time staff</h1>
+<p class="lede">Orders swing through the day: a quiet morning, a lunch bump, then a big dinner peak. Pay enough cooks for the peak all day and most of them stand around; staff for the average and dinner turns into a long, angry line. Part-time cooks can be called in when it gets busy, but they take a while to arrive.</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · Busy hours, quiet hours <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Orders rise for lunch and far higher for dinner. A flat two-cook line sits at the average: red above it at dinner, amber below it the rest of the day.">
+   <defs><clipPath id="c1a"><rect x="0" y="0" width="360" height="123"/></clipPath><clipPath id="c1b"><rect x="0" y="123" width="360" height="40"/></clipPath></defs>
+   <g class="hl" style="--d:1.2s"><rect x="20" y="123" width="320" height="37" fill="#fbbf24" fill-opacity=".35" clip-path="url(#c1b)"/>
+   <path d="M20 145 C50 145 70 105 93 105 C116 105 120 143 145 143 C185 143 230 50 267 50 C300 50 320 144 340 144 V160 H20Z" fill="#0e141f" clip-path="url(#c1b)"/>
+   <path d="M20 145 C50 145 70 105 93 105 C116 105 120 143 145 143 C185 143 230 50 267 50 C300 50 320 144 340 144 V160 H20Z" fill="#f87171" fill-opacity=".45" clip-path="url(#c1a)"/></g>
+   <line x1="20" y1="160" x2="340" y2="160" stroke="#263247"/>
+   <path class="draw" style="--d:.1s" d="M20 145 C50 145 70 105 93 105 C116 105 120 143 145 143 C185 143 230 50 267 50 C300 50 320 144 340 144" stroke="#60a5fa" stroke-width="2.5" fill="none"/>
+   <path class="draw" style="--d:.8s" d="M20 123 H340" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+   <g font-size="10" fill="#8b9ab3" text-anchor="middle"><text x="20" y="174">10:00</text><text x="93" y="174">lunch</text><text x="267" y="174">dinner</text><text x="340" y="174">22:00</text></g>
+   <text x="24" y="24" font-size="11" fill="#60a5fa">blue: orders a minute (demand)</text><text x="24" y="38" font-size="11" fill="#4ade80">green: 2 cooks × 6 a minute (capacity)</text>
+   <text class="hl" style="--d:1.5s" x="267" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#f87171">waiting / walking out</text>
+   <text class="hl" style="--d:1.8s" x="150" y="137" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fbbf24">paid, nothing to make</text>
+  </svg>
+  <p class="def"><b>Demand</b> is how many orders arrive a minute; <b>capacity</b> is how many the kitchen can make (each cook 6 a minute, as in <a href="bottlenecks.html">lesson 1</a>). Capacity above demand is <b>idle capacity</b>: paid for, unused. Demand above capacity is <b>unmet demand</b>: a growing line, then people leave. A little spare kept on purpose is <b>headroom</b>.</p>
+  <p class="ex"><b>Example:</b> 2 cooks make 12 pizzas a minute, about the day's average. At 3 pm only 5 orders a minute come and the cooks wait; at 7 pm 36 come and the line explodes.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Calling in help takes time <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Orders climb. Each call brings a cook 20 minutes later, lifting capacity one step; red wedges of waiting customers in between.">
+   <line x1="30" y1="160" x2="340" y2="160" stroke="#263247"/>
+   <path class="draw" style="--d:.1s" d="M30 150 L340 40" stroke="#60a5fa" stroke-width="2.5" fill="none"/>
+   <path class="draw" style="--d:.5s" d="M30 140 H170 V100 H260 V60 H340" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+   <g class="hl" style="--d:1.4s" fill="#f87171" fill-opacity=".5"><path d="M58 140 L170 100.3 V140Z"/><path d="M171 100 L260 68.4 V100Z"/><path d="M286 60 L340 40 V60Z"/></g>
+   <g class="hl" style="--d:1s"><text x="90" y="168" font-size="13" text-anchor="middle">📞</text><path d="M100 164 H166" stroke="#fbbf24" stroke-dasharray="3 3"/><text x="133" y="182" text-anchor="middle" font-size="10" fill="#fbbf24">20 min on the way</text>
+   <text x="170" y="94" font-size="14" text-anchor="middle">🧑‍🍳</text><text x="196" y="168" font-size="13" text-anchor="middle">📞</text><text x="260" y="54" font-size="14" text-anchor="middle">🧑‍🍳</text></g>
+   <text x="34" y="24" font-size="11" fill="#e2e8f0">Call one in when the line gets long…</text>
+   <text class="hl" style="--d:1.8s" x="34" y="40" font-size="11" fill="#f87171">…red: the line while help is on the way</text>
+  </svg>
+  <p class="def">Adding cooks when it's busy is <b>scaling out</b>; sending them home when it's quiet is <b>scaling in</b>; doing it by rule, without the owner deciding each time, is <b>autoscaling</b>. A called cook takes time to arrive: the <b>arrival delay</b>, in software a <b>cold start</b>. Three kinds of staff: <b>full-time</b> ($25/h, booked all day), <b>part-time</b> ($30/h, paid from the call, at least 1 hour) and <b>students</b> ($15/h, but may leave mid-shift).</p>
+  <p class="ex"><b>Example:</b> at 17:40 the line passes 10 orders, so the shop calls a part-timer. She's paid from the call, but only cooks from 18:00. Meanwhile dinner keeps climbing.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · By the clock or by the line <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Left: cooks booked by the clock stay ahead of the orders. Right: cooks called by the line come a step late, leaving red wedges.">
+   <g font-size="11.5" font-weight="700"><text x="15" y="24" fill="#e2e8f0">📅 By the clock</text><text x="190" y="24" fill="#e2e8f0">📏 By the line</text></g>
+   <line x1="180" y1="36" x2="180" y2="176" stroke="#263247"/>
+   <path class="draw" style="--d:.1s" d="M15 140 L170 60" stroke="#60a5fa" stroke-width="2.5" fill="none"/><path class="draw" style="--d:.1s" d="M190 140 L345 60" stroke="#60a5fa" stroke-width="2.5" fill="none"/>
+   <path class="draw" style="--d:.6s" d="M15 125 H40 V95 H85 V55 H170" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+   <path class="draw" style="--d:.6s" d="M190 130 H235 V100 H280 V70 H345" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+   <g class="hl" style="--d:1.4s" fill="#f87171" fill-opacity=".5"><path d="M209 130 L235 116.8 V130Z"/><path d="M267.5 100 L280 93.5 V100Z"/><path d="M325.6 70 L345 60 V70Z"/></g>
+   <text class="hl" style="--d:1.6s" x="92" y="160" text-anchor="middle" font-size="10.5" fill="#4ade80">ahead of the known rush</text>
+   <text class="hl" style="--d:1.6s" x="267" y="160" text-anchor="middle" font-size="10.5" fill="#f87171">always a step behind</text>
+   <text class="hl" style="--d:1.9s" x="92" y="174" text-anchor="middle" font-size="10" fill="#8b9ab3">blind to surprises</text><text class="hl" style="--d:1.9s" x="267" y="174" text-anchor="middle" font-size="10" fill="#8b9ab3">but sees any rush</text>
+  </svg>
+  <p class="def"><b>Scheduled scaling</b> books extra cooks by the clock, before a rush you know is coming. <b>Reactive scaling</b> watches a number, here the line of waiting orders, and calls one in when it passes a limit (the <b>line threshold</b>): a threshold rule. <b>Target tracking</b> is the smoother version: it keeps a number, such as the wait, near a set target by adding and removing cooks. Doing both covers the known rush and the surprise.</p>
+  <p class="ex"><b>Example:</b> dinner always starts around 17:30, so book 2 part-timers for 17:00. If a football crowd turns up at 14:00, only the line rule notices.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · Too twitchy, and limits <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 190" role="img" aria-label="Top: with a hair trigger, cooks are called and sent home again and again. Bottom: with a cooldown, one change then a pause. Between 2 and 8 cooks.">
+   <text x="14" y="22" font-size="11.5" font-weight="700" fill="#f87171">Hair trigger: flapping</text>
+   <path class="draw" style="--d:.1s" d="M14 80 H40 V50 H70 V80 H100 V50 H130 V80 H160 V50 H190 V80 H220 V50 H250 V80" stroke="#f87171" stroke-width="2.5" fill="none"/>
+   <g class="hl" style="--d:1s" font-size="11" text-anchor="middle"><text x="40" y="44">📞</text><text x="70" y="96">🏠</text><text x="100" y="44">📞</text><text x="130" y="96">🏠</text><text x="160" y="44">📞</text><text x="190" y="96">🏠</text><text x="220" y="44">📞</text></g>
+   <text class="hl" style="--d:1.3s" x="262" y="62" font-size="10.5" fill="#fbbf24">4 calls,</text><text class="hl" style="--d:1.3s" x="262" y="76" font-size="10.5" fill="#fbbf24">4 hours paid</text>
+   <line x1="10" y1="108" x2="350" y2="108" stroke="#263247"/>
+   <text x="14" y="128" font-size="11.5" font-weight="700" fill="#4ade80">With a cooldown</text>
+   <path class="draw" style="--d:1.6s" d="M14 168 H40 V145 H250" stroke="#4ade80" stroke-width="2.5" fill="none"/>
+   <rect class="hl" style="--d:2s" x="42" y="150" width="70" height="10" rx="5" fill="#60a5fa" fill-opacity=".4"/><text class="hl" style="--d:2s" x="77" y="182" text-anchor="middle" font-size="10" fill="#60a5fa">wait 10 min</text>
+   <text class="hl" style="--d:2.3s" x="262" y="150" font-size="10.5" fill="#cbd5e1">min 2 · max 8</text><text class="hl" style="--d:2.3s" x="262" y="164" font-size="10.5" fill="#cbd5e1">cooks</text>
+  </svg>
+  <p class="def">A rule that calls a cook the moment one order waits, and sends them home after two quiet minutes, keeps swinging: <b>flapping</b>. The fix is a <b>cooldown</b> (wait after each change) and a wide gap between “call” and “send home”. <b>Min and max cooks</b> keep the rule in bounds, and the agency only has so many part-timers to send: a <b>quota</b>.</p>
+  <p class="ex"><b>Example:</b> a part-timer arrives, the line clears, she's sent home after 2 minutes, the line grows, she's called back. Four calls in an hour, each paid for a full hour.</p>
+ </div>
+</div></section>
+
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button data-sp="8">8×</button><button id="restart">↺ Restart day</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Day 1 · 10:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 440" role="img" aria-label="Top: one day, 10:00 to 22:00: orders a minute (blue) against capacity (green), amber where cooks are paid but idle, red where orders wait; teal blocks are booked part-timers. Bottom: the kitchen now, cooks arriving and leaving, the line and the wage meter."></svg></div></div>
+    <p class="note">Times are sped up: a 12-hour day runs in 2 minutes at 1×. Cooks prep a pizza in 10 s (6 a minute), and there are always enough ovens, so we only watch cooks.</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="Staffing strategy" id="strats"><span class="lbl">Strategy</span></div>
+      <div class="row"><span class="lbl">Arrival delay</span><input type="range" id="delay" min="5" max="60" step="5" aria-label="Part-timer arrival delay in minutes"><output id="delayO"></output></div>
+      <div class="row"><span class="lbl">Call one when the line is longer than</span><input type="range" id="thr" min="2" max="40" step="1" aria-label="Line threshold in orders"><output id="thrO"></output></div>
+      <div class="row"><span class="lbl">Min cooks (full-time)</span><input type="range" id="min" min="1" max="6" step="1" aria-label="Minimum cooks"><output id="minO"></output></div>
+      <div class="row"><span class="lbl">Max cooks</span><input type="range" id="max" min="2" max="10" step="1" aria-label="Maximum cooks"><output id="maxO"></output></div>
+      <div class="row"><span class="lbl">Part-timers are</span><button class="pol" data-stu="0">Part-time cooks<small>$30/h · paid from the call · 1-hour minimum</small></button><button class="pol" data-stu="1">Students<small>$15/h · may leave mid-shift</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws the next about 45 s (at 1×) after the last one ends</span></div>
+      <p class="note">Sliders change the part-timer strategies; “Fixed” is always 2 or 6 full-time. Anyone facing a wait over 6 min walks out (a lost $15 sale); 2+ min counts as slow. Money is illustrative; $/month = one ordinary day × 30.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Wages today</span><strong id="sW">$0</strong><small id="sWb"></small></div>
+  <div class="stat"><span>Idle cook-hours today (paid, nothing to make)</span><strong id="sI">0</strong><small id="sIb"></small></div>
+  <div class="stat"><span>Walked out · served slowly (today)</span><strong id="sL">0 · 0</strong><small id="sLb"></small></div>
+  <div class="stat"><span>Cost per pizza (wages ÷ pizzas served)</span><strong id="sC">—</strong><small id="sCb"></small></div>
+  <div class="stat"><span>Lost sales today (walkouts × $15)</span><strong id="sM" style="color:var(--red)">$0</strong><small id="sMb"></small></div>
+</section>
+<section class="card cmp"><h2>The same ordinary day, five ways</h2><p class="note">A full day with no incidents, using your sliders. Bar = wages per day. Illustrative numbers.</p><div id="cmp"></div></section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>Orders swing through the day. A fixed crew is either too big most of the day or too small at dinner. The shop keeps a small full-time crew for the quiet hours, books part-timers before the dinner it knows is coming, and calls more when the line grows. Help takes time to arrive, so it calls early, waits a bit between changes, and never goes below or above set limits.</p></div>
+  <div class="card"><div class="tag">In software</div><p><b>Horizontal autoscaling</b> adds and removes servers or pods (an AWS Auto Scaling group, Kubernetes HPA). New ones need a <b>scale-out delay</b>: boot, pull the image, warm up (<b>cold start</b>). <b>Scheduled scaling</b> follows the calendar; <b>reactive</b> rules use thresholds (step scaling) or <b>target tracking</b> on queue length or CPU. <b>Cooldowns</b> and stabilization windows stop <b>flapping</b>. <b>Min/max</b> limits and account <b>quotas</b> cap it; <b>headroom</b> covers the lag. Compare by <b>cost per request</b>. Capacity comes as <b>reserved</b> (full-time: cheaper, committed), <b>on-demand</b> (part-time: pay as you go) and <b>spot</b> (students: cheapest, can be taken back mid-shift).</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Pay for the baseline, scale for the peaks, and start scaling before you need it.</p></div>
+</section>
+<nav class="pn"><a href="premade-dough.html">← Lesson 12: Pre-made dough</a><a href="central-kitchen.html">Next: Central kitchen or local? →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+const DAY=720,DT=.1,RATE=6,FTW=25,PTW=30,STW=15,PRICE=15,WALK=6,SLOW=2,MINPAY=60,COOL=10,IDLE=15,MAXC=10;
+const gs=(t,m,w)=>Math.exp(-(((t-m)/w)**2)/2);
+const fc=t=>5+13*gs(t,165,36)+31*gs(t,555,54);
+function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pois(l,R){const L=Math.exp(-l);let k=0,p=1;do{k++;p*=R()}while(p>L);return k-1}
+const hhmm=t=>{const m=Math.round(600+t);return Math.floor(m/60)+":"+String(m%60).padStart(2,"0")};
+function plan(c){return Array.from({length:12},(_,h)=>{let m=0;for(let t=h*60;t<=h*60+60;t+=5)m=Math.max(m,fc(t));return Math.max(0,Math.min(c.max,Math.ceil(m*1.1/RATE))-c.min)})}
+// ---------- simulation (no drawing in here). Time t = shop minutes since 10:00.
+function makeSim(c,seed){const R=rng(seed||1);
+  const s={t:0,L:0,ema:fc(0),staff:[],hist:[],fx:{},ans:9,coolT:0,idleT:0,done:false,maxL:0,
+    st:{orders:0,served:0,lost:0,slow:0,wages:0,ftw:0,ptw:0,idle:0,calls:0,home:0,noans:0,quit:0}};
+  let id=0,lastMin=-1;
+  const act=k=>{const f=s.fx[k];return f&&s.t>=f[0]&&s.t<f[1]};s.act=act;
+  s.base=()=>c.strat==="avg"?2:c.strat==="peak"?6:Math.min(c.min,c.max);
+  s.live=()=>s.staff.filter(p=>p.gone==null);
+  s.work=()=>s.live().filter(p=>p.arr<=s.t);
+  s.cooks=()=>s.base()+s.work().length;
+  s.dem=t=>{let d=fc(t);if(act("rush"))d+=20;if(act("rain"))d*=.4;return d};
+  s.delay=()=>c.delay*(act("slow")?2:1);
+  function call(src){if(act("quota")){if(s.ans<1){s.st.noans++;return false}s.ans--}
+    s.staff.push({id:++id,src,stu:c.stu,called:s.t,arr:s.t+s.delay(),paid:0,gone:null});s.st.calls++;return true}
+  function leave(p,why){p.gone=s.t;p.why=why;if(!p.stu&&p.paid<MINPAY){const x=(MINPAY-p.paid)*PTW/60;s.st.wages+=x;s.st.ptw+=x;p.paid=MINPAY}if(why==="quit")s.st.quit++;else s.st.home++}
+  s.leave=leave;
+  function decide(){const t=s.t,P=plan(c),want=u=>u>=DAY?0:P[Math.floor(u/60)];
+    if(c.strat==="sch"||c.strat==="both"){const sc=s.live().filter(p=>p.src==="s"),ws=sc.filter(p=>p.arr<=t);
+      if(sc.length<want(t+c.delay))call("s");
+      const ex=Math.min(ws.length-want(t),sc.length-want(t+c.delay));for(let i=0;i<ex;i++)leave(ws[i],"home")}
+    if(c.strat==="re"||c.strat==="both"){const fl=act("flap"),thr=fl?1:c.thr,cool=fl?0:COOL,lim=fl?2:IDLE;
+      if(s.L>thr*(1+(fl?0:s.live().filter(p=>p.arr>t).length))&&t>=s.coolT&&s.base()+s.live().length<c.max){if(call("r"))s.coolT=t+cool}
+      const W=s.work(),wc=s.base()+W.length;
+      if(s.L<1&&s.ema<=(wc-1)*RATE*.85)s.idleT++;else s.idleT=0;
+      if(s.idleT>=lim){const p=W.find(p=>p.src==="r"&&(fl||p.stu||p.paid>=MINPAY));if(p){leave(p,"home");s.idleT=0;s.coolT=Math.max(s.coolT,t+cool)}}}}
+  s.step=dt=>{if(s.done)return;s.t=Math.min(DAY,s.t+dt);const t=s.t,st=s.st;
+    const n=pois(s.dem(t)*dt,R),cap=s.cooks()*RATE;
+    for(let i=0;i<n;i++){st.orders++;const w=cap?s.L/cap:1e9;if(w>WALK)st.lost++;else{s.L++;if(w>SLOW)st.slow++}}
+    const sv=Math.min(s.L,cap*dt);s.L-=sv;st.served+=sv;st.idle+=(cap*dt-sv)/RATE;s.maxL=Math.max(s.maxL,s.L);
+    s.ema+=(n/dt-s.ema)*dt/5;
+    const fw=s.base()*FTW/60*dt;st.wages+=fw;st.ftw+=fw;
+    for(const p of s.live()){const x=(p.stu?STW:PTW)/60*dt;st.wages+=x;st.ptw+=x;p.paid+=dt;
+      if(p.stu&&p.arr<=t&&R()<.5*dt/60)leave(p,"quit")}
+    const m=Math.floor(t+1e-9);if(m!==lastMin){lastMin=m;decide();s.hist.push([t,s.ema,s.cooks()*RATE,s.L,s.live().length-s.work().length])}
+    if(t>=DAY){s.live().forEach(p=>leave(p,"home"));s.done=true}};
+  s.run=u=>{while(s.t<u-1e-9&&!s.done)s.step(Math.min(DT,u-s.t))};
+  return s}
+function runDay(c,seed){const s=makeSim(c,seed);s.run(DAY);return s.st}
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const pl=(n,w)=>n+" "+w+(n===1?"":"s");
+const STRATS=[["avg","Fixed for the average","2 full-time all day"],["peak","Fixed for the peak","6 full-time all day"],["sch","Scheduled","part-timers booked before lunch and dinner"],["re","Reactive","call one when the line is long"],["both","Scheduled + reactive","book the known, react to the rest"]];
+const SN=Object.fromEntries(STRATS.map(([k,n])=>[k,n]));
+const UI={strat:"avg",delay:20,thr:10,min:2,max:8,stu:false};
+
+// ---------- incident cards and postmortem text (x = setup when written)
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const DECK=[
+ {k:"rush",ic:"🏟️",t:"Surprise rush",d:"The football match just ended: 20 extra orders a minute for 40 minutes. It's on no schedule.",dur:40},
+ {k:"quota",ic:"📵",t:"Part-timers don't answer",d:"For the next 3 hours only one more part-timer picks up the phone. Everyone else is busy.",dur:180,go:s=>{s.ans=1}},
+ {k:"flap",ic:"🎚️",t:"Rules too tight",d:"A new manager calls a cook when even 1 order waits, sends one home after 2 quiet minutes, and drops the cooldown, for 2 hours.",dur:120},
+ {k:"slow",ic:"🚧",t:"Slow arrival day",d:"Roadworks: for the next 3 hours part-timers take twice as long to arrive.",dur:180},
+ {k:"rain",ic:"🌧️",t:"Rain cancels dinner",d:"A storm: orders drop to 40% for the next 4 hours. Booked part-timers still come, and get paid.",dur:240}];
+const scales=x=>x.strat!=="avg"&&x.strat!=="peak",reacts=x=>x.strat==="re"||x.strat==="both",books=x=>x.strat==="sch"||x.strat==="both";
+const KIND={
+ rush:{what:()=>"A football crowd added 20 orders a minute for 40 minutes, on no schedule.",
+  root:(x,d,r)=>reacts(x)?`The line passed ${x.thr}, so cooks were called (${pl(d.calls,"call")}), but each took ${x.delay} min to arrive. Meanwhile the line reached ${Math.round(r.maxL)}.`:x.strat==="peak"?"Six cooks all day had spare capacity, so the idle cooks absorbed it.":x.strat==="sch"?"The schedule only knows the usual day and nobody watched the line, so nobody was called.":"Two cooks all day, and no way to add more.",
+  prev:x=>reacts(x)?"Keep some headroom for the first minutes, call earlier (a lower threshold), and shorten the arrival delay (a cook on standby).":"A line rule on top of the plan, so an unplanned rush still gets help.",
+  sw:"Reactive scaling lags by the scale-out delay. Teams keep headroom (a target well below 100% busy), keep warm pools of pre-started instances, and scale on a leading signal such as queue length."},
+ quota:{what:()=>"For 3 hours only one more part-timer answered the phone.",
+  root:(x,d)=>!scales(x)?"This strategy never calls anyone, so the limit didn't matter.":d.noans?`The rules wanted more cooks, but ${d.noans} calls went unanswered: the pool ran out (a quota), so capacity stayed put while demand didn't.`:"The rules never needed more than one extra cook here, so the limit didn't bite.",
+  prev:()=>"Know your limits before the rush: agree guaranteed part-timers with the agency, and keep enough full-time cooks for the minimum you can't do without.",
+  sw:"Quotas and capacity limits: cloud accounts have service quotas (such as vCPUs per region), and a zone can run short of an instance type. Raise quotas before big events, reserve capacity, allow several instance types and zones."},
+ flap:{what:()=>"For 2 hours a cook was called when 1 order waited and sent home after 2 quiet minutes, with no cooldown.",
+  root:(x,d)=>reacts(x)&&d.calls<4?"The line rarely built up in this window, so the tight rules did little harm this time; on a busier stretch they flap.":reacts(x)?`The rule kept reversing itself: ${pl(d.calls,"call")} and ${d.home} sent home in this window. Every call was paid from the call and for at least an hour.`:"This strategy has no line rule, so the tight settings changed nothing.",
+  prev:()=>"A cooldown after each change, a wide gap between “call” (line over 10) and “send home” (15 quiet minutes), and keep a part-timer for the hour you pay for anyway.",
+  sw:"Flapping (thrashing). Cooldowns, stabilization windows (Kubernetes HPA waits 5 minutes by default before scaling down) and separate scale-out and scale-in thresholds prevent it."},
+ slow:{what:()=>"For 3 hours part-timers took twice as long to arrive.",
+  root:(x,d,r)=>!scales(x)?"This strategy never calls anyone, so arrival time didn't matter.":`Cooks arrived after ${x.delay*2} min, not ${x.delay}.`+(books(x)?" The schedule planned for the normal delay, so booked cooks were late too.":"")+` The line reached ${Math.round(r.maxL)}.`,
+  prev:()=>"Start earlier: book further ahead, lower the line threshold, and keep a little headroom.",
+  sw:"Slow cold starts: big images, slow boot scripts or scarce capacity stretch scale-out. Smaller images, pre-built machine images, warm pools and predictive scaling shorten or hide it."},
+ rain:{what:()=>"A storm cut orders to 40% for 4 hours.",
+  root:(x,d)=>books(x)?`The schedule follows the clock, not the orders: booked part-timers came for a dinner that didn't happen (${Math.round(d.idle/60)} idle cook-hours).`:reacts(x)?"The line never grew, so nobody was called: reactive scaling saved the wages.":`Fixed staff: ${Math.round(d.idle/60)} cook-hours paid with nothing to make.`,
+  prev:x=>books(x)?"Cancel shifts when the forecast changes, and let a scale-in rule send extras home.":"Nothing much: with line rules, quiet hours cost little.",
+  sw:"Scheduled scaling follows the calendar, not the load. Pair it with a reactive rule so capacity also scales in when demand doesn't come."},
+ day:{what:(x,d,r)=>`Orders passed capacity on and off from ${r.a} to ${r.b}, worst at dinner.`,
+  root:x=>x.strat==="avg"?"Two cooks match the day's average, but the average mixes a quiet afternoon with a dinner three times busier. Capacity was fixed below the peak.":"Help came after the line was already long, and each cook took "+x.delay+" min to arrive.",
+  prev:x=>x.strat==="avg"?"Keep 2 full-time as the baseline, book part-timers before dinner, and add a line rule for surprises.":"Book part-timers before the known dinner rise, and keep the line rule for surprises.",
+  sw:"Under-provisioning: capacity sized for the average fails at the peak. Autoscaling adds capacity with demand; scheduled or predictive scaling adds it before the peak."}};
+const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));TITLE.day="📉 A day with long waits";
+
+// ---------- drawing: static layer
+const svg=$("map"),X0=60,X1=970,Y0=250,YM=54;
+const px=t=>X0+t*(X1-X0)/DAY,py=v=>Y0-Math.min(v,YM)*200/YM;
+S("rect",{x:10,y:10,width:980,height:270,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+[0,12,24,36,48].forEach(v=>{S("line",{x1:X0,x2:X1,y1:py(v),y2:py(v),stroke:"#1f2a3c"},svg);S("text",{x:X0-6,y:py(v)+4,"text-anchor":"end","font-size":"11",fill:"#8b9ab3"},svg,v);if(v)S("text",{x:X1-4,y:py(v)-4,"text-anchor":"end","font-size":"10",fill:"#4b5a73"},svg,v/6+" cooks")});
+S("text",{x:X0-6,y:30,"text-anchor":"end","font-size":"10",fill:"#8b9ab3"},svg,"/min");
+for(let h=0;h<=12;h+=2)S("text",{x:px(h*60),y:272,"text-anchor":"middle","font-size":"11",fill:"#8b9ab3"},svg,(10+h)+":00");
+let fcp="";for(let t=0;t<=DAY;t+=5)fcp+=(t?"L":"M")+px(t).toFixed(1)+" "+py(fc(t)).toFixed(1);
+S("path",{d:fcp,fill:"none",stroke:"#60a5fa","stroke-opacity":".3","stroke-dasharray":"4 5","stroke-width":"1.5"},svg);
+const gSch=S("g",{},svg);
+const aIdle=S("path",{fill:"#fbbf24","fill-opacity":".28"},svg),aMiss=S("path",{fill:"#f87171","fill-opacity":".5"},svg);
+const lDem=S("path",{fill:"none",stroke:"#60a5fa","stroke-width":"2.5","stroke-linejoin":"round"},svg),lCap=S("path",{fill:"none",stroke:"#4ade80","stroke-width":"2.5"},svg);
+const mCall=S("path",{stroke:"#fbbf24","stroke-width":"2"},svg),mHome=S("path",{stroke:"#8b9ab3","stroke-width":"2"},svg);
+const cur=S("line",{y1:36,y2:Y0,stroke:"#e2e8f0","stroke-opacity":".35"},svg);
+const tDem=S("text",{"font-size":"12","font-weight":"700",fill:"#60a5fa"},svg,""),tCap=S("text",{"font-size":"12","font-weight":"700",fill:"#4ade80"},svg,"");
+const lg=S("g",{"font-size":"11"},svg);[["#60a5fa","orders a minute"],["#4ade80","capacity (cooks × 6)"],["#fbbf24","paid, idle"],["#f87171","waiting / lost"]].forEach(([c,t],i)=>{S("rect",{x:80+i*150,y:20,width:12,height:10,rx:2,fill:c,"fill-opacity":i>1?.5:1},lg);S("text",{x:97+i*150,y:29,fill:"#cbd5e1"},lg,t)});
+S("text",{x:700,y:29,"font-size":"11",fill:"#4b5a73"},svg,"dashed: the usual day");
+// kitchen strip
+S("rect",{x:10,y:292,width:980,height:140,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+S("text",{x:24,y:316,"font-size":"14","font-weight":"700",fill:"#e2e8f0"},svg,"👩‍🍳 Kitchen now");
+const kSub=S("text",{x:150,y:316,"font-size":"11.5",fill:"#8b9ab3"},svg,"");
+S("line",{x1:668,y1:300,x2:668,y2:424,stroke:"#263247"},svg);S("text",{x:650,y:420,"text-anchor":"end","font-size":"14"},svg,"🚪");
+const COL={f:"#60a5fa",p:"#2dd4bf",u:"#a78bfa"};
+const POOL=Array.from({length:22},()=>{const g=S("g",{opacity:0},svg);const h=S("circle",{cy:-22,r:8,fill:"#f3d9b5","stroke-width":"2"},g);const b=S("rect",{x:-11,y:-13,width:22,height:28,rx:7,"stroke-width":"2"},g);
+  const l=S("text",{y:32,"text-anchor":"middle","font-size":"10",fill:"#cbd5e1"},g,"");return{g,h,b,l,id:null,x:0,o:0}});
+const lnT=S("text",{x:684,y:322,"font-size":"13","font-weight":"700"},svg,"");
+const TIX=Array.from({length:24},(_,i)=>S("rect",{x:684+(i%12)*24,y:332+Math.floor(i/12)*24,width:18,height:20,rx:2,fill:"#f1f5f9"},svg));
+const lnM=S("text",{x:684,y:386,"font-size":"11",fill:"#fbbf24"},svg,"");
+const wgT=S("text",{x:684,y:404,"font-size":"13","font-weight":"700",fill:"#e2e8f0"},svg,""),clT=S("text",{x:684,y:422,"font-size":"11",fill:"#8b9ab3"},svg,"");
+
+// ---------- live state
+let sim,day=1,speed=1,playing=true,outs=[],nextSurp=Infinity,surp=false,incTimer=0,lastDraw="",msg="",msgT=0,endAt=0,hLen=-1,cfgKey="",pmAt=-1e9;
+const now=()=>performance.now();
+function newSim(){outs=[];$("pm").hidden=true;sim=makeSim(UI,day);hLen=-1;endAt=0}
+function drawSched(){const k=JSON.stringify(UI);if(k===cfgKey)return;cfgKey=k;gSch.replaceChildren();if(!books(UI))return;
+  plan(UI).forEach((n,h)=>{if(!n)return;S("rect",{x:px(h*60)+1,y:Y0-n*5,width:px(60)-X0-2,height:n*5,fill:"#2dd4bf","fill-opacity":".35"},gSch);S("text",{x:px(h*60+30),y:Y0-n*5-3,"text-anchor":"middle","font-size":"10",fill:"#2dd4bf"},gSch,"+"+n)})}
+function drawChart(){const H=sim.hist;if(H.length===hLen)return;hLen=H.length;let d="",c="",ai="",am="";
+  H.forEach(([t,e,cp],i)=>{const x=px(t);d+=(i?"L":"M")+x.toFixed(1)+" "+py(e).toFixed(1);c+=(i?"H"+x.toFixed(1)+"V":"M"+x.toFixed(1)+" ")+py(cp).toFixed(1);
+    const n=H[i+1];if(!n)return;const x2=px(n[0]).toFixed(1),a=py(e).toFixed(1),b=py(cp).toFixed(1),q=`M${x.toFixed(1)} ${a}H${x2}V${b}H${x.toFixed(1)}Z`;if(cp>e)ai+=q;else if(e>cp)am+=q});
+  lDem.setAttribute("d",d);lCap.setAttribute("d",c);aIdle.setAttribute("d",ai);aMiss.setAttribute("d",am);
+  let mc="",mh="";for(const p of sim.staff){mc+=`M${px(p.called).toFixed(1)} 252v7`;if(p.gone!=null)mh+=`M${px(p.gone).toFixed(1)} 252v7`}mCall.setAttribute("d",mc);mHome.setAttribute("d",mh);
+  const L=H[H.length-1];if(L){const x=px(L[0]);cur.setAttribute("x1",x);cur.setAttribute("x2",x);const right=x>820;
+    [[tDem,L[1],Math.round(L[1])+" orders/min"],[tCap,L[2],L[2]+"/min capacity"]].forEach(([el,v,txt])=>{el.textContent=txt;el.setAttribute("x",right?x-6:x+6);el.setAttribute("text-anchor",right?"end":"start")});
+    let yd=py(L[1])-6,yc=py(L[2])-6;if(Math.abs(yd-yc)<14){if(yd<yc)yc=yd+15;else yd=yc+15}tDem.setAttribute("y",Math.max(46,yd));tCap.setAttribute("y",Math.max(46,yc))}}
+function render(){const s=sim,t=s.t,k=reduced?1:.2;drawSched();drawChart();
+  const base=s.base(),W=s.work(),onw=s.live().filter(p=>p.arr>t),gone=s.staff.filter(p=>p.gone!=null&&t-p.gone<8);
+  const want=[];for(let i=0;i<base;i++)want.push({id:"f"+i,kind:"f",tx:50+want.length*58,o:1,lab:"full-time"});
+  W.forEach(p=>want.push({id:p.id,kind:p.stu?"u":"p",tx:50+want.length*58,o:1,lab:p.stu?"student":"part-time"}));
+  onw.forEach(p=>{const sx=50+want.length*58,f=Math.min(1,(t-p.called)/(p.arr-p.called));want.push({id:p.id,kind:p.stu?"u":"p",tx:sx+(1-f)*(640-sx),o:.75,on:1,lab:"in "+Math.ceil(p.arr-t)+" min"})});
+  gone.forEach(p=>{const f=(t-p.gone)/8;want.push({id:p.id,kind:p.stu?"u":"p",tx:640+f*20,o:.7*(1-f),lab:p.why==="quit"?"left":"home"})});
+  const used=new Set();
+  for(const w of want){let z=POOL.find(z=>z.id===w.id);if(!z)z=POOL.find(z=>z.id==null||(!want.some(v=>v.id===z.id)&&!used.has(z)));if(!z)continue;
+    if(z.id!==w.id){z.id=w.id;z.x=w.on?640:w.tx}used.add(z);z.x+=(w.tx-z.x)*k;
+    z.g.setAttribute("transform",`translate(${z.x.toFixed(1)},380)`);z.g.setAttribute("opacity",w.o);
+    z.b.setAttribute("fill",w.on?"#33290c":COL[w.kind]);z.b.setAttribute("stroke",w.on?"#fbbf24":COL[w.kind]);z.h.setAttribute("stroke",w.on?"#fbbf24":"none");z.l.textContent=w.lab}
+  POOL.forEach(z=>{if(!used.has(z)){z.id=null;z.g.setAttribute("opacity",0)}});
+  kSub.textContent=`${pl(base+W.length,"cook")} working = ${(base+W.length)*6}/min${onw.length?" · "+onw.length+" on the way":""} · max ${scales(UI)?UI.max:base}`;
+  const L=s.L,cap=s.cooks()*6,w=cap?L/cap:0;lnT.textContent=`🧾 Line: ${Math.round(L)} order${Math.round(L)===1?'':'s'}`+(L>=1?` · wait ≈ ${w<1?"<1":Math.round(w)} min`:"");lnT.setAttribute("fill",w>4?"#f87171":L>=1?"#fbbf24":"#4ade80");
+  TIX.forEach((r,i)=>r.setAttribute("opacity",i<Math.round(L)?1:0));lnM.textContent=L>24?"+"+Math.round(L-24)+" more":"";
+  const rate=base*25+s.live().reduce((a,p)=>a+(p.stu?15:30),0);
+  wgT.textContent=`💵 ${money(s.st.wages)} wages today · ${money(rate)}/hour now`;
+  clT.textContent=`📞 ${pl(s.st.calls,"call")} · 🏠 ${s.st.home} sent home`+(s.st.noans?` · 📵 ${s.st.noans} no answer`:"")+(s.st.quit?` · 🎓 ${s.st.quit} left mid-shift`:"");
+  $("clock").textContent="Day "+day+" · "+hhmm(t)}
+
+// ---------- incidents and postmortems
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({},sim.st),maxL:0,ch:false,c0:JSON.stringify(UI)};outs.push(r);return r}
+function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(c){if(sim.done)return;sim.fx[c.k]=[sim.t,sim.t+c.dur];if(c.go)c.go(sim);begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+270}
+function active(){return DECK.filter(c=>sim.act(c.k))}
+function draw(){if(sim.done){msg="The day is over; a new one starts in a moment.";msgT=now();return}if(DAY-sim.t<60){msg="Too close to closing time for an incident: wait for the next day.";msgT=now();return}
+  const act=new Set(active().map(c=>c.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=now();return}fire(pick(pool))}
+function checkOuts(){const s=sim;for(const r of outs.slice()){r.maxL=Math.max(r.maxL,s.L);if(JSON.stringify(UI)!==r.c0)r.ch=true;
+    if(s.t>=r.t1+30||s.done){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  if(surp&&!active().length&&s.t>=nextSurp&&DAY-s.t>60)draw()}
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=Object.assign({},UI),d={};for(const k in st)d[k]=st[k]-p[k];
+  const t1=Math.min(sim.t,r.t1+30),rows=[["What happened",K.what(x,d,r)],
+    ["Impact",`${hhmm(r.t0)}–${hhmm(t1)}: ${pl(d.orders,"order")} · ${pl(d.lost,"customer")} walked out (${money(d.lost*15)} lost) · ${d.slow} served slowly · ${money(d.wages)} wages · ${Math.round(d.idle/60)} idle cook-hours · ${pl(d.calls,"call")}.${r.ch?" The setup changed during the incident, so this mixes setups.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
+    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · "+SN[x.strat]+(scales(x)?` · arrive in ${x.delay} min · min ${x.min}, max ${x.max}`:"");
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  H("dt",null,"Blameless note",dl);H("dd",null,"Crowds, weather and traffic aren't anyone's fault. The question is how the staffing rules were set up to cope.",dl);
+  pmAt=now();const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+function endDay(){const s=sim,st=s.st;endAt=now();
+  if(st.orders&&st.lost/st.orders>.02&&now()-pmAt>200){const red=s.hist.filter(h=>h[1]>h[2]+1&&h[3]>5);if(red.length)postmortem({kind:"day",t0:0,t1:DAY,snap:Object.fromEntries(Object.keys(st).map(k=>[k,0])),a:hhmm(red[0][0]),b:hhmm(red[red.length-1][0]),maxL:s.maxL})}}
+
+// ---------- caption and stats
+function explain(){const s=sim,st=s.st,P=[],t=s.t,cap=s.cooks()*6,e=s.ema,onw=s.live().filter(p=>p.arr>t),x=UI;
+  const head={avg:"Fixed for the average: 2 cooks all day, 12 pizzas a minute.",peak:"Fixed for the peak: 6 cooks all day, 36 a minute, $1,800 a day.",sch:`Scheduled: ${x.min} full-time plus part-timers booked by the clock (teal), called ${x.delay} min early.`,re:`Reactive: ${x.min} full-time; a part-timer is called when the line passes ${x.thr} (then a 10-min cooldown), and sent home after 15 quiet minutes.`,both:`Scheduled + reactive: ${x.min} full-time, part-timers booked for lunch and dinner, more called when the line passes ${x.thr}.`}[x.strat];
+  if(s.done){const pz=st.served;P.push(`Day ${day} is over. ${money(st.wages)} in wages, ${Math.round(pz)} pizzas, ${pz?"$"+(st.wages/pz).toFixed(2):"—"} of wages per pizza, ${pl(st.lost,"customer")} walked out (${money(st.lost*15)}). A new day starts in a moment.`)}
+  else{P.push(head);
+    if(s.L>=1&&e>cap-.5)P.push(`Now ${Math.round(e)} orders a minute arrive but the cooks make ${cap}: the line grows (${Math.round(s.L)} waiting, about ${Math.round(s.L/Math.max(1,cap))} min). Past 6 minutes people walk out.`);
+    else if(cap-e>=6){const n=Math.floor((cap-e)/6);P.push(`Now ${Math.round(e)} orders a minute and capacity ${cap}: about ${n} cook${n>1?"s'":"'s"} worth of wages buys nothing (amber).`)}
+    else P.push(`Now ${Math.round(e)} orders a minute and capacity ${cap}: just enough, a little headroom.`);
+    if(reacts(x)&&cap-e>=12&&s.work().some(p=>p.src==="r"))P.push("Overshoot: cooks called while the line was long are still here though orders fell. They go home after 15 quiet minutes and their paid hour: a line rule lags on the way down too.");
+    if(onw.length)P.push(`${pl(onw.length,"part-timer")} on the way: paid already, cooking in ${Math.ceil(Math.min(...onw.map(p=>p.arr))-t)} min. That gap is the arrival delay, a cold start.`);
+    if(s.act("flap")&&reacts(x))P.push(`Tight rules: ${pl(st.calls,"call")} and ${st.home} sent home so far today. Each call pays at least an hour: flapping.`);
+    if(s.act("quota")&&st.noans)P.push(`📵 ${st.noans} calls got no answer: the part-timer pool is used up (a quota).`);
+    if(s.act("slow"))P.push(`Roadworks: part-timers take ${s.delay()} min to arrive, not ${x.delay}.`);
+    if(s.act("rain"))P.push(books(x)?"Rain: orders fell, but booked part-timers still come and get paid.":"Rain: orders fell to 40%.");
+    if(s.act("rush"))P.push(reacts(x)?"Surprise rush: only the line rule can see it.":"Surprise rush: nobody is watching the line, so nobody is called.");
+    if(x.stu&&scales(x))P.push("Part-timers are students: half the price, but some leave mid-shift and the rules must call a replacement.")}
+  let tx=P.join(" ");if(msg&&now()-msgT<5000)tx=msg+" "+tx;$("caption").textContent=tx;
+  const ic=$("ichip"),ac=active();if(ac.length){ic.hidden=false;ic.className="chip "+(s.L/Math.max(1,cap)>4?"over":"cap");ic.textContent=ac.map(c=>c.t).join(" · ")}else ic.hidden=true;
+  $("sW").textContent=money(st.wages);$("sWb").textContent=`full-time ${money(st.ftw)} · part-time ${money(st.ptw)}`;
+  $("sI").textContent=(st.idle/60).toFixed(1);$("sI").style.color=st.idle/60>20?"var(--amber)":"";$("sIb").textContent=Math.round(st.idle)+" cook-minutes";
+  $("sL").textContent=st.lost+" · "+st.slow;$("sL").style.color=st.lost?"var(--red)":st.slow?"var(--amber)":"var(--acc)";$("sLb").textContent=`of ${st.orders} orders · walk out at 6+ min, slow 2+ min`;
+  $("sC").textContent=st.served>=1?"$"+(st.wages/st.served).toFixed(2):"—";$("sCb").textContent=Math.round(st.served)+" pizzas served today";
+  $("sM").textContent=money(st.lost*15);$("sMb").textContent=st.lost?pl(st.lost,"walkout")+" × $15":"nobody walked out"}
+// ---------- the same ordinary day, five ways
+let cmpT=0;
+function compare(){const rows=STRATS.map(([k,n])=>[k,n,runDay(Object.assign({},UI,{strat:k}),1)]),mx=Math.max(...rows.map(r=>r[2].wages));
+  $("cmp").replaceChildren();rows.forEach(([k,n,r])=>{const row=H("div","cr",null,$("cmp"));H("b",null,(k===UI.strat?"▶ ":"")+n,row);const bt=H("div","bt",null,row);H("i",null,null,bt).style.width=(100*r.wages/mx)+"%";
+    const xx=H("span","x",null,row);H("b",null,money(r.wages)+"/day",xx);xx.append(` · $${(r.wages/r.served).toFixed(2)}/pizza · `);if(r.lost)H("em",null,`${r.lost} walked out (${money(r.lost*15)}) · `,xx);xx.append(r.lost||r.slow?r.slow+" slow":"nobody waited long");
+    const b=document.querySelector(`[data-st="${k}"] small`);if(b)b.textContent=money(r.wages*30)+"/month"})}
+// ---------- controls
+STRATS.forEach(([k,n])=>{const b=H("button","pol",n,$("strats"));b.dataset.st=k;H("small",null,"",b);b.onclick=()=>{UI.strat=k;syncUI();restartSame();compare()}});
+const SL={delay:v=>v+" min",thr:v=>pl(v,"order"),min:v=>pl(v,"cook")+" · "+money(v*25*12*30)+"/mo",max:v=>pl(v,"cook")};
+function syncUI(){for(const k in SL){$(k).value=UI[k];$(k+"O").textContent=SL[k](UI[k])}
+  document.querySelectorAll("[data-st]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.st===UI.strat));
+  document.querySelectorAll("[data-stu]").forEach(b=>b.setAttribute("aria-pressed",(b.dataset.stu==="1")===UI.stu))}
+function restartSame(){const t=sim.t,fx=sim.fx,os=outs.sort((a,b)=>a.t0-b.t0);newSim();sim.fx=fx;
+  for(const o of os){sim.run(o.t0);if(o.kind==="quota")sim.ans=1;o.snap=Object.assign({},sim.st);o.maxL=0;o.ch=false;o.c0=JSON.stringify(UI)}sim.run(t);outs=os;explain()}
+for(const k in SL)$(k).oninput=()=>{UI[k]=+$(k).value;if(k==="min"&&UI.max<UI.min)UI.max=UI.min;if(k==="max"&&UI.min>UI.max)UI.min=UI.max;syncUI();explain();clearTimeout(cmpT);cmpT=setTimeout(compare,150)};
+document.querySelectorAll("[data-stu]").forEach(b=>b.onclick=()=>{UI.stu=b.dataset.stu==="1";syncUI();compare();explain()});
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=!surp;$("surp").setAttribute("aria-pressed",surp);nextSurp=sim.t+10;explain()};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+// ---------- guided steps (t = start time, minutes after 10:00)
+const STEPS=[
+ {t:"Staff for the average",d:"2 full-time cooks all day: enough for the day's average of about 12 orders a minute.",try:"Press nothing. After 17:30 the blue orders line climbs over the green capacity line: red is customers waiting. Watch “Walked out” and lost sales climb, and the postmortem at closing.",c:{strat:"avg"},at:390},
+ {t:"Staff for the peak",d:"6 full-time cooks all day: enough for the 7 pm peak of 36 a minute.",try:"Watch the amber area: most afternoons one or two cooks would do. Idle cook-hours pass 20 by 17:00; wages are $1,800 a day. Nobody waits.",c:{strat:"peak"},at:180},
+ {t:"Call them when the line grows",d:"Reactive: 2 full-time, and a part-timer is called whenever the line passes 10 orders.",try:"Watch a cook called (amber, walking in) and arriving 20 min later; the red wedges are the line while help is on the way. Drag Arrival delay to 5 min: the wedges shrink. Drag it to 60: people walk out.",c:{strat:"re"},at:420},
+ {t:"Book them before dinner",d:"Scheduled: the shop knows the usual day, so part-timers are booked for lunch and dinner (2 from 17:00, 5 from 18:00).",try:"Watch the teal blocks: part-timers are called 20 min early, so the green line steps up before the blue one rises. Compare “served slowly” with step 3.",c:{strat:"sch"},at:380},
+ {t:"A surprise rush",d:"Scheduled + reactive, mid-afternoon. A football crowd arrives that no schedule knew about.",try:"Watch the line rule call cooks, 10 min apart; red lasts until they arrive. Read the postmortem. Then pick Scheduled under Strategy: the day replays with the same rush, and nobody extra is called.",c:{strat:"both"},at:230,inc:"rush"},
+ {t:"Rules too tight",d:"Reactive, at lunch, with hair-trigger rules for 2 hours.",try:"Watch cooks called and sent home over and over (marks under the chart, calls in the kitchen), each paid at least an hour. After 2 hours the cooldown and 15-minute quiet rule calm it down.",c:{strat:"re"},at:105,inc:"flap"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));
+    Object.assign(UI,{delay:20,thr:10,min:2,max:8,stu:false},st.c);syncUI();day=1;newSim();sim.run(st.at);
+    if(st.inc)fire(DECK.find(c=>c.k===st.inc));
+    surp=false;$("surp").setAttribute("aria-pressed",false);playing=true;$("play").textContent="❚❚ Pause";msg="";explain();compare()}});
+syncUI();newSim();sim.run(STEPS[0].at);compare();
+let last=now(),acc=0;
+function frame(n){const rdt=Math.min(.1,Math.max(0,(n-last)/1000));last=n;
+  if(playing&&!sim.done){let sdt=rdt*speed*6;while(sdt>0){const h=Math.min(DT,sdt);sim.step(h);sdt-=h}checkOuts();if(sim.done)endDay()}
+  if(sim.done&&endAt&&n-endAt>(reduced?8000:5000)){day++;newSim();nextSurp=surp?30:Infinity}
+  render();if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+window.__lab={makeSim,runDay,plan,DECK,UI,sim:()=>sim,fire:k=>fire(DECK.find(c=>c.k===k)),explain,setPlay:v=>{playing=v}};
+// ---- picture guide: play each picture when it scrolls into view, replay on demand
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+}
+</script>
+</body></html>

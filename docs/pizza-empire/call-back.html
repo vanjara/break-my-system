@@ -118,7 +118,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="card"><div class="tag">In software</div><p><b>Retry only temporary failures</b>: timeouts, <b>503</b> Service Unavailable, <b>429</b> Too Many Requests (and honour its <b>Retry-After</b> header). Never retry a permanent error such as a bad request or a declined card, and retry payments only if they're idempotent (next lesson). Use <b>exponential backoff with jitter</b> (full jitter: a random wait from 0 to the backoff; equal jitter: half fixed, half random) and a cap. Limit <b>max attempts</b> or keep a <b>retry budget</b>. Synchronized clients make a <b>thundering herd</b>; expiring caches make a <b>cache stampede</b>; <b>stagger schedules</b>. A <b>circuit breaker</b> (closed → open → half-open) fails fast while a dependency is down.</p></div>
   <div class="card"><div class="tag">Remember</div><p>Retries are load. Add jitter, cap attempts, and stop calling something that's down.</p></div>
 </section>
-<nav class="pn"><a href="oven-breaks.html">← Lesson 5: The oven breaks</a><a href="index.html">All lessons →</a></nav>
+<nav class="pn"><a href="oven-breaks.html">← Lesson 5: The oven breaks</a><a href="charged-twice.html">Next: Charged twice →</a></nav>
 </main>
 
 <script>"use strict";
@@ -158,7 +158,7 @@ function makeSim(o){
       else calls.push(c)}
     const n=calls.length,dead=t0<s.downUntil;let crash=false,ok=0;
     for(let i=n-1;i>0;i--){const j=Math.floor(R()*(i+1));[calls[i],calls[j]]=[calls[j],calls[i]]}
-    if(!dead&&n>2*cap){crash=true;s.downUntil=t1+RECRASH;s.downLen=RECRASH;s.lastCrashAt=t1;s.st.recrash++}
+    if(!dead&&n>2*cap){crash=true;s.downUntil=t1+RECRASH;s.downLen=RECRASH;s.lastCrashAt=t1;s.lastCrashN=n;s.st.recrash++}
     calls.forEach((c,i)=>{
       if(!dead&&!crash&&i<cap){c.state="served";c.endT=t1;ok++;s.st.served++;c.fl=1;c.flT=t1;if(c.b){c.b.served++;c.b.lastServed=t1}}
       else{c.k++;s.st.wasted++;c.fl=-1;c.flT=t1;if(c.b)c.b.wasted++;c.next=Math.max(t1,c.next+wait(c.k))}});
@@ -322,7 +322,7 @@ function postmortem(b){const K=KIND[b.kind];
   H("dt",null,"Blameless note",dl);H("dd",null,"Every caller did something reasonable: they wanted pizza and tried again. The outcome came from how the retries were designed, not from anyone's mistake.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
 function record(b){const key=b.strat+"|"+b.lines;
-  RUNS.set(key,{b,txt:`${b.served} of ${b.n} through${b.gone?"":" in "+Math.round(b.lastServed-b.t0)+" s"} · ${b.recr} re-crashes · ${num(b.wasted)} wasted calls · ${money(b.gone*15)} lost`+(b.lines?` · lines ${money(b.lines*100)}/mo`:" · $0/mo")+(overlap(b)?" · an incident overlapped this run":"")});
+  RUNS.set(key,{b,txt:`${b.served} of ${b.n} through${b.gone?"":" in "+Math.round(b.lastServed-b.t0)+" s"} · ${b.recr} re-crash${b.recr===1?'':'es'} · ${num(b.wasted)} wasted calls · ${money(b.gone*15)} lost`+(b.lines?` · lines ${money(b.lines*100)}/mo`:" · $0/mo")+(overlap(b)?" · an incident overlapped this run":"")});
   const ul=$("runs");ul.replaceChildren();
   for(const[k,r]of RUNS){const li=H("li",null,null,ul);H("b",null,SNAME[r.b.strat]+(r.b.lines?" + "+r.b.lines+" line"+(r.b.lines>1?"s":""):"")+": ",li);H("span",r.b.gone?"bad":"ok",r.txt,li)}}
 
@@ -331,7 +331,7 @@ function explain(){const s=sim,cap=s.cap(),L=s.last,parts=[];
   const open=s.batches.filter(b=>b.t1==null),waiting=s.cust.filter(c=>c.b&&c.state==="wait").length;
   if(s.herdAt!=null)parts.push(`A normal evening: about 3 calls a second, and the line takes ${cap}. Plenty of room. In ${Math.ceil(s.herdAt-s.t)} s the line will crash with 200 callers on it. Watch what happens when they all call back.`);
   else if(s.down()){const left=Math.ceil(s.downUntil-s.t);
-    if(s.lastCrashAt!=null&&s.downUntil-s.lastCrashAt<=4)parts.push(`Re-crash! ${L?num(L.n):"Too many"} calls arrived in one second, more than twice what the line takes (${2*cap}), so it fell over again for 3 s. That's the thundering herd: the crowd that waited for the line knocks it down the moment it's back.`);
+    if(s.lastCrashAt!=null&&s.downUntil-s.lastCrashAt<=4)parts.push(`Re-crash! ${s.lastCrashN!=null?num(s.lastCrashN):"Too many"} calls arrived in one second, more than twice what the line takes (${2*cap}), so it fell over again for 3 s. That's the thundering herd: the crowd that waited for the line knocks it down the moment it's back.`);
     else parts.push(`The line is down for ${left} more s. Every call gets a busy signal (red dots). Each customer ${SDO[s.strat]}, so ${L?num(L.n):0} calls hit the dead line in the last second.`);
     if(s.strat==="instant")parts.push("Redialling every second turns every customer into a fire hose.");}
   else if(waiting>0){parts.push(`The line is up. Last second: ${L?L.n:0} calls, ${L?L.ok:0} got through (green), ${L?L.fail:0} heard busy and will try again. ${waiting} callers are still trying.`);

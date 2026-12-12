@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The city loses power · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated two-city map of a pizza franchise where a storm floods the office holding every order record. Pick a recovery plan (same-office backup, nightly copy to the other city, warm standby, or both cities active), set phone forwarding time and monthly drills, then watch two big bars for orders lost and time closed. Teaches disaster recovery: backups vs replication, RPO and RTO, cold, warm and hot standby, failover, DNS TTL, configuration drift, correlated failures and DR drills, with an incident deck and blameless postmortems.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
+[hidden]{display:none!important}.lab>*{min-width:0}.stage{position:relative}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:680px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.row output{font-weight:700;font-variant-numeric:tabular-nums;min-width:90px}input[type=range]{width:200px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.stats{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:880px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1.2s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.draw{stroke-dashoffset:0}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+.bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:10px}
+.bar .l{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;font-size:13px;color:var(--mute)}.bar .l strong{font-size:1.3rem;color:var(--text);font-variant-numeric:tabular-nums}
+.bar .t{height:18px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-top:4px;position:relative}
+.bar .f{position:absolute;inset:0 auto 0 0;border-radius:9px;transition:width .35s}.bar .g{position:absolute;inset:0 auto 0 0;border-radius:9px;background:repeating-linear-gradient(45deg,#ffffff22 0 6px,transparent 6px 12px)}
+@media(max-width:600px){.bars{grid-template-columns:1fr}}.toolbar .grp{flex-wrap:wrap}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 15 · Disaster recovery</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 15 · Act 4 · The franchise</div><h1>The city loses power</h1>
+<p class="lede">The franchise has shops in two cities, but every order record and the menu live in one office in City A. Tonight a storm floods that office and cuts City A's power for four hours. How many orders do we lose, and how fast can City B take over?</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+<div class="card pic" id="p1"><h3>1 · Backup or replication <button type="button" data-replay="p1">↻ Replay</button></h3>
+<svg viewBox="0 0 360 170" role="img" aria-label="Left: the order book is photocopied once at closing time. Right: every new order is copied to a second book as it is written.">
+<line x1="180" y1="14" x2="180" y2="156" stroke="#263247"/>
+<g font-size="24" text-anchor="middle"><text x="45" y="70">📒</text><text x="135" y="70" class="hl" style="--d:1s">📄</text><text x="225" y="70">📒</text><text x="315" y="70" class="hl" style="--d:.3s">📒</text></g>
+<path class="draw" d="M65 62H112" stroke="#60a5fa" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#60a5fa"/></marker></defs>
+<g fill="#4ade80" class="hl" style="--d:.5s"><circle cx="252" cy="62" r="3"><animate attributeName="cx" values="248;292" dur="1.2s" repeatCount="indefinite"/></circle><circle cx="270" cy="62" r="3"><animate attributeName="cx" values="268;300;248" dur="1.2s" repeatCount="indefinite"/></circle></g>
+<text x="90" y="100" text-anchor="middle" font-size="11" fill="#cbd5e1">backup: a copy at closing 🌙</text>
+<text x="270" y="100" text-anchor="middle" font-size="11" fill="#cbd5e1">replication: copied as written</text>
+<text class="hl" style="--d:1.4s" x="90" y="124" text-anchor="middle" font-size="11" fill="#f87171">storm at 7 pm: today is gone</text>
+<text class="hl" style="--d:1.6s" x="270" y="124" text-anchor="middle" font-size="11" fill="#4ade80">storm at 7 pm: seconds lost</text>
+</svg>
+<p class="def">A <b>backup</b> is a copy taken now and then, like photocopying the order book at closing. <b>Replication</b> copies each order to a second book as it is written. Each city is a <b>region</b>; two buildings in the same city are two <b>availability zones</b>: a fire hits one, but a citywide storm hits both.</p>
+<p class="ex"><b>Example:</b> a backup kept in the same office is ruined with the office. A copy in City B survives the storm.</p>
+</div>
+<div class="card pic" id="p2"><h3>2 · RPO and RTO <button type="button" data-replay="p2">↻ Replay</button></h3>
+<svg viewBox="0 0 360 170" role="img" aria-label="A timeline: last safe copy, then the storm, then orders again. The gap before the storm is RPO, the data lost. The gap after is RTO, the time closed.">
+<line class="draw" x1="20" y1="80" x2="340" y2="80" stroke="#8b9ab3" stroke-width="2"/>
+<g class="hl" style="--d:.4s"><rect x="76" y="68" width="6" height="24" fill="#60a5fa"/><text x="79" y="60" text-anchor="middle" font-size="10.5" fill="#60a5fa">last copy</text></g>
+<g class="hl" style="--d:.8s"><text x="170" y="90" text-anchor="middle" font-size="22">⛈</text><text x="170" y="58" text-anchor="middle" font-size="10.5" fill="#fbbf24">storm</text></g>
+<g class="hl" style="--d:1.2s"><rect x="82" y="100" width="76" height="16" rx="3" fill="#3a1717"/><text x="120" y="112" text-anchor="middle" font-size="10.5" fill="#f87171">RPO: lost</text></g>
+<g class="hl" style="--d:1.6s"><rect x="182" y="100" width="110" height="16" rx="3" fill="#33290c"/><text x="237" y="112" text-anchor="middle" font-size="10.5" fill="#fbbf24">RTO: closed</text><rect x="292" y="68" width="6" height="24" fill="#4ade80"/><text x="295" y="60" text-anchor="middle" font-size="10.5" fill="#4ade80">open</text></g>
+<text class="hl" style="--d:2s" x="180" y="148" text-anchor="middle" font-size="11" fill="#cbd5e1">two numbers to choose before the storm</text>
+</svg>
+<p class="def"><b>RPO</b> (recovery point objective): how much recent data you can afford to lose, measured as time since the last safe copy. <b>RTO</b> (recovery time objective): how long you can afford to be closed. Switching to the spare is <b>failover</b>; moving back home later is <b>failback</b>.</p>
+<p class="ex"><b>Example:</b> with a copy at midnight and a storm at 7 pm, every order since the shops opened at 10 am is lost. Restoring that copy takes 3 hours: that is the RTO.</p>
+</div>
+<div class="card pic" id="p3"><h3>3 · Cold, warm or hot <button type="button" data-replay="p3">↻ Replay</button></h3>
+<svg viewBox="0 0 360 170" role="img" aria-label="Three offices in City B. Cold: dark room with boxes, hours to start. Warm: lights on, a few minutes behind. Hot: already taking orders.">
+<g stroke-width="2"><rect class="draw" x="14" y="30" width="100" height="80" rx="8" fill="#0b0f16" stroke="#475569"/><rect class="draw" style="--d:.3s" x="130" y="30" width="100" height="80" rx="8" fill="#1d1a10" stroke="#fbbf24"/><rect class="draw" style="--d:.6s" x="246" y="30" width="100" height="80" rx="8" fill="#0f2a1a" stroke="#4ade80"/></g>
+<g font-size="20" text-anchor="middle"><text x="64" y="80">📦</text><text x="180" y="80" class="hl" style="--d:.8s">💡📒</text><text x="296" y="80" class="hl" style="--d:1.1s">🧑‍💼☎️</text></g>
+<g font-size="11" text-anchor="middle" font-weight="700"><text x="64" y="50" fill="#94a3b8">cold</text><text x="180" y="50" fill="#fbbf24">warm</text><text x="296" y="50" fill="#4ade80">hot</text></g>
+<g class="hl" style="--d:1.4s" font-size="10.5" text-anchor="middle" fill="#cbd5e1"><text x="64" y="132">hours to start</text><text x="180" y="132">minutes</text><text x="296" y="132">seconds</text>
+<text x="64" y="150" fill="#8b9ab3">$</text><text x="180" y="150" fill="#8b9ab3">$$</text><text x="296" y="150" fill="#8b9ab3">$$$</text></g>
+</svg>
+<p class="def">A <b>cold standby</b> is an empty room plus backups: hours to start. A <b>warm standby</b> is switched on and kept a few minutes behind. One spare waiting for the main office is <b>active-passive</b>. A <b>hot</b> setup where both offices take orders and copy to each other is <b>active-active</b>, but two desks can change the same record at once, the conflicts of lesson 9.</p>
+<p class="ex"><b>Example:</b> a warm standby in City B costs $400 a month and takes over in about 15 minutes.</p>
+</div>
+<div class="card pic" id="p4"><h3>4 · Hidden traps <button type="button" data-replay="p4">↻ Replay</button></h3>
+<svg viewBox="0 0 360 170" role="img" aria-label="A phone still dialling the old office; a standby with last month's menu; one dough supplier feeding both cities; a practice drill with a tick.">
+<g class="hl" style="--d:.2s"><text x="40" y="50" font-size="22" text-anchor="middle">☎️</text><path d="M58 44h50" stroke="#f87171" stroke-dasharray="4 4"/><text x="122" y="50" font-size="18" text-anchor="middle">🏚</text><text x="80" y="72" font-size="10" text-anchor="middle" fill="#f87171">still dialling the old number</text></g>
+<g class="hl" style="--d:.6s"><rect x="200" y="28" width="60" height="34" rx="4" fill="#f1f5f9"/><text x="230" y="49" font-size="10" text-anchor="middle" fill="#0b0f16">menu v7</text><rect x="276" y="28" width="60" height="34" rx="4" fill="#33290c" stroke="#fbbf24"/><text x="306" y="49" font-size="10" text-anchor="middle" fill="#fbbf24">menu v6</text><text x="268" y="76" font-size="10" text-anchor="middle" fill="#fbbf24">the spare drifted</text></g>
+<g class="hl" style="--d:1s"><text x="80" y="122" font-size="20" text-anchor="middle">🚚</text><path d="M68 128l-40 20M92 128l40 20" stroke="#f87171"/><text x="22" y="160" font-size="10" fill="#cbd5e1">City A</text><text x="118" y="160" font-size="10" fill="#cbd5e1">City B</text></g>
+<g class="hl" style="--d:1.4s"><text x="268" y="130" font-size="24" text-anchor="middle">📋✅</text><text x="268" y="156" font-size="10.5" text-anchor="middle" fill="#4ade80">practise the restore</text></g>
+</svg>
+<p class="def">Pointing callers to a new desk is like <b>DNS</b>: phones remember the old number for a while, the <b>TTL</b> (time to live). A spare whose setup slowly differs from the main office has <b>configuration drift</b>. Two cities sharing one supplier fail together: a <b>correlated failure</b>. A practice switch-over is a <b>DR drill</b> or <b>game day</b>.</p>
+<p class="ex"><b>Example:</b> a backup nobody has ever restored may not restore. You find out in the storm, or in a drill.</p>
+</div>
+</div></section>
+
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+<div class="steps" id="steps" aria-label="Guided steps"></div>
+<div class="card">
+<div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip over" id="ichip" hidden></span><span class="tag" id="clock">Shop time 17:30</span></span></div>
+<div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+<div class="vis"><svg id="map" viewBox="0 0 1000 380" role="img" aria-label="Map of two cities. City A has the office with the order records and two shops. City B has two shops and, depending on the plan, a backup vault, a warm standby or a second active office. Tickets flow from shops to the order desk; copies flow from City A to City B. A storm can roll over City A. An outage timeline runs along the bottom."></svg></div></div>
+<div class="bars">
+<div class="bar"><div class="l"><span id="b1l">Orders we lost (records since the last safe copy)</span><strong id="b1v">—</strong></div><div class="t"><div class="f" id="b1" style="background:var(--red)"></div></div></div>
+<div class="bar"><div class="l"><span id="b2l">Time until we take orders again</span><strong id="b2v">—</strong></div><div class="t"><div class="f" id="b2" style="background:var(--amber);opacity:.35"></div><div class="f" id="b2b" style="background:var(--amber)"></div></div></div>
+</div>
+<p class="note" style="margin-top:6px">Times are sped up: 1× runs 6 shop minutes a second. Each shop still bakes as in lesson 1 (an oven makes 4 pizzas a minute); each city's shops get 1 order a minute.</p>
+<div class="controls">
+<div class="row" role="group" aria-label="Recovery plan" id="plans"><span class="lbl">Recovery plan</span></div>
+<div class="row"><span class="lbl">Phone forwarding</span><input type="range" id="ttl" min="1" max="60" step="1" aria-label="Minutes callers keep dialling the old number after a switch (TTL)"><output id="ttlO"></output><span class="note">how long callers keep dialling the dead number after a switch (TTL)</span></div>
+<div class="row"><span class="lbl">Practice</span><button class="pol" id="drill" aria-pressed="false">📋 Monthly DR drill<small>+$300/month</small></button></div>
+<div class="row"><span class="lbl">Incident deck</span><button class="go" id="storm">⛈ Send the storm</button><button id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><button id="again" hidden>↺ Same storm again</button></div>
+<p class="note">5 cards; each brings the storm with a twist. Surprise me draws the next about 45 shop minutes after the last storm ends. All money is illustrative: a missed order costs $15, a lost order record $5 (refunds we can't check, lost loyalty stamps).</p>
+</div>
+<p class="caption" id="caption" aria-live="polite"></p>
+<div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+</div>
+</section>
+<section class="stats">
+<div class="stat"><span>Plan cost a month</span><strong id="sP">—</strong><small id="sPb"></small></div>
+<div class="stat"><span>Order records lost (this storm)</span><strong id="sR">—</strong><small id="sRb"></small></div>
+<div class="stat"><span>City B closed for</span><strong id="sD">—</strong><small id="sDb"></small></div>
+<div class="stat"><span>Calls missed (City B callers only)</span><strong id="sM">—</strong><small>City A is dark in every plan</small></div>
+<div class="stat"><span>Money lost this storm</span><strong id="sL" style="color:var(--red)">$0</strong><small id="sLb"></small></div>
+<div class="stat"><span>This storm cost</span><strong id="sX">—</strong><small>× the plan's monthly price</small></div>
+</section>
+<section class="learn">
+<div class="card"><div class="tag">In the shop</div><p>A copy in the same building is lost with the building. A nightly copy in another city survives, but you lose the day and spend hours restoring. A warm spare a few minutes behind takes over in minutes; two busy offices copying each other barely notice the storm, at the highest price. Callers still dial the old number for a while, spares drift out of date, and two cities sharing one supplier fall together. Practise the switch before the storm.</p></div>
+<div class="card"><div class="tag">In software</div><p><b>Regions</b> and <b>availability zones</b> limit what one disaster can reach. <b>Backups</b> give an <b>RPO</b> of hours; <b>replication</b> gives minutes or seconds. <b>Cold</b>, <b>warm</b> and <b>hot standby</b> trade money for <b>RTO</b>. <b>Active-passive</b> needs <b>failover</b> (and later <b>failback</b>); <b>active-active</b> serves from both and must resolve conflicts. <b>DNS TTL</b> delays the switch, <b>configuration drift</b> breaks spares, <b>correlated failures</b> defeat redundancy, and <b>DR drills</b> or <b>game days</b> prove the plan.</p></div>
+<div class="card"><div class="tag">Remember</div><p>A backup you haven't restored is a hope. Decide how much data and time you can afford to lose, then pay for exactly that.</p></div>
+</section>
+<nav class="pn"><a href="central-kitchen.html">← Lesson 14: Central kitchen or local?</a><a href="game-night.html">Next: Game Night →</a></nav>
+</main>
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+{
+const OPEN=600,RATE=1,OUT=240,PRICE=15,REC=5,DAY=14*60*2*RATE,HIST=30*DAY,DRILL=300,DT=.25,T0=18*60;
+const PLANS={same:{n:"Nightly backup, same office",c:20,cs:"$20/month"},night:{n:"Nightly backup copied to City B",c:80,cs:"$20 + $60 copy = $80/month"},
+warm:{n:"Warm standby in City B",c:400,cs:"$400/month"},hot:{n:"Hot: both cities active",c:1200,cs:"$1,200/month"}};
+const today=t=>Math.max(0,Math.round((t-OPEN)*2*RATE));// records written today, both cities
+const lastCopy=(p,t)=>p==="warm"?Math.floor(t/5)*5:p==="hot"?t:0;
+function outcome(x,ts,k){const p=x.plan,dr=x.drill,o={plan:p,k,ts,drill:dr,ttl:x.ttl,all:false,old:false,slow:false,drift:false,corr:k==="corr",fwd:0};
+if(p==="same"){o.all=true;o.lost=today(ts)+HIST;o.D=OUT+60}
+else if(p==="night"){o.lost=today(ts);o.D=180;if(k==="untested"&&!dr){o.lost+=DAY;o.D+=180;o.old=true}}
+else if(p==="warm"){o.lost=Math.round((ts-lastCopy(p,ts))*2*RATE);o.D=15;if(k==="untested"&&!dr){o.D+=60;o.slow=true}}
+else{o.lost=1;o.D=0}
+if(p==="night"||p==="warm"){o.fwd=k==="phone"?Math.max(30,x.ttl):x.ttl;o.drift=k==="drift"&&!dr}
+o.Dshow=o.corr?Math.max(o.D,90):o.D;o.end=ts+Math.max(OUT,o.D+o.fwd+(o.drift?30:0),o.corr?90:0)+15;return o}
+// share of City B callers who cannot order, el minutes into the storm
+function miss(o,el){if(o.corr&&el<90)return 1;if(o.plan==="hot")return 0;if(el<o.D)return 1;if(o.plan==="same"||!o.fwd)return 0;return Math.max(0,1-(el-o.D)/o.fwd)}
+const driftOn=(o,el)=>o.drift&&el>=o.D&&el<o.D+30;
+function makeSim(t0){const s={t:t0,storm:null,last:null};
+s.hit=(x,k)=>{s.storm=Object.assign(outcome(x,s.t,k),{missed:0,refund:0});return s.storm};
+s.step=dt=>{s.t+=dt;const o=s.storm;if(!o){if(s.t>=23*60)s.t-=6*60;return}const el=s.t-o.ts-dt/2;
+const m=miss(o,el);o.missed+=RATE*dt*m;if(driftOn(o,el))o.refund+=RATE*dt*(1-m);if(s.t>=o.end){o.done=true;s.last=o;s.storm=null}};
+s.finish=()=>{while(s.storm)s.step(DT)};return s}
+const cost=o=>o.lost*REC+(Math.round(o.missed)+Math.round(o.refund))*PRICE;
+const planCost=x=>PLANS[x.plan].c+(x.drill?DRILL:0);
+const $$=n=>"$"+Math.round(n).toLocaleString("en-US");const N=n=>Math.round(n).toLocaleString("en-US");
+const fmtM=m=>m<1?"0 min":m<60?Math.round(m)+" min":Math.floor(m/60)+" h"+(Math.round(m%60)?" "+Math.round(m%60)+" min":"");
+const clk=t=>{const m=((Math.floor(t)%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
+const lostTxt=o=>o.all?"every record ("+N(o.lost)+", today and the last 30 days)":N(o.lost)+" order record"+(o.lost===1?"":"s");
+const UI={plan:"same",ttl:5,drill:false};
+
+const DECK=[{k:"storm",ic:"⛈",t:"Storm hits City A",d:"Water floods the office and City A's power is out for 4 hours."},
+{k:"untested",ic:"💾",t:"The backup won't restore",d:"The storm hits, and the newest copy has never been tested."},
+{k:"drift",ic:"📋",t:"City B has last month's menu",d:"The storm hits. City B's standby was set up months ago and never updated."},
+{k:"corr",ic:"🚚",t:"Both cities lose the same supplier",d:"The storm also closes the only dough supplier for both cities. It is in City A."},
+{k:"phone",ic:"☎️",t:"Phone forwarding is slow",d:"The storm hits, and the new number takes 30 minutes to reach every caller."}];
+const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));
+const B=o=>o.plan==="night"||o.plan==="warm";
+const KIND={
+storm:{what:"A storm flooded the City A office and cut the city's power for 4 hours.",
+root:o=>({same:"The only backup sat in the same office as the records, so the flood took both.",
+night:`The last copy outside City A was made at midnight, so every record since opening (${N(o.lost)}) was lost, and restoring it in City B took 3 hours.`,
+warm:`Copies every 5 minutes meant only ${N(o.lost)} records were lost. City B took 15 minutes to switch on, then callers moved over as their phones updated (${o.fwd} min).`,
+hot:"Both offices were already taking orders and copying each other, so City B never stopped."})[o.plan],
+prev:o=>({same:"A copy in another city (another region).",night:"Nothing, if a lost day and 3 hours closed are acceptable. If not, a warm standby.",warm:"A shorter phone-forwarding time (TTL), set before the storm.",hot:"Nothing. Check the business really needs to pay for it."})[o.plan],
+sw:"Disaster recovery across regions. RPO: how much data you can lose. RTO: how long you can be down. Backups give an RPO of hours, replication minutes or seconds."},
+untested:{what:o=>o.drill&&(o.plan==="night"||o.plan==="warm")?"The storm hit. The newest backup had a fault, but last month's drill had already found it.":"The storm hit, and the newest backup had never been restored.",
+root:o=>o.plan==="same"?"It didn't matter: the backup was in the flooded office.":o.plan==="hot"?"Both offices serve real orders every day, so the switch is tested all the time.":o.drill?"Last month's drill restored the backup, found the fault and got it fixed.":
+o.plan==="night"?`Nobody had ever restored this backup, so nobody knew it was broken. The night before was restored instead: ${N(DAY)} more records lost, 3 more hours closed.`:"The copy was fine, but nobody had ever switched over: the written steps were out of date, costing an extra hour.",
+prev:o=>o.drill&&(o.plan==="night"||o.plan==="warm")?"It was prevented: the monthly DR drill restored for real and caught the fault before the storm.":"A monthly DR drill: restore or switch over for real, and time it.",
+sw:"Untested backups. Only a restore proves a backup. DR drills and game days rehearse failover so the RTO is measured, not guessed."},
+drift:{what:"The storm hit, and City B's standby had last month's menu.",
+root:o=>o.plan==="same"?"Everything was lost anyway.":o.plan==="hot"?"City B serves real orders daily, so an old menu would have been noticed at once.":o.drill?"The monthly drill compared both setups and caught the old menu.":
+`The standby was never updated with menu changes, so after the switch ${N(o.refund)} orders were wrong and refunded before someone noticed (30 min).`,
+prev:"Build the standby from the same setup as the main office (configuration as code) and check it in every drill.",
+sw:"Configuration drift: a standby's settings slowly differ from production. Infrastructure as code and regular failover tests catch it."},
+corr:{what:"The storm also closed the one dough supplier both cities use. It is in City A.",
+root:()=>"City B had its own shops and records, but the same supplier, so it couldn't bake for 90 minutes whatever the plan. Redundancy that shares a dependency isn't redundancy.",
+prev:"A second supplier outside City A, or a day of dough in stock. List everything both cities depend on.",
+sw:"Correlated failure: two regions that share one dependency (an identity provider, a DNS provider, a cloud control plane) fail together."},
+phone:{what:"The storm hit, and phone forwarding took 30 minutes to reach every caller.",
+root:o=>B(o)?`City B was ready, but phones kept the old number for up to ${o.fwd} min, so about ${N(o.fwd/2)} calls rang the dark office.`:o.plan==="hot"?"City B's callers already rang City B's desk: nothing had to move.":"Nothing moved: the desk came back in City A with the power.",
+prev:"Lower the forwarding time (TTL) well before you need it.",
+sw:"DNS TTL: clients keep the old address until its TTL runs out, so failover isn't finished until caches expire. Lower TTLs ahead of time."}};
+const svg=$("map");
+S("rect",{x:4,y:4,width:992,height:372,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+[[16,"City A"],[532,"City B"]].forEach(([x,n])=>{S("rect",{x,y:48,width:452,height:232,rx:12,fill:"#0e141f",stroke:"#263247"},svg);S("text",{x:x+14,y:70,"font-size":"14","font-weight":"700",fill:"#cbd5e1"},svg,n)});
+const dark=S("rect",{x:16,y:48,width:452,height:232,rx:12,fill:"#000",opacity:0},svg);
+const pipe=[[130,230],[130,262],[870,262],[870,230]];
+S("path",{d:"M"+pipe.map(p=>p.join(" ")).join("L"),fill:"none",stroke:"#263247","stroke-width":"6","stroke-linejoin":"round"},svg);
+const pipeL=S("text",{x:500,y:254,"text-anchor":"middle","font-size":"11.5",fill:"#60a5fa"},svg,"");
+const lineA=S("line",{x1:500,y1:30,x2:130,y2:120,stroke:"#60a5fa","stroke-dasharray":"5 5"},svg),lineB=S("line",{x1:500,y1:30,x2:870,y2:120,stroke:"#60a5fa","stroke-dasharray":"5 5"},svg);
+S("rect",{x:400,y:12,width:200,height:30,rx:15,fill:"#182131",stroke:"#60a5fa"},svg);const phoneL=S("text",{x:500,y:32,"text-anchor":"middle","font-size":"12.5",fill:"#e2e8f0"},svg,"");
+function office(x,title){const g=S("g",{},svg),r=S("rect",{x,y:120,width:180,height:110,rx:10,"stroke-width":"2.5"},g);
+const a=S("text",{x:x+90,y:142,"text-anchor":"middle","font-size":"13","font-weight":"700",fill:"#e2e8f0"},g,title),b=S("text",{x:x+90,y:172,"text-anchor":"middle","font-size":"13",fill:"#e2e8f0"},g,""),c=S("text",{x:x+90,y:200,"text-anchor":"middle","font-size":"11.5",fill:"#8b9ab3"},g,"");
+return{g,r,a,b,c}}
+const OA=office(40,"🏢 Office A · order desk"),OB=office(780,"");
+const shop=(x,y,n)=>{const g=S("g",{transform:`translate(${x},${y})`},svg);const r=S("rect",{x:-58,y:-24,width:116,height:48,rx:9,fill:"#182131",stroke:"#4ade80","stroke-width":"2"},g);S("text",{y:5,"text-anchor":"middle","font-size":"13",fill:"#e2e8f0"},g,"🍕 Shop "+n);return r};
+const shA=[shop(340,105,"A1"),shop(340,205,"A2")],shB=[shop(660,105,"B1"),shop(660,205,"B2")];
+const pkL=S("g",{},svg),tokL=S("g",{},svg);
+const flood=S("text",{x:130,y:226,"text-anchor":"middle","font-size":"26",opacity:0},svg,"🌊🌊🌊");
+const cloud=S("g",{transform:"translate(-520,0)"},svg),rain=S("g",{},cloud);
+for(let i=0;i<48;i++)S("line",{x1:30+(i%16)*26+(i>>4)*9,y1:70+(i>>4)*70,x2:20+(i%16)*26+(i>>4)*9,y2:90+(i>>4)*70,stroke:"#60a5fa","stroke-width":"2","stroke-opacity":".7"},rain);
+["⛈",60,"🌧",200,"⛈",330].forEach((e,i,a)=>i%2||S("text",{x:a[i+1],y:66,"font-size":"48"},cloud,e));
+const flash=S("rect",{x:16,y:48,width:452,height:232,rx:12,fill:"#fff",opacity:0,"pointer-events":"none"},svg);
+// timeline
+const TL=S("g",{},svg),TX=150,TW=830;
+const tlH=S("text",{x:20,y:302,"font-size":"12",fill:"#8b9ab3"},svg,"");
+const rowB=S("g",{},TL),rowA=S("g",{},TL);S("text",{x:20,y:330,"font-size":"12",fill:"#cbd5e1"},TL,"City B orders");S("text",{x:20,y:356,"font-size":"12",fill:"#cbd5e1"},TL,"City A power");
+const tlMarks=S("g",{},TL),nowL=S("line",{y1:310,y2:366,stroke:"#e2e8f0","stroke-width":"2"},TL);
+let L=.15,cx=-520;const toks=[],pks=[];
+const along=(u)=>{const seg=[];let tot=0;for(let i=1;i<pipe.length;i++){const d=Math.hypot(pipe[i][0]-pipe[i-1][0],pipe[i][1]-pipe[i-1][1]);seg.push(d);tot+=d}
+let r=u*tot;for(let i=0;i<seg.length;i++){if(r<=seg[i]){const f=r/seg[i];return[pipe[i][0]+(pipe[i+1][0]-pipe[i][0])*f,pipe[i][1]+(pipe[i+1][1]-pipe[i][1])*f]}r-=seg[i]}return pipe[pipe.length-1]};
+function tok(x0,y0,x1,y1,kind){const g=S("g",{},tokL);S("rect",{x:-6,y:-8,width:12,height:16,rx:2,fill:"#f1f5f9"},g);S("path",{d:"M-3-3h6M-3 1h6",stroke:"#94a3b8","stroke-width":"1.5"},g);toks.push({g,x0,y0,x1,y1,p:0,kind})}
+function pk(dir){const c=S("circle",{r:5,fill:dir>0?"#60a5fa":"#4ade80"},pkL);pks.push({c,u:dir>0?0:1,dir})}
+// state of the picture right now
+function look(){const s=sim,o=s.storm,el=o?s.t-o.ts:-1,out=o&&el<OUT;return{o,el,out}}
+function stepVisual(rdt){const s=sim,{o,el,out}=look(),p=UI.plan;
+// tickets: City A shops (if lit) to desk A; City B shops to their desk
+spawnAcc+=rdt*Math.min(speed,2);if(spawnAcc>.5&&playing){spawnAcc=0;
+if(!out){tok(340,Math.random()<.5?105:205,130,175,"ok")}
+const y=Math.random()<.5?105:205;let to="A",kind="ok";
+if(!o)to=p==="hot"?"B":"A";else{const m=miss(o,el);
+if(o.plan==="hot")to="B";else if(o.plan==="same")to="A";else to=el<o.D||Math.random()<m?"A":"B";
+if(to==="A"&&(out||el<o.D)&&o.plan!=="hot")kind="bad";if(o.corr&&el<90)kind="bad";if(kind==="ok"&&driftOn(o,el))kind="amber"}
+tok(660,y,to==="A"?130:870,175,kind)}
+for(const t of toks.slice()){t.p+=rdt*1.3*(playing?1:0);const f=Math.min(1,t.p),e=f<.5?2*f*f:1-(-2*f+2)**2/2;let x=t.x0+(t.x1-t.x0)*e,y=t.y0+(t.y1-t.y0)*e,op=1;
+if(t.p>1){const q=t.p-1;if(t.kind==="ok"){op=1-q*3}else{y+=q*60;op=1-q*1.6;t.g.firstChild.setAttribute("fill",t.kind==="bad"?"#f87171":"#fbbf24")}}
+if(op<=0){t.g.remove();toks.splice(toks.indexOf(t),1);continue}t.g.setAttribute("transform",`translate(${x.toFixed(1)},${y.toFixed(1)})`);t.g.setAttribute("opacity",op.toFixed(2))}
+// copies along the pipe
+if(playing&&!out){if(p==="warm"&&Math.floor(s.t/5)!==lastFive)pk(1);if(p==="hot"&&(hotAcc+=rdt*Math.min(speed,2))>.35){hotAcc=0;pk(1);pk(-1)}}
+lastFive=Math.floor(s.t/5);
+for(const k of pks.slice()){k.u+=k.dir*rdt*.9;if(k.u>1||k.u<0){k.c.remove();pks.splice(pks.indexOf(k),1);continue}const [x,y]=along(k.u);k.c.setAttribute("cx",x.toFixed(1));k.c.setAttribute("cy",y.toFixed(1))}}
+let spawnAcc=0,hotAcc=0,lastFive=0;
+function render(){const s=sim,{o,el,out}=look(),p=UI.plan,lr=reduced?1:L;
+cx+=((out?40:-520)-cx)*lr*.6;cloud.setAttribute("transform",`translate(${cx.toFixed(1)},0)`);rain.setAttribute("transform",`translate(0,${(s.t*40%20).toFixed(1)})`);
+const dk=+dark.getAttribute("opacity");dark.setAttribute("opacity",(dk+((out?.55:0)-dk)*lr).toFixed(2));
+if(o&&el<3)flash.setAttribute("opacity",reduced?0:((1-el/3)*.5*((Math.floor(el*6)%2))).toFixed(2));else flash.setAttribute("opacity",0);
+flood.setAttribute("opacity",out?1:0);
+shA.forEach(r=>r.setAttribute("stroke",out?"#475569":"#4ade80"));
+const blocked=o&&o.corr&&el<90;shB.forEach(r=>r.setAttribute("stroke",blocked?"#f87171":"#4ade80"));
+// office A
+OA.r.setAttribute("fill",out?"#3a1717":"#182131");OA.r.setAttribute("stroke",out?"#f87171":"#60a5fa");
+OA.b.textContent=out?(p==="same"?"🌊 records ruined":"⚡ dark · flooded"):o&&o.plan==="same"&&el>=OUT?"📒 new, empty book":"📒 "+N(today(s.t))+" records today";
+OA.c.textContent=p==="same"?(out?"🗄 backup ruined too":"🗄 nightly backup sits here"):out?"records lost since last copy":"";OA.c.setAttribute("fill",p==="same"?"#fbbf24":"#8b9ab3");
+// office B
+const T={same:"(no office here)",night:"🗄 Backup vault",warm:"🏢 Warm standby",hot:"🏢 Office B · order desk"}[p];OB.a.textContent=T;
+let b2="",c2="",col="#60a5fa",fill="#182131";
+if(p==="same"){b2="nothing stored in City B";col="#475569";fill="#0e141f"}
+else if(o&&B(o)){if(el<o.D){const f=Math.min(99,Math.round(100*el/o.D));b2=(p==="night"?"restoring… ":"switching on… ")+f+"%";c2=o.old?"newest copy broken: older one":o.slow?"steps out of date: +1 h":fmtM(o.D-el)+" to go";col="#fbbf24";fill="#33290c"}
+else{b2="✅ taking City B's orders";c2=driftOn(o,el)?"⚠ last month's menu!":"failover done";col=driftOn(o,el)?"#fbbf24":"#4ade80";fill="#12301f"}}
+else if(p==="night"){b2="📒 copy of last night";c2="0 of today's records";col="#60a5fa"}
+else if(p==="warm"){b2="📒 "+N(today(lastCopy(p,s.t)))+" records";c2=Math.round(s.t-lastCopy(p,s.t))+" min behind · lights on";col="#fbbf24"}
+else{b2="📒 "+N(today(s.t))+" records · live";c2=blocked?"can't bake: no dough":"taking City B's orders";col=blocked?"#f87171":"#4ade80";fill="#12301f"}
+OB.b.textContent=b2;OB.c.textContent=c2;OB.r.setAttribute("stroke",col);OB.r.setAttribute("fill",fill);OB.r.setAttribute("stroke-dasharray",p==="same"?"6 6":"");
+pipeL.textContent=p==="same"?"no copy leaves City A":p==="night"?"next copy at midnight":p==="warm"?"copy every 5 min →":"copying both ways, continuously";
+// phone lines
+let la=1,lb=0,ph="☎️ Franchise number → Office A";
+if(p==="hot"&&!o){la=1;lb=1;ph="☎️ Each city's callers → own desk"}
+if(o){if(o.plan==="hot"){la=out?.15:1;lb=1;ph="☎️ City B callers → Office B"}else if(o.plan==="same"){la=1;ph=out?"☎️ ringing a dark office":"☎️ → Office A"}
+else if(el<o.D){ph="☎️ ringing a dark office";la=1}else{const m=miss(o,el);la=m;lb=1-m;ph=m>0?`☎️ forwarding: ${Math.round(100-100*m)}% of callers updated`:"☎️ Franchise number → City B"}}
+lineA.setAttribute("opacity",la.toFixed(2));lineB.setAttribute("opacity",lb.toFixed(2));lineA.setAttribute("stroke",o&&(out||el<o.D)&&o.plan!=="hot"?"#f87171":"#60a5fa");phoneL.textContent=ph;
+// timeline
+const r=o||s.last;TL.setAttribute("opacity",r?1:.35);
+if(r){const a=r.ts-30,w=360,X=t=>TX+Math.max(0,Math.min(1,(t-a)/w))*TW;tlH.textContent="Outage timeline (from "+clk(a)+")";
+if(tlKey!==r){tlKey=r;rowB.replaceChildren();rowA.replaceChildren();tlMarks.replaceChildren();
+const seg=(g,t0,t1,c,y)=>S("rect",{x:X(t0),y,width:Math.max(0,X(t1)-X(t0)),height:14,rx:3,fill:c},g);
+seg(rowB,a,a+w,"#12301f",320);seg(rowB,r.ts,r.ts+r.Dshow,"#f87171",320);if(r.fwd&&B(r))seg(rowB,r.ts+r.D,r.ts+r.D+r.fwd,"#fbbf24",320);if(r.drift)seg(rowB,r.ts+r.D,r.ts+r.D+30,"#fb923c",320);
+seg(rowA,a,a+w,"#12301f",346);seg(rowA,r.ts,r.ts+OUT,"#3a1717",346);
+const mk=(t,txt,c)=>{S("line",{x1:X(t),x2:X(t),y1:312,y2:366,stroke:c,"stroke-dasharray":"3 3"},tlMarks);S("text",{x:Math.min(X(t)+4,900),y:312,"font-size":"11",fill:c},tlMarks,txt)};
+mk(r.ts,"⛈ "+clk(r.ts),"#fbbf24");if(r.Dshow>0)mk(r.ts+r.Dshow,"orders "+clk(r.ts+r.Dshow),"#4ade80");mk(r.ts+OUT,"power "+clk(r.ts+OUT),"#cbd5e1");
+if(r.plan==="warm")mk(lastCopy("warm",r.ts),"copy","#60a5fa")}
+nowL.setAttribute("x1",X(s.t));nowL.setAttribute("x2",X(s.t))}else{tlH.textContent="Outage timeline: appears when the storm comes";nowL.setAttribute("x1",-9);nowL.setAttribute("x2",-9)}
+$("clock").textContent="Shop time "+clk(s.t)}
+let tlKey=null;
+
+let sim,speed=1,playing=true,surp=false,nextSurp=Infinity,incTimer=0,msg="",msgT=0,lastK="storm",shown=null;
+const now=()=>performance.now();
+function newSim(){$("pm").hidden=true;toks.splice(0).forEach(t=>t.g.remove());pks.splice(0).forEach(k=>k.c.remove());tlKey=null;sim=makeSim(T0);shown=null}
+function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function hit(k){if(sim.storm){msg="One storm at a time: wait for this one to pass.";msgT=now();return}$("pm").hidden=true;const c=DECK.find(d=>d.k===k);lastK=k;sim.hit(Object.assign({},UI),k);showCard(c);nextSurp=Infinity}
+function draw(){hit(DECK[Math.floor(Math.random()*DECK.length)].k)}
+function check(){if(sim.last&&shown!==sim.last){shown=sim.last;postmortem(sim.last);nextSurp=sim.t+45}if(surp&&!sim.storm&&sim.t>=nextSurp)draw()}
+function postmortem(o){const K=KIND[o.k],L=cost(o),pc=planCost(o);
+const f=v=>typeof v==="function"?v(o):v,rows=[["What happened",f(K.what)],["Impact",`${lostTxt(o)} lost · City B closed ${fmtM(o.Dshow)} · ${N(o.missed)} calls missed`+(o.refund>.5?` · ${N(o.refund)} orders refunded (old menu)`:"")+` · ${$$(L)} lost, ${L<pc?"less than a month":"about "+N(L/pc)+(N(L/pc)==="1"?" month":" months")} of this plan.`],
+["Root cause",f(K.root)],["What would have prevented it",f(K.prev)],["The software name",K.sw],["Blameless note","Nobody here did anything wrong on the night. The plan decided the outcome before the storm arrived."]];
+$("pmt").textContent=TITLE[o.k]+" · "+PLANS[o.plan].n+(o.drill?" · drilled monthly":"");
+const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+function explain(){const s=sim,x=UI,{o,el,out}=look(),P=[];
+if(!o){P.push({same:"Plan: a nightly backup kept in the same office. Every record and the only backup sit in one building in City A.",
+night:"Plan: a nightly backup copied to City B. It survives a storm, but nothing from today has left City A yet.",
+warm:`Plan: a warm standby in City B, switched on and copied every 5 minutes. Right now it is ${Math.round(s.t-lastCopy("warm",s.t))} min behind.`,
+hot:"Plan: both offices take orders (each city's callers ring their own desk) and copy each other continuously."}[x.plan]);
+const f=outcome(x,s.t,"storm");P.push(`If the storm hit now we would lose ${lostTxt(f)} and City B would be closed for ${fmtM(f.Dshow)}.`);
+if(B(x))P.push(x.drill?"The monthly drill rehearsed this restore last month.":"Nobody has ever practised this restore.");
+if(s.last)P.push("The last storm is over: read its postmortem below.")}
+else{if(o.corr&&el<90)P.push(`City B's office is fine, but the only dough supplier is in City A and lost power too: City B can't bake for 90 minutes, whatever the plan (${fmtM(90-el)} left).`);
+if(o.plan==="same")P.push(el<o.D?`The office is flooded: the records and the backup beside them are gone. Nothing can take orders until the power is back and a new, empty order book is set up (${fmtM(o.D-el)} left).`:"Orders again, from an empty book: every past record is gone.");
+else if(o.plan==="hot"){if(!o.corr||el>=90)P.push("City B never stopped: its callers already ring its own desk, and its copy of the records was seconds behind.")}
+else if(el<o.D)P.push(o.old?"The newest backup won't restore! Restoring the night before instead: another day of records lost, 3 more hours closed.":o.slow?"Nobody had practised this switch: the written steps are out of date and it takes an extra hour.":
+o.plan==="night"?`City B is restoring last night's backup onto a fresh machine: ${fmtM(o.D-el)} to go. Every order since opening (${N(o.lost)}) is gone.`:`Failover: City B's standby is being switched on, ${fmtM(o.D-el)} left. Only ${N(o.lost)} records written after the last copy are lost.`);
+else{const m=miss(o,el);if(m>0&&!(o.corr&&el<90))P.push(`City B is taking orders, but ${Math.round(100*m)}% of callers still dial the dead office: their phones remember the old number for up to ${o.fwd} min (TTL).`);
+if(driftOn(o,el))P.push("City B's standby still has last month's menu: orders come out wrong and are refunded until someone notices (30 min).");
+if(m===0&&!driftOn(o,el)&&!(o.corr&&el<90))P.push("City B is taking every order.")}
+if(!out&&B(o))P.push("City A's power is back. Failback: copy the new records home, then move the desk back at a quiet moment.");
+else if(out)P.push(`City A is dark for ${fmtM(OUT-el)} more; its shops can't serve anyone in any plan.`)}
+let tx=P.join(" ");if(msg&&now()-msgT<6000)tx=msg+" "+tx;$("caption").textContent=tx;
+const ic=$("ichip");ic.hidden=!o;if(o)ic.textContent=TITLE[o.k];
+// bars
+const r=o||s.last,f=r||outcome(x,s.t,"storm"),pre=!r;
+$("b1l").textContent=(pre?"If the storm hit now: orders we'd lose":"Orders we lost")+" (records since the last safe copy)";
+$("b1v").textContent=f.all?"ALL "+N(f.lost):N(f.lost);$("b1").style.width=(f.all?100:Math.min(100,f.lost/34))+"%";$("b1").style.opacity=pre?.45:1;
+$("b2l").textContent=(pre?"If the storm hit now: time":"Time")+" until we take orders again";$("b2v").textContent=fmtM(f.Dshow);
+$("b2").style.width=Math.min(100,f.Dshow/3.6)+"%";$("b2b").style.width=(o?Math.min(100,Math.min(el,o.Dshow)/3.6):r?Math.min(100,r.Dshow/3.6):0)+"%";
+// stats
+$("sP").textContent=$$(planCost(x));$("sPb").textContent=PLANS[x.plan].cs+(x.drill?" + drill $300":"");
+if(r){const L=cost(r);$("sR").textContent=r.all?"ALL":N(r.lost);$("sRb").textContent=`${N(r.lost)} × $5 = ${$$(r.lost*REC)}`;$("sD").textContent=fmtM(r.Dshow);$("sDb").textContent=o?(el<o.Dshow?"so far "+fmtM(el):"downtime, complete"):"downtime this storm";
+$("sM").textContent=N(r.missed);$("sL").textContent=$$(L);$("sLb").textContent=`${N(r.missed)} missed`+(r.refund>.5?` + ${N(r.refund)} refunded`:"")+` × $15 + records`;
+{const v=L/planCost(r);$("sX").textContent=v<1?"< 1":"≈ "+N(v)}}
+else{["sR","sD","sM","sX"].forEach(i=>$(i).textContent="—");$("sRb").textContent=$("sDb").textContent="no storm yet";$("sL").textContent="$0";$("sLb").textContent="missed × $15 + records × $5"}
+syncUI(!!o)}
+function syncUI(lock){document.querySelectorAll("[data-plan]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.plan===UI.plan);b.disabled=lock});
+$("ttl").value=UI.ttl;$("ttl").disabled=lock;$("ttlO").textContent=UI.ttl+" min";$("drill").setAttribute("aria-pressed",UI.drill);$("drill").disabled=lock;
+$("storm").disabled=$("draw").disabled=lock;$("again").hidden=lock||!sim.last;$("again").textContent="↺ Same storm again ("+TITLE[lastK].replace(/^\S+ /,"")+")"}
+
+Object.entries(PLANS).forEach(([k,p],i)=>{const b=H("button","pol",(i+1)+". "+p.n,$("plans"));b.dataset.plan=k;H("small",null,p.cs,b);b.onclick=()=>{UI.plan=k;msg="";explain()}});
+$("ttl").oninput=()=>{UI.ttl=+$("ttl").value;explain()};
+$("drill").onclick=()=>{UI.drill=!UI.drill;msg=UI.drill?"Drill done: the team restored the backup and switched to City B for real, found two problems and fixed them.":"";msgT=now();explain()};
+$("storm").onclick=()=>{hit("storm");explain()};$("draw").onclick=()=>{draw();explain()};$("again").onclick=()=>{hit(lastK);explain()};
+$("surp").onclick=()=>{surp=!surp;$("surp").setAttribute("aria-pressed",surp);nextSurp=sim.storm?Infinity:sim.t+10;explain()};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim();playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(z=>z.setAttribute("aria-pressed",z===b))});
+
+const STEPS=[
+{t:"One office, one backup",d:"Every record and the nightly backup sit in one office in City A ($20/month).",try:"Read the left bar: if the storm hit now we'd lose every record. Press ⛈ Send the storm: the office floods, the backup with it, and City B can't take orders for 5 hours.",c:{plan:"same",ttl:5,drill:false}},
+{t:"Copy it to City B",d:"The same nightly backup, also copied to City B ($80/month).",try:"Press ⛈ Send the storm. The copy survives, but every order since opening (about 1,000) is lost and the restore takes 3 hours. Those two numbers are what this plan delivers. RPO and RTO are the targets you set for them.",c:{plan:"night",ttl:5,drill:false}},
+{t:"Warm standby",d:"A switched-on office in City B, copied every 5 minutes ($400/month).",try:"Watch a blue copy cross every 5 shop minutes: the left bar never passes 10. Send the storm: City B takes over in 15 min. Then drag Phone forwarding to 60 and press Same storm again: missed calls jump from about 18 to 45.",c:{plan:"warm",ttl:5,drill:false}},
+{t:"Both cities active",d:"Both offices take orders and copy each other ($1,200/month).",try:"Send the storm: City B never stops and at most one order in flight is lost. Then compare the plan's cost: three times a warm standby, every month, storm or not.",c:{plan:"hot",ttl:5,drill:false}},
+{t:"Practise the restore",d:"Nightly copy to City B, never tested. The storm comes, and the newest backup won't restore.",try:"Watch the restore fail: the night before is used, another day of records is lost and City B stays closed 6 hours. When it ends, switch on 📋 Monthly DR drill and press ↺ Same storm again: it just works.",c:{plan:"night",ttl:5,drill:false},inc:"untested"},
+{t:"Redundancy that isn't",d:"Both cities active, but both buy dough from one supplier in City A.",try:"Watch City B sit idle (red shops) for 90 minutes despite $1,200 a month. The second city didn't help: it shared a dependency with the first.",c:{plan:"hot",ttl:5,drill:false},inc:"corr"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+b.onclick=()=>{document.querySelectorAll(".step").forEach(z=>z.setAttribute("aria-pressed",z===b));Object.assign(UI,st.c);newSim();
+if(st.inc)hit(st.inc);surp=false;$("surp").setAttribute("aria-pressed",false);playing=true;$("play").textContent="❚❚ Pause";msg="";explain()}});
+newSim();
+let last=now(),acc=0;
+function frame(n){const rdt=Math.min(.1,Math.max(0,(n-last)/1000));last=n;
+if(playing){let sdt=rdt*speed*6;while(sdt>0){const h=Math.min(DT,sdt);sim.step(h);sdt-=h}check()}
+stepVisual(rdt);render();if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+window.__lab={outcome,miss,makeSim,cost,UI,PLANS,DECK,sim:()=>sim,hit,explain,setPlay:v=>{playing=v},check};
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+}
+</script>
+</body></html>

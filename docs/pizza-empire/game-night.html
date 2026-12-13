@@ -35,6 +35,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 .pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
 @media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+nav.top .wrap{gap:12px}nav.top a{white-space:nowrap;flex:none}nav.top .wrap>.tag{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
 .lbl{color:var(--mute);font-size:13px}.scroll{overflow-x:auto}
 [hidden]{display:none!important}.toolbar .grp{flex-wrap:wrap}
@@ -111,7 +112,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <text class="hl" style="--d:1.3s" x="180" y="112" font-size="12" fill="#fbbf24" text-anchor="middle">paid every month, storm or no storm</text>
 </svg>
 <p class="def">Every defence has a monthly price. You pay it whether or not the thing it protects against ever happens. All twelve cost more than $3,000, so you have to choose.</p>
-<p class="ex"><b>Score:</b> profit = pizza sales − defences − losses. Missed sales aren't subtracted; they are simply money you never earned.</p>
+<p class="ex"><b>Score:</b> profit = tonight's pizza sales − this month's defences − tonight's losses. Game Night is the one night a month that tests your defences, so the whole month's price counts against it. Missed sales aren't subtracted; they are simply money you never earned.</p>
 </div>
 <div class="card pic" id="p2"><h3>2 · Your defences <button type="button" data-replay="p2">↻ Replay</button></h3>
 <svg viewBox="0 0 360 150" role="img" aria-label="Three switches: extra oven on, spare oven on, warm standby off. Each links to the lesson that taught it.">
@@ -354,7 +355,7 @@ function finish(){playing=false;cancelAnimationFrame(raf);const r=res;$("round")
  $("rt").textContent=r.stars===3?"Final whistle: a great night":r.stars===2?"Final whistle: a good night":"Final whistle: you survived";
  const st=$("rstats");st.replaceChildren();[["Happy customers",Math.round(100*r.happy)+"%",N(r.cust)+" customers"],["Profit",$$(r.profit),"for the month's game night"],["Average wait",fm(r.wait),"order to pizza"],["Sales",$$(r.rev),N(r.rev/PRICE)+" pizzas"],["Defences",$$(r.dc),r.on.length+" of 12, a month"],["Losses",$$(r.loss),"+ "+$$(r.miss*PRICE)+" missed sales"]]
  .forEach(([a,b,c])=>{const d=H("div","stat",null,st);H("span",null,a,d);const s=H("strong",null,b,d);if(a==="Profit")s.style.color=r.profit<0?"var(--red)":"var(--acc)";H("small",null,c,d)});
- $("formula").innerHTML="";const fo=$("formula");fo.append("Sales "+$$(r.rev)+" − defences "+$$(r.dc)+" − losses "+$$(r.loss)+" = ");H("b",r.profit<0?"neg":null,"profit "+$$(r.profit),fo);
+ $("formula").innerHTML="";const fo=$("formula");fo.append("Tonight's sales "+$$(r.rev)+" − this month's defences "+$$(r.dc)+" − tonight's losses "+$$(r.loss)+" = ");H("b",r.profit<0?"neg":null,"profit "+$$(r.profit),fo);
  $("insight").textContent=insight(r);
  $("pmt").textContent=r.ev.filter(e=>e.cov).length+" of "+r.ev.length+" incidents covered · seed "+r.seed;
  const tb=$("pmb");tb.replaceChildren();r.ev.forEach(e=>{const tr=H("tr",null,null,tb),d=DEF[e.def];H("td","n",e.t0.toFixed(1),tr);H("td",null,e.ic+" "+e.t,tr);H("td",e.cov?"y":"x",e.cov?"✓ "+d.n:"✗ Not covered",tr);H("td","n",$$(e.cost),tr);const td=H("td",null,null,tr),a=H("a",null,"Lesson "+d.l+": "+d.n,td);a.href=d.f+".html"});

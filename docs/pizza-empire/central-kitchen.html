@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central kitchen or local? · Pizza Shop Lab</title>
+<meta name="claude:search" content="An animated pizza kitchen you switch between one big shared kitchen and separate stations joined by hatches, with tickets passing through each hatch. Change a recipe, scale the busy oven, take a station down, grow the team from 3 to 40 people and add too many stations, then draw incidents with blameless postmortems. Teaches monolith versus microservices honestly: modular monolith, network latency, API contracts and versioning, partial failure, distributed monolith, Conway's law and observability.">
+<style>
+:root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+nav.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,22,.88);backdrop-filter:blur(8px);z-index:5}
+nav.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}nav.top a{color:var(--text);text-decoration:none;font-weight:650}
+.tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em;margin:8px 0 6px;line-height:1.1}h2{font-size:1.3rem;margin:0 0 8px}h3{margin:0 0 6px;font-size:1.02rem}
+.hero{padding:34px 0 18px}.lede{color:var(--mute);font-size:1.08rem;max-width:64ch;margin:0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--acc);border-color:var(--acc);color:#052e16;font-weight:650}button.go:hover:not(:disabled){background:#86efac;color:#052e16}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:#0f2a1a}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{display:block;width:100%;height:auto}svg text{font-family:system-ui,-apple-system,sans-serif}
+.lab{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{text-align:left;padding:10px 12px;border-radius:10px;background:var(--panel);display:block;width:100%}
+.step b{display:block;font-size:14px}.step span{display:block;color:var(--mute);font-size:13px}
+.step .try{display:none;margin-top:6px;color:var(--text);font-size:13px;border-left:2px solid var(--amber);padding-left:8px}
+.step[aria-pressed=true] .try{display:block}.step[aria-pressed=true] span{color:#cbd5e1}
+.toolbar,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.toolbar{justify-content:space-between;margin-bottom:6px}.controls{margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.grp{display:flex;align-items:center;gap:6px}.grp label,.grp .lbl{color:var(--mute);font-size:13px}.grp output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.caption{margin:12px 0 0;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--blue);min-height:52px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.stat span{display:block;color:var(--mute);font-size:12px}.stat strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:650}.chip.ok{background:#12301f;color:var(--acc)}.chip.cap{background:#33290c;color:var(--amber)}.chip.over{background:#3a1717;color:var(--red)}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}.learn .card p{margin:0;color:#cbd5e1;font-size:14px}.learn .card .tag{margin-bottom:6px}
+.pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
+@media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
+[hidden]{display:none!important}.lab>*{min-width:0}.stage{position:relative}
+.vis{overflow-x:auto;border-radius:10px}
+@media(max-width:600px){#map{min-width:680px}}
+.controls{flex-direction:column;align-items:stretch;gap:10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.row>.lbl{color:var(--mute);font-size:13px;min-width:112px}
+.row output{font-weight:700;font-variant-numeric:tabular-nums;min-width:90px}input[type=range]{width:200px}
+.pol{text-align:left;line-height:1.25}.pol small{display:block;font-size:12px;color:var(--mute);font-weight:400}.pol[aria-pressed=true] small{color:#86efac}
+.note{color:var(--mute);font-size:12.5px;margin:0}
+.inc{position:absolute;bottom:10px;left:50%;margin-left:max(-170px,calc(-50% + 8px));width:min(340px,calc(100% - 16px));background:#1d1a10;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(-14px) scale(.97);pointer-events:none;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1);z-index:2}
+.inc.show{opacity:1;transform:none}.inc .tag{color:var(--amber)}.inc b{display:block;font-size:1.05rem;margin:2px 0}.inc p{margin:0;color:#e5dcc3;font-size:13.5px}
+.pm{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:12px 14px;animation:pmin .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pmin{from{opacity:0;transform:translateY(8px)}}
+.pm .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.pm .hd button{padding:3px 10px}
+.pm h3{margin:4px 0 8px}.pm dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}
+.pm dt{color:var(--mute)}.pm dd{margin:0;color:#e2e8f0}
+@media(max-width:600px){.pm dl{grid-template-columns:1fr}.pm dd{margin-bottom:6px}}
+.stat small{display:block;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.stats{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:880px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:6px 0 22px}
+.pic{display:flex;flex-direction:column;gap:8px}.pic h3{display:flex;justify-content:space-between;align-items:center;margin:0}.pic h3 button{font-size:12px;padding:3px 9px}
+.pic .def{margin:0;color:#cbd5e1;font-size:14px}.pic .ex{margin:0;font-size:13.5px;color:var(--mute);border-left:2px solid var(--amber);padding-left:8px}.pic .ex b{color:var(--text)}
+.pic svg{background:#0e141f;border-radius:10px}
+.draw{stroke-dasharray:420;stroke-dashoffset:420}.pic.play .draw{animation:draw 1.2s ease forwards;animation-delay:var(--d,0s)}@keyframes draw{to{stroke-dashoffset:0}}
+.hl{opacity:0}.pic.play .hl{animation:fadein .45s ease forwards;animation-delay:var(--d,0s)}@keyframes fadein{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hl{opacity:1}.draw{stroke-dashoffset:0}}
+@media(max-width:900px){.pics{grid-template-columns:1fr}}
+</style></head><body>
+<nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 14 · Monolith or microservices</span></div></nav>
+<main class="wrap">
+<header class="hero"><div class="tag">Lesson 14 · Act 4 · The franchise</div><h1>Central kitchen or local?</h1>
+<p class="lede">The franchise has grown. Today one big kitchen team does everything together, so any recipe change means the whole kitchen stops and agrees. A consultant suggests separate stations, each with its own small team: dough, sauce, oven, delivery. Changes get faster, but every pizza now crosses three hand-offs.</p></header>
+
+<section aria-labelledby="pt"><div class="tag" style="margin-bottom:8px" id="pt">Four ideas, in pictures</div>
+<div class="pics">
+ <div class="card pic" id="p1"><h3>1 · One big kitchen <button type="button" data-replay="p1">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 170" role="img" aria-label="One room with one long table, four cooks around it and one shared binder. Dashed lines split the table into sections.">
+   <rect class="draw" x="20" y="20" width="320" height="120" rx="10" fill="none" stroke="#60a5fa" stroke-width="2.5"/>
+   <rect class="hl" style="--d:.6s" x="45" y="70" width="270" height="34" rx="6" fill="#263247"/>
+   <g class="hl" style="--d:.9s" font-size="18" text-anchor="middle"><text x="80" y="62">🧑‍🍳</text><text x="145" y="62">🧑‍🍳</text><text x="215" y="62">🧑‍🍳</text><text x="280" y="62">🧑‍🍳</text><text x="180" y="130">📒</text></g>
+   <g class="hl" style="--d:1.4s"><path d="M112 70v34M180 70v34M248 70v34" stroke="#4ade80" stroke-dasharray="3 3"/>
+   <g font-size="10" fill="#4ade80" text-anchor="middle"><text x="78" y="92">dough</text><text x="146" y="92">sauce</text><text x="214" y="92">oven</text><text x="282" y="92">delivery</text></g></g>
+   <text class="hl" style="--d:1.8s" x="180" y="158" text-anchor="middle" font-size="11" fill="#8b9ab3">one room · one binder · no hand-offs</text>
+  </svg>
+  <p class="def">One team does every step in one room, from one binder of recipes. In software that is a <b>monolith</b>: one program, deployed as one piece. If the table is split into clear sections that don't reach into each other, it is a <b>modular monolith</b>, the sensible way most systems start.</p>
+  <p class="ex"><b>Example:</b> 8 people at one table. Passing a pizza along costs nothing. But to change the sauce, all 8 stop and agree, because they share one binder.</p>
+ </div>
+ <div class="card pic" id="p2"><h3>2 · Separate stations <button type="button" data-replay="p2">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 170" role="img" aria-label="Four small rooms in a row, each with a cook and its own binder, joined by hatches. A ticket passes through each hatch.">
+   <g fill="none" stroke="#60a5fa" stroke-width="2.5"><rect class="draw" x="12" y="30" width="72" height="100" rx="8"/><rect class="draw" style="--d:.2s" x="102" y="30" width="72" height="100" rx="8"/><rect class="draw" style="--d:.4s" x="192" y="30" width="72" height="100" rx="8"/><rect class="draw" style="--d:.6s" x="282" y="30" width="66" height="100" rx="8"/></g>
+   <g font-size="16" text-anchor="middle"><text x="48" y="70">🧑‍🍳</text><text x="138" y="70">🧑‍🍳</text><text x="228" y="70">🧑‍🍳</text><text x="315" y="70">🛵</text><text x="48" y="118" font-size="13">📒</text><text x="138" y="118" font-size="13">📒</text><text x="228" y="118" font-size="13">📒</text><text x="315" y="118" font-size="13">📒</text></g>
+   <g font-size="9.5" fill="#8b9ab3" text-anchor="middle"><text x="48" y="46">dough</text><text x="138" y="46">sauce</text><text x="228" y="46">oven</text><text x="315" y="46">delivery</text></g>
+   <g fill="#fbbf24"><rect x="86" y="80" width="14" height="20" rx="2"/><rect x="176" y="80" width="14" height="20" rx="2"/><rect x="266" y="80" width="14" height="20" rx="2"/></g>
+   <g fill="#f1f5f9"><rect class="hl" style="--d:1s" x="88" y="84" width="10" height="12" rx="1"/><rect class="hl" style="--d:1.4s" x="178" y="84" width="10" height="12" rx="1"/><rect class="hl" style="--d:1.8s" x="268" y="84" width="10" height="12" rx="1"/></g>
+   <text class="hl" style="--d:2.1s" x="180" y="152" text-anchor="middle" font-size="11" fill="#fbbf24">3 hatches: +3 s each, and each can jam</text>
+  </svg>
+  <p class="def">Each station has its own small team and its own binder, and can change on its own: <b>microservices</b>. A pizza passes between stations through a <b>hatch</b>, like a <b>network call</b>: it adds delay (<b>latency</b>) and can fail. A board that follows every ticket through the hatches is <b>tracking</b>, in software <b>observability</b>.</p>
+  <p class="ex"><b>Example:</b> the sauce team tries a new sauce without stopping anyone. But each pizza now waits in 3 hatches, and when the sauce room is down, the others can only wait.</p>
+ </div>
+ <div class="card pic" id="p3"><h3>3 · The hand-off promise <button type="button" data-replay="p3">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 170" role="img" aria-label="The sauce room passes a pizza to the oven room with a note: thin tomato sauce. A changed note, thick sauce, gets a red cross. A versioned oven accepts both.">
+   <rect x="14" y="40" width="110" height="90" rx="8" fill="none" stroke="#60a5fa" stroke-width="2"/><rect x="236" y="40" width="110" height="90" rx="8" fill="none" stroke="#60a5fa" stroke-width="2"/>
+   <text x="69" y="58" text-anchor="middle" font-size="10" fill="#8b9ab3">sauce team</text><text x="291" y="58" text-anchor="middle" font-size="10" fill="#8b9ab3">oven team</text>
+   <rect x="126" y="76" width="108" height="20" rx="3" fill="#263247"/>
+   <g class="hl" style="--d:.3s"><rect x="138" y="20" width="84" height="40" rx="4" fill="#f1f5f9"/><text x="180" y="36" text-anchor="middle" font-size="9.5" fill="#0b0f16">promise:</text><text x="180" y="50" text-anchor="middle" font-size="9.5" fill="#0b0f16">thin tomato sauce</text></g>
+   <g class="hl" style="--d:1s"><rect x="138" y="104" width="84" height="26" rx="4" fill="#3a1717" stroke="#f87171"/><text x="180" y="121" text-anchor="middle" font-size="9.5" fill="#f87171">now: thick sauce</text><text x="291" y="100" text-anchor="middle" font-size="26" fill="#f87171">✕</text></g>
+   <text class="hl" style="--d:1.7s" x="180" y="156" text-anchor="middle" font-size="11" fill="#4ade80">fix: oven accepts old and new for a while</text>
+  </svg>
+  <p class="def">What one station promises to pass to the next is its <b>contract</b>, in software an <b>API contract</b>. Changing it without telling the next team breaks them. The safe way is <b>versioning</b>: the oven accepts the old and the new sauce for a while, and the old one is retired later.</p>
+  <p class="ex"><b>Example:</b> the sauce team switches to a thicker sauce. The oven team's timings assume thin sauce, so they reject every pizza until both teams agree.</p>
+ </div>
+ <div class="card pic" id="p4"><h3>4 · Meetings and blast radius <button type="button" data-replay="p4">↻ Replay</button></h3>
+  <svg viewBox="0 0 360 170" role="img" aria-label="Left: 4 people need 6 conversations, 8 people need 28. Right: one red room among four green ones, compared with a whole red kitchen.">
+   <g id="net4"></g><g id="net8"></g>
+   <text x="45" y="150" text-anchor="middle" font-size="10.5" fill="#8b9ab3">4 people: 6 pairs</text><text x="135" y="150" text-anchor="middle" font-size="10.5" fill="#f87171">8 people: 28 pairs</text>
+   <line x1="190" y1="20" x2="190" y2="160" stroke="#263247"/>
+   <g class="hl" style="--d:1.3s"><rect x="205" y="30" width="140" height="40" rx="6" fill="#3a1717" stroke="#f87171"/><text x="275" y="55" text-anchor="middle" font-size="10.5" fill="#f87171">one kitchen: all stops</text></g>
+   <g class="hl" style="--d:1.7s"><rect x="205" y="92" width="31" height="40" rx="5" fill="#12301f" stroke="#4ade80"/><rect x="241" y="92" width="31" height="40" rx="5" fill="#3a1717" stroke="#f87171"/><rect x="277" y="92" width="31" height="40" rx="5" fill="#12301f" stroke="#4ade80"/><rect x="313" y="92" width="31" height="40" rx="5" fill="#12301f" stroke="#4ade80"/>
+   <text x="275" y="150" text-anchor="middle" font-size="10.5" fill="#cbd5e1">stations: one room stops</text></g>
+  </svg>
+  <p class="def">Every pair of people who must agree is a conversation: 4 people make 6 pairs, 40 make 780, so <b>coordination</b> (meetings) explodes as a team grows. <b>Blast radius</b> is how much stops when one part fails; when only part stops it is a <b>partial failure</b>. Too many stations that still have to change together is a <b>distributed monolith</b>: all the hand-offs, none of the freedom.</p>
+  <p class="ex"><b>Example:</b> the sauce room's burner fails. Only that room stops, but every pizza needs sauce, so pizzas stop anyway. A broken <b>garnish</b> room is different: pizzas just go out without basil.</p>
+ </div>
+</div></section>
+
+<div class="tag" style="margin:4px 0 8px">Now try it yourself</div>
+<section class="lab">
+  <div class="steps" id="steps" aria-label="Guided steps"></div>
+  <div class="card">
+    <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip cap" id="ichip" hidden></span><span class="tag" id="clock">Shop time 0:00</span></span></div>
+    <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
+    <div class="vis"><svg id="map" viewBox="0 0 1000 330" role="img" aria-label="The kitchen: either one big room with sections around one table and one binder, or separate rooms joined by hatches, each with its own binder. Tickets and pizzas move through every step."></svg></div></div>
+    <p class="note">Times are sped up, as in lesson 1: prep takes 10 s and the oven bakes a pizza in 15 s; 1× runs 3 shop seconds a second. A pizza later than 90 s is refunded ($15).</p>
+    <div class="controls">
+      <div class="row" role="group" aria-label="Layout"><span class="lbl">Layout</span><button class="pol" data-lay="one">One big kitchen<small></small></button><button class="pol" data-lay="split">Separate stations<small></small></button></div>
+      <div class="row" role="group" aria-label="Number of stations" id="ks"><span class="lbl">Stations</span></div>
+      <div class="row"><span class="lbl">Team size</span><input type="range" id="team" min="3" max="40" step="1" aria-label="Team size in people"><output id="teamO"></output></div>
+      <div class="row" role="group" aria-label="Orders a minute"><span class="lbl">Orders a minute</span><button data-dem="3">3 (normal)</button><button data-dem="6">6 (dinner rush)</button><button class="pol" id="extra" aria-pressed="false">+ Oven capacity<small></small></button></div>
+      <div class="row"><span class="lbl">Try a change</span><button id="chg">🍅 Change the sauce recipe</button><button id="dSauce">Sauce station down</button><button id="dGarn">Garnish station down</button><button class="pol" id="track" aria-pressed="false">📡 Tracking board<small>+$1,500/month</small></button></div>
+      <div class="row"><span class="lbl">Incident deck</span><button class="go" id="draw">🃏 Draw an incident</button><button id="surp" aria-pressed="false">Surprise me</button><span class="note">5 cards · Surprise me draws the next about 45 s of shop time after the last one ends</span></div>
+      <p class="note">All money is illustrative. Team wages are the same in both layouts and left out; running cost is rooms, supervisors and extras.</p>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <div class="pm" id="pm" hidden><div class="hd"><span class="tag">Postmortem · blameless</span><button id="pmx" aria-label="Close postmortem">✕</button></div><h3 id="pmt"></h3><dl id="pmd"></dl></div>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><span>Time per pizza (last 8)</span><strong id="sT">—</strong><small id="sTb"></small></div>
+  <div class="stat"><span>Changes shipped a week (illustrative)</span><strong id="sC">—</strong><small id="sCb"></small></div>
+  <div class="stat"><span>Blast radius if one station fails</span><strong id="sB">—</strong><small id="sBb"></small></div>
+  <div class="stat"><span>Meetings a week (whole team)</span><strong id="sM">—</strong><small id="sMb"></small></div>
+  <div class="stat"><span>Running cost a month</span><strong id="sR">—</strong><small id="sRb"></small></div>
+  <div class="stat"><span>Money lost (refunds + waste)</span><strong id="sL" style="color:var(--red)">$0</strong><small id="sLb"></small></div>
+</section>
+<section class="learn">
+  <div class="card"><div class="tag">In the shop</div><p>A small team works best at one well-organised table: no hand-offs, one binder, cheap to run. As the team grows, every change needs a bigger meeting, so a station with its own team starts to pay off, especially one that needs to grow on its own, like the oven. Every split adds a hatch that is slower, can jam, and needs a clear promise about what passes through it. Split too far and every change still needs everyone, only now through hatches.</p></div>
+  <div class="card"><div class="tag">In software</div><p>A <b>monolith</b> ships as one piece; a <b>modular monolith</b> keeps clear internal boundaries and is the usual sensible start. <b>Microservices</b> give <b>independent deploys</b> and <b>independent scaling</b>, at the cost of <b>network calls</b> (latency, timeouts), <b>partial failure</b>, <b>API contracts and versioning</b>, and the need for <b>observability</b> (tracing, a service catalog of owners). Services that must release together are a <b>distributed monolith</b>. <b>Conway's law</b>: systems end up shaped like the teams that build them.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Split by team and by scaling need, not by fashion. Every hand-off is a network call that can fail.</p></div>
+</section>
+<nav class="pn"><a href="part-time-staff.html">← Lesson 13: Part-time staff</a><a href="city-outage.html">Next: The city loses power →</a></nav>
+</main>
+
+<script>"use strict";
+const $=id=>document.getElementById(id);const NS="http://www.w3.org/2000/svg";
+function S(tag,a,parent,text){const e=document.createElementNS(NS,tag);for(const k in a||{})e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+function H(tag,cls,text,parent){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.append(e);return e}
+const fmtS=s=>s==null||isNaN(s)?"—":s<90?Math.round(s)+" s":(s/60).toFixed(1)+" min";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+{
+// ---------- model (no drawing). Time = shop seconds.
+const PRICE=15,WASTE=5,LATE=90,HATCH=3,DT=.1;
+const INFO={dough:["Dough","🫓"],sauce:["Sauce","🍅"],cheese:["Cheese","🧀"],top:["Toppings","🫑"],oven:["Oven","🔥"],garn:["Garnish","🌿"],cut:["Cutting","🔪"],qc:["Check","✅"],box:["Boxing","📦"],deliv:["Delivery","🛵"]};
+const SETS={4:"dough sauce oven deliv",5:"dough sauce oven garn deliv",6:"dough sauce cheese oven garn deliv",8:"dough sauce cheese top oven garn cut deliv",10:"dough sauce cheese top oven garn cut qc box deliv"};
+const PREP=["dough","sauce","cheese","top","garn"];
+const work=(key,list)=>key==="oven"?15:PREP.includes(key)?10/list.filter(k=>PREP.includes(k)).length:5/list.filter(k=>!PREP.includes(k)&&k!=="oven").length;
+const couple=k=>k>=7?Math.ceil(k/3):1;
+// Illustrative team formulas. n people, k stations.
+function team(lay,n,k){if(lay==="one"){const M=Math.ceil(n*(n-1)/12);return{M,ch:n*.6/(1+M/8)}}
+  const m=n/k,within=k*Math.max(0,m*(m-1))/12,cross=1.5*(k-1)+(k>=7?k*(k-1)/4:0),Mt=Math.max(0,m*(m-1))/12+1.5;
+  return{M:Math.round(within+cross),ch:n*.6*Math.min(1,m)/(1+Mt/8)/1.6/couple(k)}}
+const pauseOne=n=>Math.round(8+1.5*n);
+const pauseLock=k=>10+4*k+(k>=7?k*(k-1):0);
+function cost(c){return c.lay==="one"?{base:8000,ex:c.extra?16000:0,tr:0}:{base:3000*c.k,ex:c.extra?4000:0,tr:c.track?1500:0}}
+function makeSim(c){
+  const list=SETS[c.k].split(" "),split=c.lay==="split";
+  const s={t:0,nextArr:0,id:0,pz:[],fx:{},done:[],st:{orders:0,served:0,refund:0,waste:0,late:0,noBasil:0},list,split,
+    sta:list.map(key=>({key,w:work(key,list),q:[],busy:[],workers:c.extra&&(split?key==="oven":true)?2:1,pauseTo:0,downTo:0}))};
+  const act=k=>{const f=s.fx[k];return f&&s.t>=f[0]&&s.t<f[1]};s.act=act;
+  s.down=i=>s.t<s.sta[i].downTo;
+  s.blocked=i=>split?(s.t<s.sta[i].pauseTo||s.down(i)):s.sta.some((x,j)=>s.t<x.pauseTo||s.down(j));
+  s.optDown=i=>s.sta[i].key==="garn"&&s.down(i);
+  s.hatch=()=>split?HATCH*(act("jam")?5:1):0;
+  function enter(p,i){if(i>=s.sta.length){p.state="out";p.end=s.t;p.fade=0;const d=s.t-p.born;s.st.served++;
+      if(d>LATE||p.salty){s.st.refund++;p.bad=true;if(d>LATE)s.st.late++}else s.done.push(d);if(s.done.length>8)s.done.shift();p.dur=d;return}
+    if(split&&s.optDown(i)){p.noBasil=true;s.st.noBasil++;return enter(p,i+1)}
+    p.i=i;p.state="q";s.sta[i].q.push(p)}
+  s.spawn=born=>{const p={id:++s.id,born,i:0,state:"q",hat:0,x:null,y:null};s.pz.push(p);enter(p,0);return p};
+  s.step=dt=>{s.t+=dt;const t=s.t;
+    while(t>=s.nextArr){s.st.orders++;s.spawn(s.nextArr);s.nextArr+=60/c.dem}
+    for(const p of s.pz)if(p.state==="h"){p.rem-=dt;p.hat+=dt;if(p.rem<=0)enter(p,p.i+1)}
+    s.sta.forEach((x,i)=>{if(split&&s.optDown(i)&&x.q.length)x.q.splice(0).forEach(p=>enter(p,i+1));if(s.blocked(i))return;
+      for(const p of x.busy.slice()){p.rem-=dt;if(p.rem<=0){x.busy.splice(x.busy.indexOf(p),1);
+        if(x.key==="oven")p.baked=true;
+        if(x.key==="sauce"&&act("salt"))p.salty=true;
+        if(split&&i<s.sta.length-1){p.state="h";p.rem=s.hatch()}else enter(p,i+1)}}
+      while(x.busy.length<x.workers&&x.q.length){const p=x.q.shift();
+        if(x.key==="oven"&&p.newSauce&&split&&act("contract")){p.state="x";p.end=t;s.st.waste++;s.spawn(p.born);continue}
+        if(x.key==="sauce"&&act("contract"))p.newSauce=true;
+        p.state="w";p.rem=x.w;x.busy.push(p)}});
+    s.pz=s.pz.filter(p=>!(p.state==="out"||p.state==="x")||t-p.end<4)};
+  s.run=u=>{while(s.t<u-1e-9)s.step(Math.min(DT,u-s.t))};
+  s.avg=()=>s.done.length?s.done.reduce((a,b)=>a+b,0)/s.done.length:null;
+  s.lost=()=>s.st.refund*PRICE+s.st.waste*WASTE;
+  return s}
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+const pl=(n,w)=>n+" "+w+(n===1?"":"s");
+const UI={lay:"one",k:4,n:8,dem:3,extra:false,track:false};
+
+// ---------- incidents (x = setup at the time)
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const sp=x=>x.lay==="split";
+const DECK=[
+ {k:"sauce",ic:"🍅",t:"Sauce station down",d:"The sauce burner fails for 60 s.",dur:60,go:s=>{s.sta[s.list.indexOf("sauce")].downTo=s.t+60}},
+ {k:"contract",ic:"📜",t:"Recipe change breaks the oven team",d:"The sauce team switches to a thicker sauce. Nobody told the oven team, whose timings assume thin sauce.",dur:40,go:s=>{if(!s.split)s.sta.forEach(x=>x.pauseTo=s.t+10)}},
+ {k:"jam",ic:"🚪",t:"Hatches jam",d:"For a minute every hand-off takes 15 s instead of 3 s.",dur:60},
+ {k:"lock",ic:"📏",t:"Everyone has to change at once",d:"A new pizza size: every station must change its recipe together.",dur:0,go:s=>{const d=s.split?pauseLock(s.sta.length):pauseOne(UI.n);s.sta.forEach(x=>x.pauseTo=s.t+d);return d}},
+ {k:"salt",ic:"🧂",t:"Nobody can find the rule",d:"Pizzas come out too salty. A new hire must find which binder holds the salt rule; until then every pizza is refunded.",dur:0,go:s=>{const d=!s.split||UI.track?15:12*s.sta.length;s.fx.salt=[s.t,s.t+d];return d}}];
+const GARN={k:"garn",ic:"🌿",t:"Garnish station down",d:"The garnish room is closed for 60 s.",dur:60,go:s=>{if(!s.list.includes("garn"))return;s.sta[s.list.indexOf("garn")].downTo=s.t+60}};
+const KIND={
+ sauce:{what:()=>"The sauce burner failed for 60 s.",
+  root:(x,d)=>sp(x)?`Only the sauce room stopped, but every pizza needs sauce, so pizzas waited at its hatch and the rooms after it sat idle. ${pl(d.refund,"pizza")} came out late.`:`Everyone shares one room and one power circuit, so the sauce fault stopped every section: the blast radius was the whole kitchen. ${pl(d.refund,"pizza")} came out late.`,
+  prev:x=>sp(x)?"A spare sauce cook or second sauce room (redundancy). Separate rooms only help if the broken step can be skipped or has a spare.":"Give the risky part its own circuit, and keep a spare burner.",
+  sw:"Partial failure: one service can fail while others run, but a request that needs it still fails. In a monolith one crash can take down the whole process."},
+ garn:{what:()=>"The garnish room was closed for 60 s.",
+  root:(x,d)=>sp(x)?`Garnish is optional, so ${pl(d.noBasil,"pizza")} skipped it and went out without basil. Nothing was lost.`:x.k<5?"This kitchen has no garnish section, so nothing happened.":`One room: the garnish fault stopped every section and ${pl(d.refund,"pizza")} came out late.`,
+  prev:x=>sp(x)?"Nothing: skipping an optional step is right.":"A garnish station pizzas can skip when it is down.",
+  sw:"Graceful degradation: when an optional service is down, answer without it (a fallback)."},
+ contract:{what:()=>"The sauce team switched to a thicker sauce without telling the oven team.",
+  root:(x,d)=>sp(x)?(d.waste?`The oven team's hand-off contract expected thin sauce, so they threw away ${pl(d.waste,"pizza")} and had them remade until the teams agreed.`:"The contract broke, but no new-sauce pizza reached the oven in time to be rejected: luck, not design."):"Everyone was at one table: the oven cook saw the new sauce and adjusted after a 10 s word. Nothing was wasted.",
+  prev:()=>"Version the contract (the oven accepts old and new sauce for a while) and test the hand-off before switching.",
+  sw:"API contracts and versioning: prefer backward-compatible changes, run v1 and v2 side by side, use contract tests."},
+ jam:{what:()=>"For a minute every hand-off took 15 s instead of 3 s.",
+  root:(x,d)=>sp(x)?`Every pizza crosses ${x.k-1} hatches, so each picked up about ${(x.k-1)*12} s extra. ${pl(d.refund,"pizza")} came out late.`:"One room has no hatches, so nothing changed.",
+  prev:()=>"Fewer hand-offs on the main path, a time limit on each, and watching hatch delay.",
+  sw:"Network latency: each call between services adds delay and can stall. Use timeouts and fewer, less chatty calls."},
+ lock:{what:()=>"A new pizza size: every station had to change together.",
+  root:(x,d,r)=>(sp(x)?`${x.k} teams had to agree and switch together, so every room paused ${r.d} s.`+(x.k>=7?" With this many stations the split only added hand-offs and meetings: a distributed monolith.":" About the same as one kitchen, plus the hand-offs."):`One meeting, one change: the whole kitchen paused ${r.d} s.`)+` ${pl(d.refund,"pizza")} came out late.`,
+  prev:x=>sp(x)?"Draw borders where changes are independent; if most changes touch every station, merge them back.":"Nothing: one team, one change is a monolith's strength.",
+  sw:"Distributed monolith: services that must be released together. You pay for the network and still coordinate every release."},
+ salt:{what:()=>"A sauce rule was wrong (too salty), and a new hire had to find which binder owned it.",
+  root:(x,d,r)=>(!sp(x)?"One binder: found in 15 s.":x.track?"The tracking board showed every salty pizza passed the sauce room: found in 15 s.":`${x.k} binders and no map of who owns what: it took ${r.d} s to find.`)+` ${pl(d.refund,"pizza")} refunded meanwhile.`,
+  prev:x=>sp(x)&&!x.track?"A tracking board (tracing) and a list of who owns which rule.":"Keep clear owners and a way to follow a pizza's path.",
+  sw:"Observability and ownership: distributed tracing, per-service logs and metrics, a service catalog of owners."},
+ change:{what:()=>"The sauce recipe changed.",
+  root:(x,d,r)=>(sp(x)?`This change touched ${pl(r.d2,"station")}, which paused together for ${r.d} s.`:`Everyone had to stop and agree: the whole kitchen paused ${r.d} s.`)+` ${pl(d.refund,"pizza")} came out late.`,
+  prev:x=>sp(x)?"Loosely coupled stations, so a change stays in one room.":"Split out the station that changes most once the team is big.",
+  sw:"Independent deploys: a monolith ships every change as one piece; each service deploys alone, if contracts hold."}};
+const TITLE=Object.fromEntries(DECK.concat(GARN).map(c=>[c.k,c.ic+" "+c.t]));TITLE.change="🍅 A recipe change that cost money";
+
+// ---------- drawing
+const svg=$("map"),RX=30,RW=940,RY=50,RH=200;
+S("rect",{x:4,y:4,width:992,height:322,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
+const big=S("rect",{x:RX,y:RY,width:RW,height:RH,rx:12,fill:"#182131",stroke:"#60a5fa","stroke-width":"2.5"},svg);
+const trackL=S("text",{x:RX,y:34,"font-size":"12",fill:"#60a5fa"},svg,"📡 Tracking board: follows every ticket through every hatch");
+const room=[],hat=[];
+for(let i=0;i<10;i++){const g=S("g",{},svg);
+  const r=S("rect",{y:RY,height:RH,rx:10,"stroke-width":"2"},g),nm=S("text",{y:RY+22,"text-anchor":"middle","font-size":"13","font-weight":"700",fill:"#e2e8f0"},g,""),
+   bd=S("text",{y:RY+46,"text-anchor":"middle","font-size":"14"},g,"📒"),ck=S("text",{y:RY+80,"text-anchor":"middle","font-size":"20"},g,""),
+   stx=S("text",{y:RY+RH-8,"text-anchor":"middle","font-size":"11","font-weight":"700"},g,""),more=S("text",{y:RY+RH-26,"text-anchor":"middle","font-size":"10.5",fill:"#fbbf24"},g,"");
+  room.push({g,r,nm,bd,ck,stx,more,x:RX+i*94,w:94,o:0});
+  const h=S("g",{opacity:0},svg);S("rect",{x:-9,y:-16,width:18,height:32,rx:3,fill:"#33290c",stroke:"#fbbf24"},h);const hl=S("text",{y:30,"text-anchor":"middle","font-size":"10",fill:"#fbbf24"},h,"");
+  hat.push({h,hl,o:0})}
+const table=S("rect",{x:RX+20,y:158,width:RW-40,height:38,rx:8,fill:"#263247"},svg);
+const bigBinder=S("text",{x:RX+RW-14,y:RY+RH-30,"text-anchor":"end","font-size":"15",fill:"#e2e8f0"},svg,"📒 one shared binder");
+const tokL=S("g",{},svg);
+const foot=S("text",{x:RX,y:288,"font-size":"13",fill:"#cbd5e1"},svg,""),foot2=S("text",{x:RX,y:310,"font-size":"12",fill:"#8b9ab3"},svg,"");
+const TOK=new Map();
+function token(p){let o=TOK.get(p.id);if(o)return o;const g=S("g",{opacity:0},tokL);
+  const tk=S("g",{},g);S("rect",{x:-7,y:-9,width:14,height:18,rx:2,fill:"#f1f5f9"},tk);S("path",{d:"M-4-4h8M-4 0h8M-4 4h5",stroke:"#94a3b8","stroke-width":"1.5"},tk);
+  const pz=S("g",{opacity:0},g),base=S("circle",{r:9,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},pz);
+  [[-3,-3],[4,-1],[-1,4]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:1.7,fill:"#c2410c"},pz));
+  o={g,tk,pz,base,x:null,y:null};TOK.set(p.id,o);return o}
+function geom(k,split){const G=split?24:0,w=(RW-(k-1)*G)/k;return i=>({x:RX+i*(w+G),w})}
+function render(){const s=sim,k=s.sta.length,split=s.split,L=reduced?1:.18,gm=geom(k,split);
+  big.setAttribute("opacity",split?0:1);table.setAttribute("opacity",split?0:1);bigBinder.setAttribute("opacity",split?0:1);
+  trackL.setAttribute("opacity",split&&UI.track?1:0);
+  room.forEach((R,i)=>{const on=i<k,tg=on?gm(i):{x:RX+RW,w:0};R.x+=(tg.x-R.x)*L;R.w+=(tg.w-R.w)*L;R.o+=((on?1:0)-R.o)*L;
+    R.g.setAttribute("opacity",R.o.toFixed(2));if(!on)return;const x=s.sta[i],cx=R.x+R.w/2,dn=s.down(i),pa=s.t<x.pauseTo,stopped=!split&&s.blocked(i);
+    R.r.setAttribute("x",R.x.toFixed(1));R.r.setAttribute("width",Math.max(0,R.w).toFixed(1));
+    R.r.setAttribute("fill",dn?"#3a1717":pa||stopped?"#33290c":split?"#182131":"none");R.r.setAttribute("fill-opacity",split?1:.6);R.r.setAttribute("stroke",dn?"#f87171":pa?"#fbbf24":split?"#60a5fa":"#4ade80");
+    R.r.setAttribute("stroke-dasharray",split?"":"4 5");R.r.setAttribute("stroke-opacity",split||dn||pa?1:.45);
+    const [nm,ic]=INFO[x.key];R.nm.textContent=(R.w<80?"":ic+" ")+nm;R.nm.setAttribute("font-size",R.w<80?11:13);
+    [R.nm,R.bd,R.ck,R.stx,R.more].forEach(e=>e.setAttribute("x",cx.toFixed(1)));
+    R.bd.setAttribute("opacity",split?1:0);
+    const salt=s.act("salt")&&split&&!UI.track&&Math.floor((s.t-s.fx.salt[0])/12)%k===i;R.bd.textContent=salt?"🔍":"📒";
+    R.ck.textContent=(x.key==="deliv"?"🛵":"🧑‍🍳").repeat(x.workers);
+    R.stx.textContent=dn?(s.optDown(i)?"DOWN · skipped":"DOWN"):pa?"in a meeting":stopped?"stopped":"";R.stx.setAttribute("fill",dn?"#f87171":"#fbbf24");
+    R.more.textContent=x.q.length>4?"+"+(x.q.length-4)+" waiting":""});
+  hat.forEach((h,i)=>{const on=split&&i<k-1;h.o+=((on?1:0)-h.o)*L;h.h.setAttribute("opacity",h.o.toFixed(2));if(i<k-1){const a=gm(i);h.h.setAttribute("transform",`translate(${(a.x+a.w+(split?12:0)).toFixed(1)},150)`);
+    h.hl.textContent=s.hatch()+" s";h.hl.setAttribute("fill",s.act("jam")?"#f87171":"#fbbf24")}});
+  const seen=new Set();
+  for(const p of s.pz){const o=token(p);seen.add(p.id);let tx,ty,op=1;const R=room[p.i];
+    if(p.state==="q"){const j=s.sta[p.i].q.indexOf(p);tx=R.x+14+(j%2)*18;ty=RY+110+Math.floor(j/2)*20;op=j<4?1:0}
+    else if(p.state==="w"){const j=s.sta[p.i].busy.indexOf(p);tx=R.x+R.w/2+(j-(s.sta[p.i].busy.length-1)/2)*22;ty=RY+120}
+    else if(p.state==="h"){const a=gm(p.i);tx=a.x+a.w+12;ty=150}
+    else if(p.state==="out"){tx=RX+RW+14;ty=RY+RH/2;op=Math.max(0,1-(s.t-p.end)/3)}
+    else{tx=R.x+R.w/2;ty=RY+RH-40+(s.t-p.end)*6;op=Math.max(0,1-(s.t-p.end)/3)}
+    if(o.x==null){o.x=tx;o.y=ty}o.x+=(tx-o.x)*L;o.y+=(ty-o.y)*L;
+    o.g.setAttribute("transform",`translate(${o.x.toFixed(1)},${o.y.toFixed(1)}) scale(1.3)`);o.g.setAttribute("opacity",op.toFixed(2));
+    const tk=p.i===0&&p.state!=="w";o.tk.setAttribute("opacity",tk?1:0);o.pz.setAttribute("opacity",tk?0:1);
+    o.base.setAttribute("fill",p.state==="x"||p.bad?"#f87171":p.baked?"#e8b04a":"#f3e2b8")}
+  for(const [id,o] of TOK)if(!seen.has(id)){o.g.remove();TOK.delete(id)}
+  const st=s.st;foot.textContent=`In the kitchen now: ${s.pz.filter(p=>p.state!=="out"&&p.state!=="x").length} · served ${st.served} · late or refunded ${st.refund} · thrown away ${st.waste}`+(st.noBasil?` · ${st.noBasil} without basil`:"");
+  foot2.textContent=split?`Every pizza crosses ${k-1} hatches: ${k-1} × ${s.hatch()} s = ${(k-1)*s.hatch()} s of hand-offs on top of 30 s of work.`:`Pizzas pass along one table: no hand-offs, 30 s of work.`;
+  $("clock").textContent="Shop time "+Math.floor(s.t/60)+":"+String(Math.floor(s.t%60)).padStart(2,"0")}
+
+// ---------- live state, incidents, postmortems
+let sim,speed=1,playing=true,outs=[],surp=false,nextSurp=Infinity,incTimer=0,lastDraw="",msg="",msgT=0;
+const now=()=>performance.now();
+function newSim(warm){outs=[];$("pm").hidden=true;TOK.forEach(o=>o.g.remove());TOK.clear();sim=makeSim(UI);if(warm)sim.run(warm)}
+function begin(kind,len,extra){outs.forEach(o=>o.overlap=true);const r=Object.assign({kind,t0:sim.t,t1:sim.t+len,overlap:outs.length>0,snap:Object.assign({},sim.st),x:Object.assign({},UI),ch:false},extra);outs.push(r);return r}
+function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
+function fire(c){let len=c.dur;if(c.k!=="lock"&&c.k!=="salt")sim.fx[c.k]=[sim.t,sim.t+c.dur];const r=c.go?c.go(sim):0;if(r)len=r;
+  begin(c.k,len,{d:r});lastDraw=c.k;showCard(c);nextSurp=sim.t+len+45}
+function active(){return outs.filter(o=>sim.t<o.t1)}
+function draw(){const busy=new Set(active().map(o=>o.kind)),pool=DECK.filter(c=>c.k!==lastDraw&&!busy.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=now();return}fire(pick(pool))}
+function change(){const s=sim;let d,n=1;if(s.split){n=couple(s.sta.length);d=8*n+2*n*(n-1);const c=s.list.indexOf("sauce");for(let i=Math.max(0,c-1),m=0;m<n&&i<s.sta.length;i++,m++)s.sta[i].pauseTo=s.t+d}
+  else{d=pauseOne(UI.n);s.sta.forEach(x=>x.pauseTo=s.t+d)}
+  begin("change",d,{d,d2:n,quiet:true});msg=s.split?(n>1?`The change touched ${n} stations: they pause together for ${d} s.`:`Only the sauce room pauses (${d} s); the others keep working.`):`Everyone stops for the meeting: ${d} s, then the new sauce.`;msgT=now()}
+function checkOuts(){for(const r of outs.slice()){if(JSON.stringify(UI)!==JSON.stringify(r.x))r.ch=true;
+    if(sim.t>=r.t1+25){outs.splice(outs.indexOf(r),1);const d={};for(const k in sim.st)d[k]=sim.st[k]-r.snap[k];if(!r.quiet||d.refund+d.waste>0)postmortem(r,d)}}
+  if(surp&&!active().length&&sim.t>=nextSurp)draw()}
+function postmortem(r,d){const K=KIND[r.kind],x=r.x,lost=d.refund*PRICE+d.waste*WASTE,
+  rows=[["What happened",K.what(x,d,r)],["Impact",`${pl(d.orders,"order")} in the window · ${pl(d.refund,"pizza")} late or refunded · ${pl(d.waste,"pizza")} thrown away · ${money(lost)} lost.`+(r.ch?" The setup changed during the incident, so this mixes setups.":"")+(r.overlap?" Other trouble overlapped.":"")],
+   ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw],["Blameless note","Nobody here meant harm. The question is how the kitchen's layout made the problem bigger or smaller."]];
+  $("pmt").textContent=TITLE[r.kind]+" · "+(sp(x)?`${x.k} stations`:"one big kitchen")+` · ${x.n} people`;
+  const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
+  const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+
+// ---------- caption and stats
+function explain(){const s=sim,x=UI,k=s.sta.length,P=[],tm=team(x.lay,x.n,k),oi=s.list.indexOf("oven");
+  P.push(s.split?`Separate stations: ${k} rooms, each with its own team and binder. Every pizza crosses ${k-1} hatches (${s.hatch()} s each).`:`One big kitchen: ${x.n} people, ${k} sections around one table, one binder. No hand-offs, so a pizza is about 30 s of work.`);
+  const dn=s.sta.map((_,i)=>i).filter(i=>s.down(i)),pa=s.sta.filter(z=>s.t<z.pauseTo).length;
+  if(dn.length){const i=dn[0],nm=INFO[s.sta[i].key][0];P.push(s.optDown(i)&&s.split?`${nm} is down, but it is optional: pizzas skip it and go out without basil.`:s.split?`${nm} is down. Only that room stopped, but every pizza needs it, so pizzas pile up in front of it and the rooms after it go idle.`:`${nm} is down and the whole kitchen stops: one room, one circuit, the blast radius is everything.`)}
+  else if(pa)P.push(s.split?(pa===k?`Every room is in a meeting: all ${k} teams must change together.`:`${pl(pa,"room")} paused for the change; the other rooms keep working.`):"The whole kitchen has stopped to agree on a change.");
+  if(s.act("jam")&&s.split)P.push(`Hatches jammed: each hand-off takes ${s.hatch()} s, so a pizza loses ${(k-1)*12} s more.`);
+  if(s.act("contract"))P.push(s.split?"The oven team rejects every pizza with the new sauce: the contract broke. They are thrown away (red) and remade.":"The new sauce surprised nobody: the oven cook saw it at the table.");
+  if(s.act("salt"))P.push(!s.split||x.track?"Salty pizzas: the rule is found fast (one binder, or the tracking board).":`Salty pizzas: the new hire checks ${k} binders one by one (🔍). Every pizza until then is refunded.`);
+  const oq=s.sta[oi].q.length;if(x.dem>4&&!x.extra&&oq<=2)P.push(`Dinner rush: ${x.dem} orders a minute, but one oven bakes only 4: a line is starting in front of it.`);if(oq>2)P.push(x.dem>4&&!x.extra?`Pizzas pile up at the oven (${oq} waiting): one oven makes 4 a minute but ${x.dem} arrive. `+(s.split?"Add oven capacity: in this layout that is one more oven cook, $4,000/month.":"Add oven capacity: in one kitchen that means a whole second line, $16,000/month."):`Pizzas are waiting at the oven (${oq}) after a hold-up. The oven can keep up with ${x.dem} a minute, so the pile will clear.`);
+  else if(x.extra&&x.dem>4)P.push(s.split?"The oven room grew on its own (+$4,000/month) and keeps up.":"A whole second line keeps up, but you pay for extra dough, sauce and delivery too (+$16,000/month).");
+  if(s.split&&k>=7)P.push(`${k} stations: ${(k-1)*s.hatch()} s in hatches per pizza, and most changes touch ${couple(k)} rooms at once: a distributed monolith.`);
+  else if(!s.split&&x.n>=16)P.push(`With ${x.n} people at one table, every change needs a big meeting: about ${tm.M} meetings a week. Separate stations would cut that.`);
+  else if(s.split&&x.n<=6)P.push(`With only ${x.n} people for ${k} rooms, most meetings are hand-off meetings: one kitchen would be simpler and cheaper.`);
+  const a=s.avg();if(a!=null)P.push(`Recent pizzas take ${Math.round(a)} s.`);
+  let tx=P.join(" ");if(msg&&now()-msgT<6000)tx=msg+" "+tx;$("caption").textContent=tx;
+  const ic=$("ichip"),ac=active().filter(o=>!o.quiet);if(ac.length){ic.hidden=false;ic.textContent=ac.map(o=>TITLE[o.kind].replace(/^\S+ /,"")).join(" · ")}else ic.hidden=true;
+  const hs=s.split?(k-1)*s.hatch():0;$("sT").textContent=a==null?"—":Math.round(a)+" s";$("sTb").textContent=`30 s work + ${hs} s hand-offs + waiting`;
+  $("sC").textContent=tm.ch.toFixed(1);$("sCb").textContent=s.split?(couple(k)>1?`a change touches ${couple(k)} rooms`:"each team changes alone"):"every change needs everyone";
+  $("sB").textContent=s.split?`1 of ${k}`:`all ${k}`;$("sB").style.color=s.split?"var(--amber)":"var(--red)";$("sBb").textContent=s.split?"rooms; a needed step still stops pizzas":"sections stop together";
+  $("sM").textContent=tm.M;$("sM").style.color=tm.M>40?"var(--red)":tm.M>15?"var(--amber)":"";$("sMb").textContent=`${x.n} people · illustrative`;
+  const c=cost(x);$("sR").textContent=money(c.base+c.ex+c.tr);$("sRb").textContent=s.split?`${k} rooms × $3,000`+(c.ex?" + oven cook $4,000":"")+(c.tr?" + tracking $1,500":""):"one room $8,000"+(c.ex?" + second line $16,000":"");
+  const st=s.st;$("sL").textContent=money(s.lost());$("sLb").textContent=`${st.refund} refunds × $15 · ${st.waste} thrown away × $5`;
+  syncUI()}
+function syncUI(){const one=UI.lay==="one";
+  document.querySelectorAll("[data-lay]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.lay===UI.lay);b.querySelector("small").textContent=b.dataset.lay==="one"?"$8,000/month":`${UI.k} × $3,000 = ${money(3000*UI.k)}/month`});
+  document.querySelectorAll("[data-k]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.k===UI.k));
+  document.querySelectorAll("[data-dem]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.dem===UI.dem));
+  $("team").value=UI.n;$("teamO").textContent=pl(UI.n,"person").replace("persons","people");
+  $("extra").setAttribute("aria-pressed",UI.extra);$("extra").querySelector("small").textContent=one?"a whole second line +$16,000/month":"one more oven cook +$4,000/month";
+  $("track").setAttribute("aria-pressed",UI.track);$("track").disabled=one;$("track").querySelector("small").textContent=one?"not needed: one room":"+$1,500/month";
+  $("dGarn").disabled=!sim.list.includes("garn");$("dGarn").title=sim.list.includes("garn")?"":"Pick 5+ stations to get a garnish station"}
+
+// ---------- controls
+[4,5,6,8,10].forEach(k=>{const b=H("button","pol",k+" ",$("ks"));b.dataset.k=k;H("small",null,money(3000*k)+"/mo",b);b.onclick=()=>{UI.k=k;reset()}});
+function reset(){newSim(40);msg="";explain()}
+document.querySelectorAll("[data-lay]").forEach(b=>b.onclick=()=>{UI.lay=b.dataset.lay;reset()});
+document.querySelectorAll("[data-dem]").forEach(b=>b.onclick=()=>{UI.dem=+b.dataset.dem;reset()});
+$("team").oninput=()=>{UI.n=+$("team").value;explain()};
+$("extra").onclick=()=>{UI.extra=!UI.extra;sim.sta.forEach(z=>{if(!sim.split||z.key==="oven")z.workers=UI.extra?2:1});explain()};
+$("track").onclick=()=>{UI.track=!UI.track;explain()};
+$("chg").onclick=()=>{change();explain()};
+$("dSauce").onclick=()=>{fire(DECK[0]);explain()};
+$("dGarn").onclick=()=>{fire(GARN);explain()};
+$("draw").onclick=()=>{draw();explain()};
+$("surp").onclick=()=>{surp=!surp;$("surp").setAttribute("aria-pressed",surp);nextSurp=sim.t+10;explain()};
+$("pmx").onclick=()=>{$("pm").hidden=true};
+$("restart").onclick=()=>{newSim(0);playing=true;$("play").textContent="❚❚ Pause";explain()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(z=>z.setAttribute("aria-pressed",z===b))});
+
+// ---------- guided steps
+const STEPS=[
+ {t:"One big kitchen",d:"8 people, one table, one binder. Tickets pass along the table with no hand-offs.",try:"Follow a ticket as it becomes a pizza and is baked: about 30 s. Then press “Change the sauce recipe”: every section turns amber and stops while all 8 agree.",c:{lay:"one",k:4,n:8,dem:3}},
+ {t:"Separate stations",d:"The same 8 people in 4 rooms, each with its own binder, joined by hatches.",try:"Watch tickets wait in each amber hatch: time per pizza rises to about 39 s, and running cost to $12,000. Press “Change the sauce recipe”: only the sauce room pauses.",c:{lay:"split",k:4,n:8,dem:3}},
+ {t:"The oven gets busy",d:"Dinner rush: 6 orders a minute, but one oven bakes only 4.",try:"Watch pizzas pile up in front of the oven. Press “+ Oven capacity”: one more oven cook, +$4,000/month, and the pile clears. Then switch to One big kitchen: the same fix is a whole second line, $16,000.",c:{lay:"split",k:4,n:8,dem:6},w:120},
+ {t:"A station goes down",d:"5 stations, including an optional garnish room.",try:"Press “Sauce station down”: only one room turns red, yet pizzas stop at its hatch because every pizza needs sauce. When it recovers, press “Garnish station down”: pizzas skip it and go out without basil.",c:{lay:"split",k:5,n:8,dem:3}},
+ {t:"Team size",d:"One big kitchen with 30 people. Every change needs all of them to agree.",try:"Watch Meetings a week (about 73). Switch to Separate stations: meetings drop to 21 and changes a week jump. Drag Team size to 5 and compare again: now one kitchen wins (2.4 vs 1.6 changes).",c:{lay:"one",k:4,n:30,dem:3}},
+ {t:"Too many stations",d:"8 rooms for 12 people. A new pizza size needs every room to change.",try:"Watch every room pause in a long meeting, and 7 hatches add 21 s to each pizza. Compare changes a week and meetings with 4 stations: more rooms, fewer changes. That is a distributed monolith.",c:{lay:"split",k:8,n:12,dem:3},w:120,inc:"lock"}];
+STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+st.t,b);H("span",null,st.d,b);H("span","try","Try: "+st.try,b);
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(z=>z.setAttribute("aria-pressed",z===b));Object.assign(UI,{extra:false,track:false},st.c);newSim(st.w||40);
+    if(st.inc)fire(DECK.find(c=>c.k===st.inc));surp=false;$("surp").setAttribute("aria-pressed",false);playing=true;$("play").textContent="❚❚ Pause";msg="";explain()}});
+Object.assign(UI,STEPS[0].c);newSim(40);
+let last=now(),acc=0;
+function frame(n){const rdt=Math.min(.1,Math.max(0,(n-last)/1000));last=n;
+  if(playing){let sdt=rdt*speed*3;while(sdt>0){const h=Math.min(DT,sdt);sim.step(h);sdt-=h}checkOuts()}
+  render();if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
+explain();requestAnimationFrame(frame);
+window.__lab={makeSim,team,cost,UI,DECK,GARN,sim:()=>sim,fire:k=>fire(DECK.concat(GARN).find(c=>c.k===k)),change,explain,setPlay:v=>{playing=v}};
+// ---- picture guide
+const net=(g,n,cx,cy,r,col)=>{const P=Array.from({length:n},(_,i)=>[cx+r*Math.cos(i*2*Math.PI/n-1.57),cy+r*Math.sin(i*2*Math.PI/n-1.57)]);
+  P.forEach((a,i)=>P.slice(i+1).forEach(b=>S("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:col,"stroke-opacity":".6",class:"hl",style:"--d:"+(.2+i*.08)+"s"},g)));P.forEach(([x,y])=>S("circle",{cx:x,cy:y,r:5,fill:"#e2e8f0"},g))};
+net($("net4"),4,45,85,32,"#4ade80");net($("net8"),8,135,85,38,"#f87171");
+function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
+document.querySelectorAll("[data-replay]").forEach(b=>b.onclick=()=>playPic($(b.dataset.replay)));
+try{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){playPic(e.target);io.unobserve(e.target)}}),{threshold:.4});document.querySelectorAll(".pic").forEach(p=>io.observe(p))}catch(e){document.querySelectorAll(".pic").forEach(p=>p.classList.add("play"))}
+}
+</script>
+<script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
+</body></html>

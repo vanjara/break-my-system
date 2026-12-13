@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pizza Empire: learn system design</title>
-<meta name="claude:search" content="A hub for Pizza Empire (Pizza Shop Lab), a set of interactive one-page lessons that teach system design with one pizza shop: bottlenecks, queues and wait times, databases and indexes, backpressure, single points of failure, retries and jitter, and idempotency, with more topics coming such as load balancing, caching and messaging. Dark, clean cards linking to each lesson. Similar to an explorable explanations course.">
+<title>Pizza Shop Lab: learn system design</title>
+<meta name="claude:search" content="A hub for Pizza Shop Lab, a set of interactive one-page lessons that teach system design with one pizza shop: bottlenecks, queues and wait times, databases and indexes, backpressure, single points of failure, retries and jitter, and idempotency, with more topics coming such as load balancing, caching and messaging. Dark, clean cards linking to each lesson. Similar to an explorable explanations course.">
 <style>
 :root{--bg:#0b0f16;--panel:#121926;--panel2:#182131;--line:#263247;--text:#e2e8f0;--mute:#8b9ab3;--acc:#4ade80;--amber:#fbbf24;--red:#f87171;--blue:#60a5fa;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -49,7 +49,7 @@ footer.f{margin:50px 0;padding-top:16px;border-top:1px solid var(--line);color:v
 </style></head><body>
 
 <main class="wrap">
-<header class="hub"><div class="tag">Break My System · Pizza Empire</div><h1>Grow a pizza shop.<br><span>Learn what breaks.</span></h1>
+<header class="hub"><div class="tag">Break My System · Pizza Shop Lab</div><h1>Grow a pizza shop.<br><span>Learn what breaks.</span></h1>
 <p class="lede">Start with one cook and one oven. Grow into a franchise. Every lesson adds one new problem, shows what it costs when it fails, and gives it the name engineers use. No setup, just click and play.</p>
 <div class="prog"><div class="track"><div class="fill" id="pf" style="width:0"></div></div><span class="tag" id="pt"></span></div>
 <div class="how"><span class="tag">How every lesson works</span><ol><li><b>1</b>Read a short story</li><li><b>2</b>Watch it happen</li><li><b>3</b>Change one thing</li><li><b>4</b>Learn its real name</li></ol></div>
@@ -77,16 +77,16 @@ const LESSONS=[
 {n:9,act:2,slug:"one-menu",ic:"📋",title:"Two shops, one menu",about:"Replication and consistency: who has the new price?",ready:true},
 {n:10,act:2,slug:"warehouse",ic:"🚚",title:"The shared warehouse",about:"Shared dependencies, cascading failure, bulkheads.",ready:true},
 {n:11,act:2,slug:"order-ready",ic:"📣",title:"“Order ready!”",about:"Messaging and events: who needs to know?",ready:true},
-{n:12,act:3,slug:"premade-dough",ic:"🥟",title:"Pre-made dough",about:"Caching: faster, but sometimes stale.",ready:false},
-{n:13,act:3,slug:"part-time-staff",ic:"⏱️",title:"Part-time staff",about:"Autoscaling and cost: pay for peak, or react to it?",ready:false},
-{n:14,act:3,slug:"central-kitchen",ic:"🏭",title:"Central kitchen or local?",about:"Monolith vs microservices, honestly.",ready:false},
-{n:15,act:3,slug:"city-outage",ic:"⚡",title:"The city loses power",about:"Multi-region and disaster recovery.",ready:false},
-{n:16,act:3,slug:"game-night",ic:"🏆",title:"Game Night",about:"Finale: a budget, random incidents, design your empire.",ready:false},
+{n:12,act:3,slug:"premade-dough",ic:"🥟",title:"Pre-made dough",about:"Caching: faster, but sometimes stale.",ready:true},
+{n:13,act:3,slug:"part-time-staff",ic:"⏱️",title:"Part-time staff",about:"Autoscaling and cost: pay for peak, or react to it?",ready:true},
+{n:14,act:3,slug:"central-kitchen",ic:"🏭",title:"Central kitchen or local?",about:"Monolith vs microservices, honestly.",ready:true},
+{n:15,act:3,slug:"city-outage",ic:"⚡",title:"The city loses power",about:"Multi-region and disaster recovery.",ready:true},
+{n:16,act:3,slug:"game-night",ic:"🏆",title:"Game Night",about:"Finale: a budget, random incidents, design your empire.",ready:true},
 {n:17,act:4,slug:"payments",ic:"💵",title:"Paying for pizza",about:"Payments, ledgers and reconciliation.",ready:false},
 {n:18,act:4,slug:"security",ic:"🔐",title:"Keeping the till safe",about:"Authentication, secrets and least privilege.",ready:false},
 ];
 const ready=LESSONS.filter(l=>l.ready).length;
-$("pt").textContent=ready+" of "+LESSONS.length+" lessons ready";requestAnimationFrame(()=>requestAnimationFrame(()=>$("pf").style.width=(100*ready/LESSONS.length)+"%"));
+$("pt").textContent=ready+" of "+LESSONS.length+" lessons published";requestAnimationFrame(()=>requestAnimationFrame(()=>$("pf").style.width=(100*ready/LESSONS.length)+"%"));
 ACTS.forEach(([k,name,blurb],a)=>{const sec=H("section","act",null,$("acts"));const hd=H("header",null,null,sec);H("span","tag",k,hd);H("h2",null,name,hd);H("p",null,blurb,hd);
   const g=H("div","grid",null,sec);
   LESSONS.filter(l=>l.act===a).forEach(l=>{const c=l.ready?H("a","lesson",null,g):H("div","lesson soon",null,g);if(l.ready)c.href=l.slug+".html";

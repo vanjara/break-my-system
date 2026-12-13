@@ -111,10 +111,10 @@ button.nudge{border-color:var(--amber);color:var(--amber);animation:nudge 1.2s e
 </section>
 <section class="learn">
   <div class="card"><div class="tag">In the shop</div><p>Give every order its own number the moment the customer starts paying, and put it on every message about that order: every tap, every retry, every charge. When a message arrives with a number you've already handled, hand back the same receipt instead of charging again. The kitchen does the same with order numbers. Some jobs are safe to repeat anyway: “#104 is READY” said twice is still READY. “Add one more pizza” said twice is two pizzas.</p></div>
-  <div class="card"><div class="tag">In software</div><p>An operation is <b>idempotent</b> if doing it twice has the same effect as doing it once. A client can't tell whether a timed-out request worked, so it retries, and queues deliver <b>at least once</b>. The client generates a unique <b>idempotency key</b> (often a UUID) per logical action and sends it on every retry, for example in an <b>Idempotency-Key</b> header as payment APIs such as Stripe use. The server stores key → result atomically with the action and returns the stored result for repeats. Keys are scoped per customer or account and expire (Stripe: after at least 24 h); the same key with a different request is rejected as an error. Pass keys on to downstream calls too. <b>PUT</b> and <b>DELETE</b> are idempotent by definition; <b>POST</b> is not. Consumers <b>deduplicate by message ID</b>. “Exactly-once” in practice means at-least-once delivery plus idempotent processing.</p></div>
+  <div class="card"><div class="tag">In software</div><p>An operation is <b>idempotent</b> if doing it twice has the same effect as doing it once. A client can't tell whether a timed-out request worked, so it retries. The client generates a unique <b>idempotency key</b> (often a UUID) per logical action and sends it on every retry, for example in an <b>Idempotency-Key</b> header as payment APIs such as Stripe use. The server stores key → result together with the action and returns the stored result for repeats. <b>PUT</b> and <b>DELETE</b> are idempotent by definition; <b>POST</b> is not. Anything that receives repeated messages should <b>deduplicate by message ID</b>, as the kitchen does with order numbers.</p><p style="margin-top:8px;color:var(--mute);font-size:13px"><b>Going further:</b> key scope and expiry (Stripe keeps keys for at least 24 h and rejects a reused key sent with a different request), passing keys on to downstream calls, and why “exactly-once” really means at-least-once delivery (lesson 11) plus idempotent processing.</p></div>
   <div class="card"><div class="tag">Remember</div><p>Networks lose replies. Retries are inevitable. Make repeats harmless.</p></div>
 </section>
-<nav class="pn"><a href="call-back.html">← Lesson 6: Everyone calls back at once</a><a href="index.html">All lessons →</a></nav>
+<nav class="pn"><a href="call-back.html">← Lesson 6: Everyone calls back at once</a><a href="which-shop.html">Next: Which shop? →</a></nav>
 </main>
 
 <script>"use strict";
@@ -238,7 +238,7 @@ function charge(job){job.tries++;const ord=job.ord;const lose=ord.cardSlow&&job.
   send({lane:"chg",dur:HOP,col:AMBER,ord,label:"Charge $15"+(job.key?" · "+job.key:""),arrive:()=>cardGet(job,lose)})}
 function cardGet(job,lose){const ord=job.ord;let saved=false;
   if(job.key&&cardKeys.has(job.key)){saved=true;cardMsg="seen key: no new charge";flash.c=T;flash.cc=GREEN;say(`The card company has seen ${job.key} already, so it returns the saved approval and does not charge again.`)}
-  else{ord.charges++;tot.charged+=PRICE;stmt.push({d:"Pizza Empire",a:-PRICE,dup:ord.charges>1});if(job.key)cardKeys.set(job.key,true);
+  else{ord.charges++;tot.charged+=PRICE;stmt.push({d:"Pizza Shop Lab",a:-PRICE,dup:ord.charges>1});if(job.key)cardKeys.set(job.key,true);
     cardMsg=ord.charges>1?"charged $15 AGAIN":"charged $15";flash.c=T;flash.cc=ord.charges>1?RED:AMBER}
   send({lane:"apv",dur:HOP,col:GREEN,ord,lose,label:saved?"Approved (saved)":"Approved",arrive:()=>srvApproved(job),
     onLost:()=>{srvMsg="card company silent…";ord.cardRetry++;say("The card company charged the card, but its “Approved” reply was lost. The server can't tell whether the charge happened, so it waits, then tries the charge again"+(job.key?" with the same key.":", with no key."));at(SRVWAIT,()=>charge(job),ord)}})}
@@ -265,7 +265,7 @@ function addPizza(extra){const g=S("g",{},pizL);const ring=S("circle",{r:17,fill
   const base=S("circle",{r:13,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},g);[[-4,-4],[5,-1],[-1,5]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:2.2,fill:"#c2410c"},g));
   pizzas.push({g,base,bake:0,t0:T,s:0});if(pizzas.length>8){pizzas.shift().g.remove()}}
 function settle(ord){ord.settled=true;if(!ord.created.length&&!ord.charges)return;const dup=Math.max(0,ord.charges-1),extra=Math.max(0,ord.pizzas-1);tot.wanted++;
-  if(dup){for(let i=0;i<dup;i++)stmt.push({d:"Refund · Pizza Empire",a:PRICE,ref:true});tot.refunds+=dup*PRICE;tot.dupC+=dup;tot.sup+=SUP;if(ord.charges>=3)tot.cb+=CBF}
+  if(dup){for(let i=0;i<dup;i++)stmt.push({d:"Refund · Pizza Shop Lab",a:PRICE,ref:true});tot.refunds+=dup*PRICE;tot.dupC+=dup;tot.sup+=SUP;if(ord.charges>=3)tot.cb+=CBF}
   tot.ing+=extra*ING;ord.lost=extra*ING+(dup?SUP:0)+(ord.charges>=3?CBF:0);
   if(dup)say(`Support refunds ${money(dup*PRICE)}. The customer gets their money back, but the shop is out ${money(ord.lost)} and the customer is annoyed. Read the postmortem below.`);
   if(dup||extra||ord.inc)postmortem(ord)}
@@ -319,7 +319,7 @@ function postmortem(o){const K=KIND[o.inc||"manual"],dup=Math.max(0,o.charges-1)
 // ---------- render
 const mix=(a,b,f)=>{const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const A=p(a),B=p(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*f).toString(16).padStart(2,"0")).join("")};
 function render(rdt){moveMsgs();const k=reduced?1:Math.min(1,rdt*3);
-  const o=cur;let t1="Pizza Empire",t2="Margherita, large",t3="$15.00",bt="Pay $15",bc=GREEN,sp=false,sc="#0b0f16";
+  const o=cur;let t1="Pizza Shop Lab",t2="Margherita, large",t3="$15.00",bt="Pay $15",bc=GREEN,sp=false,sc="#0b0f16";
   if(o&&o.state==="waiting"){t1="Paying…";t2="waiting for the shop";t3=Math.floor(T-o.waitT)+" s of "+TO+" s";sp=true;bt="Pay $15";bc="#334155"}
   else if(o&&o.state==="timeout"){t1="No answer";t2="Did it work?";t3=o.app&&o.autoUsed<o.auto?"the app will retry":"try again?";bt="Pay $15";bc=AMBER;sc=AMBER}
   else if(o&&o.paid){t1="Paid ✓";t2="Order #"+o.paidNo;t3=o.charges>1?"…charged "+o.charges+"×":"thank you!";bt="New order";bc=GREEN;sc=o.charges>1?RED:GREEN}
@@ -360,7 +360,7 @@ function explain(){const o=cur;let hint="";
   ch.className="chip "+({ready:"ok",ok:"ok",busy:"ok",warn:"cap",bad:"over"})[st];ch.textContent=({ready:"Ready",ok:"Order done",busy:"Order in flight",warn:"Phone timed out",bad:"Charged twice"})[st];
   const again=$("again");again.disabled=!o||o.paid;again.classList.toggle("nudge",!!o&&o.state==="timeout"&&!(o.app||o.autoUsed<o.auto));
   $("payNote").textContent=o&&!o.paid?"Tap Pay now counts as another tap on the same order.":"A pizza costs $15.";
-  const wanted=tot.wanted+(o&&!o.settled&&o.created.length?1:0);
+  const wanted=tot.wanted+(o&&!o.settled&&(o.created.length||o.charges)?1:0);
   $("sMade").textContent=tot.made;$("sMade").style.color=tot.made>wanted?"var(--amber)":"var(--text)";$("sMadeB").textContent=plural(wanted,"pizza")+" ordered";
   $("sChg").textContent=money(tot.charged);$("sChg").style.color=tot.charged>wanted*PRICE?"var(--red)":"var(--text)";$("sChgB").textContent="should be "+money(wanted*PRICE);
   $("sRef").textContent=money(tot.refunds);$("sRefB").textContent=plural(tot.dupC,"duplicate charge")+" refunded";
@@ -431,4 +431,5 @@ function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
 explain();requestAnimationFrame(frame);
 }
 </script>
+<script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
 </body></html>

@@ -103,7 +103,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
   <div class="card"><div class="tag">In software</div><p>Give every queue a maximum size and shed work beyond it (load shedding, admission control). An overloaded server answers <b>503 Service Unavailable</b>; a client over its token-bucket rate limit gets <b>429 Too Many Requests</b>. Both can carry <b>Retry-After</b>. Limits are usually per client or API key.</p></div>
   <div class="card"><div class="tag">Remember</div><p>Fail fast beats fail slow. Every queue needs a limit. Tell callers when to come back.</p></div>
 </section>
-<nav class="pn"><a href="database.html">← Lesson 3: How does the shop remember orders?</a><a href="index.html">All lessons →</a></nav>
+<nav class="pn"><a href="database.html">← Lesson 3: How does the shop remember orders?</a><a href="oven-breaks.html">Next: The oven breaks →</a></nav>
 </main>
 
 <script>"use strict";
@@ -304,14 +304,14 @@ function checkIncidents(){const s=shop;
     if(!a.ended)continue;
     let ready=false,d;
     if(a.def.window){if(s.t>=a.end+60){ready=true;const st=s.st,p=a.snap;d={turned:st.turned-p.turned,walked:st.walked-p.walked,wasted:st.wasted-p.wasted,served:st.served-p.served,lost:st.lost-p.lost,placed:null,left:0}}}
-    else{const g=s.T(a.tag),left=g.placed-g.res;if(left<=0||s.t>=a.t0+720){ready=true;d={turned:g.turned,walked:g.walked,wasted:g.wasted,served:g.served,lost:g.lost,placed:g.placed,left:Math.max(0,left)}}}
+    else{const g=s.T(a.tag),left=g.placed-g.res;if(left<=0||s.t>=a.t0+720){ready=true;d={turned:g.turned,walked:g.walked,wasted:g.wasted,served:g.served,lost:g.lost,placed:g.placed,left:Math.max(0,left),oT:Math.max(0,s.st.turned-a.snap.turned-g.turned),oW:Math.max(0,s.st.walked-a.snap.walked-g.walked)}}}
     if(ready){active.splice(active.indexOf(a),1);postmortem(a.def,d,a.policy,a.limit,a.t0,s.t)}}
   if(!meltShown&&s.policy==="all"&&s.st.walked>=20&&!active.length){meltShown=true;const st=s.st;postmortem(MELT,{turned:st.turned,walked:st.walked,wasted:st.wasted,served:st.served,lost:st.lost,placed:null,left:0},"all",s.limit,0,s.t)}
   if(s.t>=nextSurp){nextSurp=s.t+200+Math.random()*100;draw()}}
 function postmortem(def,d,policy,limit,t0,t1){
   const lost=d.turned+d.walked,scope=def.window?`During the incident and the minute after (${clk(t0)}–${clk(t1)})`:def===MELT?`Tonight so far (to ${clk(t1)})`:`Of the ${d.placed} orders it brought`;
   const rows=[["What happened",def.what],
-    ["Impact",`${scope}: ${lost} orders lost (${d.turned} turned away fast, ${d.walked} walked out after waiting) · ${d.wasted} pizzas made for nobody · ${money(d.lost)} lost${d.placed?` · ${d.served} served`:""}${d.left?` · ${d.left} still waiting politely outside`:""}.`],
+    ["Impact",`${scope}: ${lost} orders lost (${d.turned} turned away fast, ${d.walked} walked out after waiting) · ${d.wasted} pizzas made for nobody · ${money(d.lost)} lost${d.placed?` · ${d.served} served`:""}${d.left?` · ${d.left} still waiting politely outside`:""}.${d.placed&&(d.oT||d.oW)?` Meanwhile, other customers: ${d.oT} turned away at the door and ${d.oW} walked out after waiting (${money(d.oT*PRICE+d.oW*(PRICE+VOUCHER))} lost).`:""}`],
     ["Root cause",def.root(policy,limit)],["What would have prevented it",def.prev(policy,limit)],["The software name",def.sw]];
   $("pmt").textContent=def.ic+" "+def.t+" · door rule: "+{all:"accept everyone",cap:"cap the line",quote:"quote the wait"}[policy]+(limit?" + per-customer limit":"");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
@@ -385,4 +385,5 @@ function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
 explain();requestAnimationFrame(frame);
 }
 </script>
+<script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
 </body></html>

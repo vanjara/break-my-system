@@ -35,6 +35,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 .pn{display:flex;justify-content:space-between;margin:40px 0 50px;padding-top:16px;border-top:1px solid var(--line)}.pn a{color:var(--blue);text-decoration:none}
 @media(max-width:880px){.lab{grid-template-columns:1fr}.steps{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory}.step{min-width:220px;scroll-snap-align:start}.stats{grid-template-columns:repeat(2,1fr)}.learn{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+nav.top .wrap{gap:12px}nav.top a{white-space:nowrap;flex:none}nav.top .wrap>.tag{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.hl{opacity:1!important}.draw{stroke-dashoffset:0!important}.ho{opacity:0!important}}
 [hidden]{display:none!important}.lab>*{min-width:0}.stage{position:relative}
 .vis{overflow-x:auto;border-radius:10px}
@@ -129,7 +130,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 <section class="lab">
 <div class="steps" id="steps" aria-label="Guided steps"></div>
 <div class="card">
-<div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip over" id="ichip" hidden></span><span class="tag" id="clock">Shop time 17:30</span></span></div>
+<div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1" aria-pressed="true">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button><button id="restart">↺ Restart</button></div><span class="grp"><span class="chip over" id="ichip" hidden></span><span class="tag" id="clock">Day 1 · 18:00</span></span></div>
 <div class="stage"><div class="inc" id="inc" role="status"><span class="tag">Incident</span><b id="incT"></b><p id="incD"></p></div>
 <div class="vis"><svg id="map" viewBox="0 0 1000 380" role="img" aria-label="Map of two cities. City A has the office with the order records and two shops. City B has two shops and, depending on the plan, a backup vault, a warm standby or a second active office. Tickets flow from shops to the order desk; copies flow from City A to City B. A storm can roll over City A. An outage timeline runs along the bottom."></svg></div></div>
 <div class="bars">
@@ -186,9 +187,9 @@ o.Dshow=o.corr?Math.max(o.D,90):o.D;o.end=ts+Math.max(OUT,o.D+o.fwd+(o.drift?30:
 // share of City B callers who cannot order, el minutes into the storm
 function miss(o,el){if(o.corr&&el<90)return 1;if(o.plan==="hot")return 0;if(el<o.D)return 1;if(o.plan==="same"||!o.fwd)return 0;return Math.max(0,1-(el-o.D)/o.fwd)}
 const driftOn=(o,el)=>o.drift&&el>=o.D&&el<o.D+30;
-function makeSim(t0){const s={t:t0,storm:null,last:null};
+function makeSim(t0){const s={t:t0,day:1,rolled:false,storm:null,last:null};
 s.hit=(x,k)=>{s.storm=Object.assign(outcome(x,s.t,k),{missed:0,refund:0});return s.storm};
-s.step=dt=>{s.t+=dt;const o=s.storm;if(!o){if(s.t>=23*60)s.t-=6*60;return}const el=s.t-o.ts-dt/2;
+s.step=dt=>{s.t+=dt;const o=s.storm;if(!o){if(s.t>=23*60){s.t-=6*60;s.day++;s.rolled=true}return}const el=s.t-o.ts-dt/2;
 const m=miss(o,el);o.missed+=RATE*dt*m;if(driftOn(o,el))o.refund+=RATE*dt*(1-m);if(s.t>=o.end){o.done=true;s.last=o;s.storm=null}};
 s.finish=()=>{while(s.storm)s.step(DT)};return s}
 const cost=o=>o.lost*REC+(Math.round(o.missed)+Math.round(o.refund))*PRICE;
@@ -321,7 +322,7 @@ const mk=(t,txt,c)=>{S("line",{x1:X(t),x2:X(t),y1:312,y2:366,stroke:c,"stroke-da
 mk(r.ts,"⛈ "+clk(r.ts),"#fbbf24");if(r.Dshow>0)mk(r.ts+r.Dshow,"orders "+clk(r.ts+r.Dshow),"#4ade80");mk(r.ts+OUT,"power "+clk(r.ts+OUT),"#cbd5e1");
 if(r.plan==="warm")mk(lastCopy("warm",r.ts),"copy","#60a5fa")}
 nowL.setAttribute("x1",X(s.t));nowL.setAttribute("x2",X(s.t))}else{tlH.textContent="Outage timeline: appears when the storm comes";nowL.setAttribute("x1",-9);nowL.setAttribute("x2",-9)}
-$("clock").textContent="Shop time "+clk(s.t)}
+$("clock").textContent="Day "+s.day+" · "+clk(s.t)}
 let tlKey=null;
 
 let sim,speed=1,playing=true,surp=false,nextSurp=Infinity,incTimer=0,msg="",msgT=0,lastK="storm",shown=null;
@@ -330,7 +331,7 @@ function newSim(){$("pm").hidden=true;toks.splice(0).forEach(t=>t.g.remove());pk
 function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function hit(k){if(sim.storm){msg="One storm at a time: wait for this one to pass.";msgT=now();return}$("pm").hidden=true;const c=DECK.find(d=>d.k===k);lastK=k;sim.hit(Object.assign({},UI),k);showCard(c);nextSurp=Infinity}
 function draw(){hit(DECK[Math.floor(Math.random()*DECK.length)].k)}
-function check(){if(sim.last&&shown!==sim.last){shown=sim.last;postmortem(sim.last);nextSurp=sim.t+45}if(surp&&!sim.storm&&sim.t>=nextSurp)draw()}
+function check(){if(sim.rolled){sim.rolled=false;msg="23:00, closing time. The clock skips to 17:00 the next day, so “today's records” count from this morning's opening again.";msgT=now()}if(sim.last&&shown!==sim.last){shown=sim.last;postmortem(sim.last);nextSurp=sim.t+45}if(surp&&!sim.storm&&sim.t>=nextSurp)draw()}
 function postmortem(o){const K=KIND[o.k],L=cost(o),pc=planCost(o);
 const f=v=>typeof v==="function"?v(o):v,rows=[["What happened",f(K.what)],["Impact",`${lostTxt(o)} lost · City B closed ${fmtM(o.Dshow)} · ${N(o.missed)} calls missed`+(o.refund>.5?` · ${N(o.refund)} orders refunded (old menu)`:"")+` · ${$$(L)} lost, ${L<pc?"less than a month":"about "+N(L/pc)+(N(L/pc)==="1"?" month":" months")} of this plan.`],
 ["Root cause",f(K.root)],["What would have prevented it",f(K.prev)],["The software name",K.sw],["Blameless note","Nobody here did anything wrong on the night. The plan decided the outcome before the storm arrived."]];

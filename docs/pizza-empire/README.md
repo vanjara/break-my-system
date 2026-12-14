@@ -12,7 +12,7 @@ build step, no backend. Once merged to `main`, GitHub Pages serves this folder a
 | — | `index.html` | Hub: the five acts and all 18 planned lessons |
 | 1 | `bottlenecks.html` | Bottlenecks and capacity |
 | 2 | `queues.html` | Queues and why 90% busy feels terrible |
-| 3 | `database.html` | Databases, pages, scans, indexes, B-trees |
+| 3 | `database.html` | From paper tickets to a database: saving, scans, indexes |
 | 4 | `saying-no.html` | Backpressure, load shedding, rate limits |
 | 5 | `oven-breaks.html` | Single points of failure, N+1, blast radius |
 | 6 | `call-back.html` | Retries, backoff, jitter, thundering herd |

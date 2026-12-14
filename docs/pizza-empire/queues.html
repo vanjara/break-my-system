@@ -37,14 +37,15 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 nav.top .wrap{gap:12px}nav.top a{white-space:nowrap;flex:none}nav.top .wrap>.tag{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lab>*,.charts>*{min-width:0}.vis{overflow-x:auto;border-radius:10px}
-@media(max-width:600px){#shop{min-width:700px}#dots,#curve{min-width:440px}}
+@media(max-width:600px){#shop{min-width:700px}#dots text,#curve text{font-size:14px}}
+#own{white-space:nowrap}#own[hidden]{display:none}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.charts p{color:var(--mute);font-size:13px;margin:0 0 8px}
 @media(max-width:880px){.charts{grid-template-columns:1fr}}
 </style></head><body>
 <nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 2 · Queues</span></div></nav>
 <main class="wrap">
 <header class="hero"><div class="tag">Lesson 2 · Queues and waiting</div><h1>Why do busy shops get slow?</h1>
-<p class="lede">The oven can bake 4 pizzas a minute. If only 3 orders arrive each minute, why does anyone wait? Because real customers don't arrive evenly. They come in clumps.</p></header>
+<p class="lede">The oven can bake 4 pizzas a minute. If only 3 orders arrive each minute, why does anyone wait? Because real customers don't arrive evenly. They come in clumps. The cook is quick enough (lesson 1 showed the oven is the slow step), so this lesson only watches the oven.</p></header>
 <section class="lab">
   <div class="steps" id="steps" aria-label="Guided steps"></div>
   <div class="card">
@@ -53,6 +54,7 @@ nav.top .wrap{gap:12px}nav.top a{white-space:nowrap;flex:none}nav.top .wrap>.tag
     <div class="controls">
       <div class="grp"><label for="busy">How busy is the oven?</label><input id="busy" type="range" min="20" max="95" step="5" value="75"><output id="bv">75%</output></div>
       <div class="grp"><span class="lbl">Customers arrive</span><button id="even">Evenly spaced</button><button id="rand" aria-pressed="true">At random</button></div>
+      <p style="margin:0;flex-basis:100%;color:var(--mute);font-size:13px"><span class="chip cap" id="own" hidden style="margin-right:6px">Your own settings</span>The steps set these two controls for you. Change them yourself to try any mix.</p>
     </div>
     <p class="caption" id="caption" aria-live="polite"></p>
   </div>
@@ -86,7 +88,7 @@ const BAKE=15;
 const STEPS=[
  {t:"Clockwork customers",d:"75% busy, orders arrive exactly evenly.",try:"Watch the line. Does anyone ever wait?",s:{b:75,r:false}},
  {t:"Real customers",d:"Same 75% busy, but arrivals are random.",try:"The average load is identical. Watch the line and the dots. The step starts 10 minutes into the evening, so the chart is already full.",s:{b:75,r:true},warm:600},
- {t:"Very busy",d:"Random arrivals, 90% busy.",try:"Only 15% busier than before. How much longer is the wait? Waits swing a lot here, so let it run.",s:{b:90,r:true},warm:600},
+ {t:"Very busy",d:"Random arrivals, 90% busy.",try:"From 75% to 90% busy: just 20% more orders. How much longer is the wait? Waits swing a lot here, so let it run.",s:{b:90,r:true},warm:600},
  {t:"Breathing room",d:"Random arrivals, 50% busy.",try:"Half the capacity sits idle, and waits almost vanish. That's the price of short waits.",s:{b:50,r:true},warm:600}
 ];
 let busy=75,random=true,speed=4,playing=true,t,nextArr,line,inOven,orders,waits,seq;
@@ -151,9 +153,10 @@ function charts(){
    busy>=85?`At ${busy}% busy the oven almost never gets a break, so every clump of orders stacks on top of the last. Expect an average wait around ${fmtS(exp)}, with some customers waiting far longer.`:
    busy<=55?`At ${busy}% busy the oven is often idle, so a clump of orders clears quickly. Average wait is only about ${fmtS(exp)}.`:
    `Same average load as clockwork customers, but sometimes three orders arrive close together and form a line. Expect around ${fmtS(exp)} average wait at ${busy}% busy.`}
-function setMode(r){random=r;$("rand").setAttribute("aria-pressed",r);$("even").setAttribute("aria-pressed",!r);reset()}
+function syncSteps(){const i=STEPS.findIndex(s=>s.s.b===busy&&s.s.r===random);document.querySelectorAll(".step").forEach((x,k)=>x.setAttribute("aria-pressed",k===i));$("own").hidden=i>=0}
+  function setMode(r){random=r;$("rand").setAttribute("aria-pressed",r);$("even").setAttribute("aria-pressed",!r);reset();if(document.querySelector(".step"))syncSteps()}
 $("even").onclick=()=>setMode(false);$("rand").onclick=()=>setMode(true);
-$("busy").oninput=e=>{busy=+e.target.value;$("bv").textContent=busy+"%";waits=[];nextArr=Math.min(nextArr,t+gap())};
+$("busy").oninput=e=>{busy=+e.target.value;$("bv").textContent=busy+"%";waits=[];nextArr=Math.min(nextArr,t+gap());syncSteps()};
 $("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
 document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
@@ -164,4 +167,5 @@ function frame(now){const rdt=Math.min(.1,(now-last)/1000);last=now;if(playing){
 charts();requestAnimationFrame(frame);
 </script>
 <script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
+<script>{const v=document.getElementById("shop").parentElement;if(v.scrollWidth>v.clientWidth){v.scrollLeft=v.scrollWidth;setTimeout(()=>{const n=v.nextElementSibling;if(n&&/swipe/.test(n.textContent))n.remove();const h=document.createElement("p");h.textContent="Watch the line form next to the oven. Swipe right to see the door.";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h)},300)}}</script>
 </body></html>

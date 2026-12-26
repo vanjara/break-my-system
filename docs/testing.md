@@ -59,6 +59,40 @@ layout, focus restoration, native dialog behavior or cross-browser compatibility
 The Next.js lint/build/typecheck/Jest commands are separate checks for its app;
 they are not a substitute for this standalone demo's tests.
 
+## Pizza Shop Lab lessons
+
+What done means for a page in `docs/pizza-empire/`. `/fresh-check` tests against
+this list (see `.claude/skills/fresh-check/SKILL.md`).
+
+1. **It runs.** No page or console errors: on load, on any button, slider, step
+   or incident, or in a long run at top speed.
+2. **Each step keeps its promise.** What a guided step's title, "Try" line and
+   caption say will happen does happen, within the time a learner would wait.
+3. **Numbers agree.** Captions, stats, postmortem and costs match each other,
+   and each stat says what it counts ("this crowd" or "whole shop").
+4. **The shop is the same shop.** A cook makes 6 pizzas a minute, an oven bakes
+   4 a minute, a pizza sells for $15, in every lesson.
+5. **The teaching is right.** "In software" matches what the lab showed, and
+   uses only terms the lesson showed; the rest goes under "Going further".
+6. **The clock never runs backwards.** A lesson that loops its day shows
+   "Day N" and says why the clock skipped.
+7. **Steps and controls stay in sync.** After a learner changes a control, the
+   highlighted step is still true or is no longer highlighted.
+8. **It works on a phone.** At 390 px: no sideways page scroll, picture text at
+   least 7 px, the top bar on one line, and wide pictures scroll with a hint.
+9. **Reduced motion loses nothing.** Every picture-guide label ends up visible.
+10. **It works by keyboard**, with visible focus.
+11. **Links work.** Previous on the left, next on the right, and the hub's
+    title, number and description match the page.
+
+`tests/qa_page.py` covers 1, 6, 8 and 9 in headless Chromium, for one page at a
+time. It needs Python's `playwright` package. Only lesson 6 has regression tests
+in `npm run test:demo`. The rest needs someone to use the page.
+
+Known and still open, so not a new finding: ingredient, voucher and walk-out
+numbers differ between lessons; picture text is 5.2–6.8 px at 390 px in lessons
+11–14.
+
 ## Review method
 
 This lightweight workflow applies the useful parts of [Whitemon's harness,

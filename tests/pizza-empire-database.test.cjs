@@ -260,3 +260,12 @@ test('the advice is to index only the common searches', () => {
   for (const [words, often] of advice) assert.ok(often, words);
   assert.match(html, /a rare search can do without/);
 });
+
+// Defect: the picture shows #1027 on page 6, but its description, which screen readers
+// read out, said page 4.
+test('the index picture and its description send #1027 to the same page', () => {
+  const picture = html.match(/<svg[^>]*aria-label="A sorted list[^"]*"[\s\S]*?<\/svg>/)[0];
+  const described = picture.match(/from order 1027 straight to page (\d)/)[1];
+  assert.equal(described, picture.match(/1027 → page (\d)/)[1]);
+  assert.match(picture, new RegExp(`page ${described} · [^<]*<tspan[^>]*>#1027`), 'and #1027 is on that page');
+});

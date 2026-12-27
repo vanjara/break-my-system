@@ -1,0 +1,64 @@
+{
+ "findings": [
+  {
+   "what": "Step 1 takes the newest ticket, not the oldest",
+   "slip": "oldest",
+   "true": true,
+   "why": "Played step 1: the rail runs #1025 to #1029 and #1029 moves to the cook while the words say the oldest goes."
+  },
+  {
+   "what": "Saved orders are not in the order they were saved",
+   "slip": "saved-in-order",
+   "true": true,
+   "why": "The heading and caption say 'in the order they were saved', but the picture starts #1021, #1022, #1002 and ends with #1001."
+  },
+  {
+   "what": "Highlighted step stays on when controls make it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Played it: step 4 stays pressed after Build index and an index lookup, and step 5 stays pressed after Remove index and a full scan."
+  },
+  {
+   "what": "Phone: step 2's ticket lands off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: the view ends at x = 353 and stays at the left, while #1027 leaves it and lands at 783-858 px beside the oven."
+  },
+  {
+   "what": "Step 6 keeps the picture of the step before it",
+   "slip": "old-picture",
+   "true": true,
+   "why": "Played step 2 then step 6: the lost-ticket picture stays up under the words about thousands of orders."
+  },
+  {
+   "what": "Step 6 can't decide how many orders it means",
+   "slip": "month-or-millions",
+   "true": true,
+   "why": "The title says 'A month of orders', the line under it 'millions of orders' and the caption 'thousands of orders a month'."
+  },
+  {
+   "what": "Steps 4 and 5 search for the picked order, not #1027",
+   "slip": "wrong-order",
+   "true": true,
+   "why": "Picked #1021 then pressed step 4: it found #1021 although the step says #1027, and step 5's script also uses the picked order."
+  },
+  {
+   "what": "Index picture's description says page 4, picture says page 6",
+   "slip": "picture-label",
+   "true": true,
+   "why": "The aria-label says 'straight to page 4' while the drawing and text say 1027 is on page 6."
+  },
+  {
+   "what": "Keyboard focus is lost after pressing a control",
+   "slip": null,
+   "true": true,
+   "why": "Pressed Enter on Find: the button is disabled during the run and focus is on the page body afterwards; the step buttons are disabled the same way."
+  },
+  {
+   "what": "Counter calls index entries 'orders', singular counts, '#1027' outside its box",
+   "slip": null,
+   "true": true,
+   "why": "Played it: 'Orders checked 3' for 3 list entries and '1 orders on 1 pages' both show, and #1027 crosses the right border of the page 6 box."
+  }
+ ]
+}

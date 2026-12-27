@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "what": "Incident card covers B's lane that steps 4 and 5 say to watch",
+   "slip": null,
+   "true": true,
+   "why": "The opaque card measured over B's whole badge and red line for 6.5 s, which is past the repair at 60× and past detection at 10×."
+  },
+  {
+   "what": "Deep check: 'only the window before that hurt', but B keeps coming back while slow",
+   "slip": null,
+   "true": true,
+   "why": "In 3 of 3 seeded runs B went back into rotation 2 to 4 times while still slow, and the postmortem still said only the first window hurt and 'Working as designed'."
+  },
+  {
+   "what": "Caption calls the tripping oven a gray failure and advises the deep check",
+   "slip": "flapping-called-gray",
+   "true": true,
+   "why": "During a recovery the caption said 'a gray failure. Try the deep check', and with Deep B still switched 8 times, the same as with Simple."
+  },
+  {
+   "what": "Late backup praised: 'picked up after 5 seconds, orders kept flowing'",
+   "slip": "late-backup-praised",
+   "true": true,
+   "why": "Hired 2 minutes in, the postmortem listed 16 lost orders and then said the backup picked up after 5 seconds and 'Working as designed'."
+  },
+  {
+   "what": "Highlighted step stays on after a rule change or Restart",
+   "slip": null,
+   "true": true,
+   "why": "Step 1 'Round robin' stayed highlighted with Weighted 2:1 on, and step 4 stayed highlighted after Restart with no broken oven."
+  },
+  {
+   "what": "Rush postmortem says both lines grew at the same pace",
+   "slip": null,
+   "true": true,
+   "why": "Under Weighted the lines ended at 11 and 5, 11 and 4, and 10 and 5 in seeded runs; only the waits matched."
+  },
+  {
+   "what": "Flapping postmortem's root cause doesn't match its own switch count",
+   "slip": null,
+   "true": true,
+   "why": "At 30 and 45 s it said switched 1 time yet blamed being put back and taken out again; with 6 good checks it said 9 times yet 'switched far less'."
+  },
+  {
+   "what": "Both shops out of rotation, but labels say no new orders and every order goes to A",
+   "slip": null,
+   "true": true,
+   "why": "With both out, both lanes said 'no new orders' while A also said 'Gets every order'; the code then shares orders between both shops again."
+  },
+  {
+   "what": "'Wait now' is well above the wait customers get",
+   "slip": null,
+   "true": true,
+   "why": "In seeded 20-minute runs of step 3 it averaged 55 and 57 s against a real 36 s, and in step 2 60 and 102 s against 48 s."
+  },
+  {
+   "what": "Step 5 says 'every 15 s' whatever the slider is set to",
+   "slip": null,
+   "true": true,
+   "why": "The step text is fixed while the interval is kept from the slider, so following its own Try line leaves '15 s' beside 60 s."
+  },
+  {
+   "what": "'Last check passed' shown before any check was made",
+   "slip": null,
+   "true": true,
+   "why": "Switching Simple on with B's oven already broken showed '✓ In rotation · last check passed' at once."
+  },
+  {
+   "what": "Overlapping incidents: more orders sent to B than orders affected",
+   "slip": null,
+   "true": true,
+   "why": "A rush over the broken oven gave '14 orders affected… 28 orders were sent to B' and the like in 8 of 8 seeded runs."
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "findings": [
+  {
+   "what": "Catching up caption gives far too short a clear time",
+   "slip": "backlog-clear-time",
+   "true": true,
+   "why": "Step 5 caption says 19 waiting clear in about 3 minutes (waiting ÷ 8), but played out 13 were left at 3:00 and it reached 0 at about 10:00, as the step's own text says."
+  },
+  {
+   "what": "Caption says pile never shrinks while it shrinks after adding an oven",
+   "slip": "never-shrinks-but-shrinks",
+   "true": true,
+   "why": "Step 4 at 4:00 plus an oven: caption says 'any pile that forms never shrinks' while the waiting orders fell from 8 to 1 by 7:00."
+  },
+  {
+   "what": "Growing pile named in front of the ovens when it is tickets before the cook",
+   "slip": "pile-before-ovens",
+   "true": true,
+   "why": "At 20 orders a minute and 3:05 the caption says the oven pile grows by about 16 a minute, but 42 tickets were before the cook and only 6 pizzas before the oven."
+  },
+  {
+   "what": "On a tie the caption says the pile is in front of both, but all of it is before the cooks",
+   "slip": null,
+   "true": true,
+   "why": "With 2 cooks, 3 ovens and 15 orders a minute the caption says 'in front of both', while all 10 waiting orders were tickets and none waited for an oven."
+  },
+  {
+   "what": "Pizzas served not reset when a step restarts the shop",
+   "slip": "served-not-reset",
+   "true": true,
+   "why": "After step 3 ran to 3:00, pressing step 1 showed clock 0:02 with 11 pizzas already served."
+  },
+  {
+   "what": "Old step stays highlighted after a control makes it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Step 1 'one order a minute' stayed highlighted with the slider at 20 and the status Falling behind."
+  },
+  {
+   "what": "'Keeping up, orders flow straight through' while the pile is still clearing",
+   "slip": null,
+   "true": true,
+   "why": "In step 5 at 8:00 the caption says orders flow straight through while 4 orders still wait and the recent extra wait is 63 s."
+  }
+ ]
+}

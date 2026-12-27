@@ -1,0 +1,88 @@
+{
+ "findings": [
+  {
+   "what": "Step 6 with Sync copy: 'prices stayed right everywhere' beside wrong-price orders",
+   "slip": "split-sync-all-right",
+   "true": true,
+   "why": "Switching to Sync at 1:40 gave 'prices stayed right everywhere' and 'the change could not finish' beside 25 wrong-price orders."
+  },
+  {
+   "what": "Caption says B is never behind (or guaranteed current) after Sync is clicked while B is behind",
+   "slip": "sync-never-behind",
+   "true": true,
+   "why": "The caption said 'Shop B is never behind' beside 'Shop B behind by 0:11', and 'guaranteed current' beside 'behind by 1:03' during the split."
+  },
+  {
+   "what": "Stop B selling still gives wrong prices once the road opens",
+   "slip": "stop-selling-not-clean",
+   "true": true,
+   "why": "In 2 of 3 seeded runs B sold at the old price after the road reopened, beside 'No one paid a wrong price'."
+  },
+  {
+   "what": "Sync copy: B already charges the new price while the caption says the old one everywhere",
+   "slip": "sync-two-prices",
+   "true": true,
+   "why": "At 0:43 in step 3 A's board said $15 and B's $12 while the caption said customers pay the old price everywhere."
+  },
+  {
+   "what": "Fallen board: 'B had the change before it was promoted' when it did not",
+   "slip": null,
+   "true": true,
+   "why": "With a 60 s trip B was promoted still showing the old $12, and the postmortem said it already had the $15 change (3 of 3)."
+  },
+  {
+   "what": "Keep then Stop: 'No one paid a wrong price' beside its own count",
+   "slip": "stop-selling-not-clean",
+   "true": true,
+   "why": "Switching to Stop late gave 'No one paid a wrong price' beside 19 orders at the wrong price."
+  },
+  {
+   "what": "Step 5's experiment shows nothing if followed straight away",
+   "slip": null,
+   "true": true,
+   "why": "Setting $15 before the first card landed gave 'Boards agree', and the caption said to move the owner to Shop B, where the owner already was."
+  },
+  {
+   "what": "Traffic jam claims 4× the lag when it is about 2×",
+   "slip": null,
+   "true": true,
+   "why": "With the shared courier the lag was 2.0 min against about 60 s without the jam, yet the page said it grew 4×."
+  },
+  {
+   "what": "Step stays highlighted after its setup changes",
+   "slip": null,
+   "true": true,
+   "why": "The control buttons never touch the highlight, so step 1 'Async copy, shared courier' stays on with other settings."
+  },
+  {
+   "what": "Restart keeps the step highlighted without its price change or incident",
+   "slip": null,
+   "true": true,
+   "why": "After Restart step 1 was still highlighted with 'Boards agree ✓' and no price change."
+  },
+  {
+   "what": "Old incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "Step 6 then step 1 left the road-closed card showing with the road open."
+  },
+  {
+   "what": "After failover, texts still name the wrong shop",
+   "slip": null,
+   "true": true,
+   "why": "With B primary the picture said 'waiting for B's OK' while the caption said Shop A's, and the $13 and $14 were on the opposite boards from the card's words."
+  },
+  {
+   "what": "Owner at Shop B: road postmortem explains an old price that never existed",
+   "slip": null,
+   "true": true,
+   "why": "No change was made and 0 orders were wrong, yet the root cause said B kept selling at its board's old price."
+  },
+  {
+   "what": "A turned-away sale is counted at $12, not the stated $15",
+   "slip": null,
+   "true": true,
+   "why": "26 turned away came to $315, because the page uses the master board's price while the note says a lost $15 sale."
+  }
+ ]
+}

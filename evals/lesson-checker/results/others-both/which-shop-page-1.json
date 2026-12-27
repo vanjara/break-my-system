@@ -1,0 +1,100 @@
+{
+ "findings": [
+  {
+   "what": "False 'Shop B falls behind · Nothing broke' postmortem after the oven break or a rush",
+   "slip": "falls-behind-blames-b",
+   "true": true,
+   "why": "It came up in 5 of 30 seeded step 5 runs, most with cancellations at A and Weighted already on, and after rushes under Round robin and Least busy."
+  },
+  {
+   "what": "Oven postmortem counts fewer losses than the Money lost box",
+   "slip": null,
+   "true": true,
+   "why": "In one seeded run it said 4 cancelled while the page had 6, because only orders sent to B are counted."
+  },
+  {
+   "what": "Deep check: 'only the window before that hurt', but B keeps coming back while slow",
+   "slip": null,
+   "true": true,
+   "why": "In 3 of 3 seeded runs B went back into rotation 2 to 4 times while still slow, and the postmortem still said only the first window hurt and 'Working as designed'."
+  },
+  {
+   "what": "Caption calls the tripping oven a gray failure and advises the deep check",
+   "slip": "flapping-called-gray",
+   "true": true,
+   "why": "During a recovery the caption said 'a gray failure. Try the deep check', and with Deep B still switched 8 times, the same as with Simple."
+  },
+  {
+   "what": "Flapping postmortem's root cause doesn't match its own switch count",
+   "slip": null,
+   "true": true,
+   "why": "At 30 and 45 s it said switched 1 time yet blamed being put back and taken out again; with 6 good checks it said 9 times yet 'switched far less'."
+  },
+  {
+   "what": "Incident card covers B's lane that steps 4 and 5 say to watch",
+   "slip": null,
+   "true": true,
+   "why": "The opaque card measured over B's whole badge and red line for 6.5 s, which is past the repair at 60× and past detection at 10×."
+  },
+  {
+   "what": "Caption says both shops are equally busy while Shop A is swamped",
+   "slip": null,
+   "true": true,
+   "why": "In 9 of 30 seeded step 5 runs the caption said it while A's wait was over 3 minutes and B's under 90 s, for example 4.7 min against 40 s."
+  },
+  {
+   "what": "'1 incident' badge never clears",
+   "slip": null,
+   "true": true,
+   "why": "After going from step 4 to step 1 the badge was marked hidden but still drawn 99 px wide with '1 incident', and it is an empty pill on load."
+  },
+  {
+   "what": "Old incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "Step 4 then step 1 left the 'Shop B's oven dies' card showing, because changing step never removes it."
+  },
+  {
+   "what": "Highlighted step stays on after a rule change or Restart",
+   "slip": null,
+   "true": true,
+   "why": "Step 1 'Round robin' stayed highlighted with Weighted 2:1 on, and step 4 stayed highlighted after Restart with no broken oven."
+  },
+  {
+   "what": "Step 5 says 'every 15 s' whatever the slider is set to",
+   "slip": null,
+   "true": true,
+   "why": "The step text is fixed while the interval is kept from the slider, so following its own Try line leaves '15 s' beside 60 s."
+  },
+  {
+   "what": "Late backup praised: 'picked up after 5 seconds, orders kept flowing'",
+   "slip": "late-backup-praised",
+   "true": true,
+   "why": "Hired 2 minutes in, the postmortem listed 16 lost orders and then said the backup picked up after 5 seconds and 'Working as designed'."
+  },
+  {
+   "what": "Checks switched off after the fault was noticed: postmortem says there were none",
+   "slip": null,
+   "true": true,
+   "why": "Turning checks off mid-outage gave 'There were no health checks… kept sending B its usual share' beside '2 orders were sent to B'."
+  },
+  {
+   "what": "Both shops out of rotation, but labels say no new orders and every order goes to A",
+   "slip": null,
+   "true": true,
+   "why": "With both out, both lanes said 'no new orders' while A also said 'Gets every order'; the code then shares orders between both shops again."
+  },
+  {
+   "what": "Rush postmortem says both lines grew at the same pace",
+   "slip": null,
+   "true": true,
+   "why": "Under Weighted the lines ended at 11 and 5, 11 and 4, and 10 and 5 in seeded runs; only the waits matched."
+  },
+  {
+   "what": "'Every call rang out' beside calls that were served",
+   "slip": null,
+   "true": true,
+   "why": "With no backup the postmortem said 5 orders were served and then that every call rang out after 30 s."
+  }
+ ]
+}

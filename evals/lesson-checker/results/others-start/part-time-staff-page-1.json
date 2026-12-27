@@ -1,0 +1,82 @@
+{
+ "findings": [
+  {
+   "what": "Step 5 replay on Scheduled ends in a wrong day postmortem",
+   "slip": null,
+   "true": true,
+   "why": "In five seeded runs the rush on Scheduled lost about 360 customers between about 14:00 and 14:35 only, but the day card says worst at dinner, help came late and part-timers should be booked before dinner."
+  },
+  {
+   "what": "Rush postmortem says six cooks absorbed it",
+   "slip": null,
+   "true": true,
+   "why": "In three seeded runs a dinner rush on six cooks lost 454 to 594 customers with 0 idle time, yet the fixed root cause says the idle cooks absorbed it."
+  },
+  {
+   "what": "Cost per pizza is not wages ÷ pizzas served",
+   "slip": "cost-per-order",
+   "true": true,
+   "why": "The box divides wages by st.orders, not by pizzas served, so with walkouts it shows less than the caption and the table."
+  },
+  {
+   "what": "Changing strategy after closing freezes the lab",
+   "slip": "day-stops-at-closing",
+   "true": true,
+   "why": "A strategy button after 22:00 rebuilds the finished day with endAt = 0, so the new-day timer never runs and the clock stays at 22:00."
+  },
+  {
+   "what": "Highlighted step stays on when untrue",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when the strategy, a slider or the day changes, so its text no longer matches the shop."
+  },
+  {
+   "what": "Step 6 caption describes the calm rules",
+   "slip": null,
+   "true": true,
+   "why": "The caption's opening is built from the sliders and always states line over 10, a 10-min cooldown and 15 quiet minutes, while the tight rules card runs 1 order, no cooldown and 2 minutes."
+  },
+  {
+   "what": "Students are said to be paid at least an hour",
+   "slip": null,
+   "true": true,
+   "why": "Only part-time cooks get the 1-hour minimum in the script: 17 student calls cost $135 in a seeded run, though caption and postmortem say every call pays at least an hour."
+  },
+  {
+   "what": "Caption says “just enough, a little headroom” with a long line",
+   "slip": null,
+   "true": true,
+   "why": "The caption compares only new orders with capacity, so after dinner it says just enough headroom while dozens still wait; it doesn't call cooks idle there."
+  },
+  {
+   "what": "Postmortems ignore the Max cooks limit",
+   "slip": null,
+   "true": true,
+   "why": "With max 2, a seeded dinner rush gave 0 calls and 1,916 walkouts under “so cooks were called (0 calls)”, and the no-answer card said no more than one extra cook was needed beside 242 walkouts."
+  },
+  {
+   "what": "Morning storm is blamed on dinner",
+   "slip": null,
+   "true": true,
+   "why": "The rain card can come in the morning; its root cause always says part-timers came “for a dinner that didn't happen”, though the window ended before dinner."
+  },
+  {
+   "what": "No-answer count rises once a minute",
+   "slip": null,
+   "true": true,
+   "why": "A failed call sets no cooldown, so the rule tries every minute: 147 and 148 unanswered calls in two seeded runs, though the caption promises a 10-minute cooldown."
+  },
+  {
+   "what": "Live day differs from the same-day table",
+   "slip": null,
+   "true": true,
+   "why": "The table always says 37 walked out and 1,058 slow, while 30 live-style runs of the same day mostly gave 60 to 88 and 1,600 to 1,960, and the page doesn't say why."
+  },
+  {
+   "what": "“In software” uses terms the lesson never showed",
+   "slip": null,
+   "true": false,
+   "why": "The words are there, but they are explained or familiar extras in the software card; where to put them is a matter of taste, not an error."
+  }
+ ]
+}

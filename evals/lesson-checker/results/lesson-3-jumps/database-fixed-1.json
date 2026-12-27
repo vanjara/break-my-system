@@ -1,0 +1,46 @@
+{
+ "findings": [
+  {
+   "what": "Phone: steps 2 and 3 play their key moment off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: #1027 lands past 740 px and the printout ends at 427-465 px, both outside the 316 px view."
+  },
+  {
+   "what": "Highlighted step stays on when controls make it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Played it: step 4 stays pressed after Build index and an index lookup, and step 5 stays pressed after Remove index and a full scan."
+  },
+  {
+   "what": "Slider and lab differ for the same 30 orders",
+   "slip": null,
+   "true": false,
+   "why": "The slider does show 1 and 2 pages against the lab's 6 and 2, but the small print beside it says it assumes about 100 orders per page and real numbers vary, so it is an admitted simplification."
+  },
+  {
+   "what": "Step 1's taken ticket comes back to the rail",
+   "slip": null,
+   "true": true,
+   "why": "Played step 1: #1025 goes to the cook, vanishes, then fades back in its old place, so the rail ends as it began."
+  },
+  {
+   "what": "Counter keeps the old search's numbers after Build index",
+   "slip": null,
+   "true": true,
+   "why": "Played step 4 then Build index: 'Orders checked 29 · Pages read 6' stays up during the build and beside 'Index built'."
+  },
+  {
+   "what": "Keyboard focus is lost after pressing a control",
+   "slip": null,
+   "true": true,
+   "why": "Pressed Enter on Find and on step 4: the button is disabled during the run and focus is on the page body afterwards."
+  },
+  {
+   "what": "Singular counts read wrong, and '#1027' sticks out of its box",
+   "slip": null,
+   "true": true,
+   "why": "Played it: '1 orders on 1 pages', '1 numbers' and '1 pages' all show, and #1027 ends at 343.4 while its box ends at 340."
+  }
+ ]
+}

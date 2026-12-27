@@ -181,15 +181,15 @@ const pauseLock=k=>10+4*k+(k>=7?k*(k-1):0);
 function cost(c){return c.lay==="one"?{base:8000,ex:c.extra?16000:0,tr:0}:{base:3000*c.k,ex:c.extra?4000:0,tr:c.track?1500:0}}
 function makeSim(c){
   const list=SETS[c.k].split(" "),split=c.lay==="split";
-  const s={t:0,nextArr:0,id:0,pz:[],fx:{},done:[],st:{orders:0,served:0,refund:0,waste:0,late:0,noBasil:0},list,split,
+  const s={t:0,nextArr:0,id:0,pz:[],fx:{},done:[],st:{orders:0,served:0,refund:0,waste:0,late:0,salty:0,noBasil:0},list,split,
     sta:list.map(key=>({key,w:work(key,list),q:[],busy:[],workers:c.extra&&(split?key==="oven":true)?2:1,pauseTo:0,downTo:0}))};
   const act=k=>{const f=s.fx[k];return f&&s.t>=f[0]&&s.t<f[1]};s.act=act;
   s.down=i=>s.t<s.sta[i].downTo;
   s.blocked=i=>split?(s.t<s.sta[i].pauseTo||s.down(i)):s.sta.some((x,j)=>s.t<x.pauseTo||s.down(j));
   s.optDown=i=>s.sta[i].key==="garn"&&s.down(i);
   s.hatch=()=>split?HATCH*(act("jam")?5:1):0;
-  function enter(p,i){if(i>=s.sta.length){p.state="out";p.end=s.t;p.fade=0;const d=s.t-p.born;s.st.served++;
-      if(d>LATE||p.salty){s.st.refund++;p.bad=true;if(d>LATE)s.st.late++}else s.done.push(d);if(s.done.length>8)s.done.shift();p.dur=d;return}
+  function enter(p,i){if(i>=s.sta.length){p.state="out";p.end=s.t;p.fade=0;const d=s.t-p.born;s.st.served++;s.lastLate=d>LATE;
+      if(d>LATE||p.salty){s.st.refund++;p.bad=true;if(d>LATE)s.st.late++;if(p.salty)s.st.salty++}else s.done.push(d);if(s.done.length>8)s.done.shift();p.dur=d;return}
     if(split&&s.optDown(i)){p.noBasil=true;s.st.noBasil++;return enter(p,i+1)}
     p.i=i;p.state="q";s.sta[i].q.push(p)}
   s.spawn=born=>{const p={id:++s.id,born,i:0,state:"q",hat:0,x:null,y:null};s.pz.push(p);enter(p,0);return p};
@@ -214,7 +214,7 @@ const money=n=>"$"+Math.round(n).toLocaleString("en-US");
 const pl=(n,w)=>n+" "+w+(n===1?"":"s");
 const UI={lay:"one",k:4,n:8,dem:3,extra:false,track:false};
 
-// ---------- incidents (x = setup at the time)
+// ---------- incidents (x = setup when it began, d = what was counted from then until the report, r = the incident's record)
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const sp=x=>x.lay==="split";
 const DECK=[
@@ -223,35 +223,37 @@ const DECK=[
  {k:"jam",ic:"🚪",t:"Hatches jam",d:"For a minute every hand-off takes 15 s instead of 3 s.",dur:60},
  {k:"lock",ic:"📏",t:"Everyone has to change at once",d:"A new pizza size: every station must change its recipe together.",dur:0,go:s=>{const d=s.split?pauseLock(s.sta.length):pauseOne(UI.n);s.sta.forEach(x=>x.pauseTo=s.t+d);return d}},
  {k:"salt",ic:"🧂",t:"Nobody can find the rule",d:"Pizzas come out too salty. A new hire must find which binder holds the salt rule; until then every pizza is refunded.",dur:0,go:s=>{const d=!s.split||UI.track?15:12*s.sta.length;s.fx.salt=[s.t,s.t+d];return d}}];
-const GARN={k:"garn",ic:"🌿",t:"Garnish station down",d:"The garnish room is closed for 60 s.",dur:60,go:s=>{if(!s.list.includes("garn"))return;s.sta[s.list.indexOf("garn")].downTo=s.t+60}};
+const GARN={k:"garn",ic:"🌿",t:"Garnish station down",d:"The garnish room is closed for 60 s.",dur:60,go:s=>{const g=s.sta[s.list.indexOf("garn")];if(g){g.downTo=s.t+60;g.shut=g.busy.length}}};
+const late=d=>` ${pl(d.late,"pizza")} came out late${d.more?" so far":""}.`;
+const paused=r=>r.free&&r.free<r.d-1?`was to pause ${r.d} s, but another change sent people back to work after ${Math.round(r.free)} s`:`paused ${r.d} s`;
 const KIND={
  sauce:{what:()=>"The sauce burner failed for 60 s.",
-  root:(x,d)=>sp(x)?`Only the sauce room stopped, but every pizza needs sauce, so pizzas waited at its hatch and the rooms after it sat idle. ${pl(d.refund,"pizza")} came out late.`:`Everyone shares one room and one power circuit, so the sauce fault stopped every section: the blast radius was the whole kitchen. ${pl(d.refund,"pizza")} came out late.`,
+  root:(x,d)=>sp(x)?`Only the sauce room stopped, but every pizza needs sauce, so pizzas waited at its hatch and the rooms after it got no new ones.${late(d)}`:`Everyone shares one room and one power circuit, so the sauce fault stopped every section: the blast radius was the whole kitchen.${late(d)}`,
   prev:x=>sp(x)?"A spare sauce cook or second sauce room (redundancy). Separate rooms only help if the broken step can be skipped or has a spare.":"Give the risky part its own circuit, and keep a spare burner.",
   sw:"Partial failure: one service can fail while others run, but a request that needs it still fails. In a monolith one crash can take down the whole process."},
  garn:{what:()=>"The garnish room was closed for 60 s.",
-  root:(x,d)=>sp(x)?`Garnish is optional, so ${pl(d.noBasil,"pizza")} skipped it and went out without basil. Nothing was lost.`:x.k<5?"This kitchen has no garnish section, so nothing happened.":`One room: the garnish fault stopped every section and ${pl(d.refund,"pizza")} came out late.`,
-  prev:x=>sp(x)?"Nothing: skipping an optional step is right.":"A garnish station pizzas can skip when it is down.",
+  root:(x,d,r)=>sp(x)?`Garnish is optional, so ${pl(d.noBasil,"pizza")} skipped it and went out without basil. ${r.shut?"But one pizza was already in the garnish room, and it was stuck there until the room opened again. ":""}${d.refund+d.waste?"The skipping itself cost nothing"+(r.shut?".":": the losses above have another cause."):"Nothing was lost."}`:x.k<5?"This kitchen has no garnish section, so nothing happened.":`One room: the garnish fault stopped every section.${late(d)}`,
+  prev:(x,d,r)=>sp(x)?(r.shut?"Letting the pizza already in that room go on without basil too. Skipping":"Nothing: skipping")+" an optional step is right.":"A garnish station pizzas can skip when it is down.",
   sw:"Graceful degradation: when an optional service is down, answer without it (a fallback)."},
  contract:{what:()=>"The sauce team switched to a thicker sauce without telling the oven team.",
-  root:(x,d)=>sp(x)?(d.waste?`The oven team's hand-off contract expected thin sauce, so they threw away ${pl(d.waste,"pizza")} and had them remade until the teams agreed.`:"The contract broke, but no new-sauce pizza reached the oven in time to be rejected: luck, not design."):"Everyone was at one table: the oven cook saw the new sauce and adjusted after a 10 s word. Nothing was wasted.",
-  prev:()=>"Version the contract (the oven accepts old and new sauce for a while) and test the hand-off before switching.",
+  root:(x,d)=>sp(x)?(d.waste?`The oven team's hand-off contract expected thin sauce, so they threw away ${pl(d.waste,"pizza")} before the teams agreed. Each one had to be made again.`:"The contract broke, but no new-sauce pizza reached the oven in time to be rejected: luck, not design."):"Everyone was at one table: the oven cook saw the new sauce and adjusted after a 10 s word. Nothing was wasted.",
+  prev:x=>(sp(x)?"":"Nothing: at one table everyone sees a change at once. With separate stations: ")+"Version the contract (the oven accepts old and new sauce for a while) and test the hand-off before switching.",
   sw:"API contracts and versioning: prefer backward-compatible changes, run v1 and v2 side by side, use contract tests."},
- jam:{what:()=>"For a minute every hand-off took 15 s instead of 3 s.",
-  root:(x,d)=>sp(x)?`Every pizza crosses ${x.k-1} hatches, so each picked up about ${(x.k-1)*12} s extra. ${pl(d.refund,"pizza")} came out late.`:"One room has no hatches, so nothing changed.",
-  prev:()=>"Fewer hand-offs on the main path, a time limit on each, and watching hatch delay.",
+ jam:{what:x=>sp(x)?"For a minute every hand-off took 15 s instead of 3 s.":"Hatches would have jammed for a minute, but this kitchen has none.",
+  root:(x,d)=>sp(x)?`Every pizza crosses ${x.k-1} hatches, and every hatch crossed during the jam took 12 s longer.${late(d)}`:"One room has no hatches, so nothing changed.",
+  prev:x=>!sp(x)?"Nothing: no hatches, no jam.":"Fewer hand-offs on the main path, a time limit on each, and watching hatch delay.",
   sw:"Network latency: each call between services adds delay and can stall. Use timeouts and fewer, less chatty calls."},
  lock:{what:()=>"A new pizza size: every station had to change together.",
-  root:(x,d,r)=>(sp(x)?`${x.k} teams had to agree and switch together, so every room paused ${r.d} s.`+(x.k>=7?" With this many stations the split only added hand-offs and meetings: a distributed monolith.":" About the same as one kitchen, plus the hand-offs."):`One meeting, one change: the whole kitchen paused ${r.d} s.`)+` ${pl(d.refund,"pizza")} came out late.`,
-  prev:x=>sp(x)?"Draw borders where changes are independent; if most changes touch every station, merge them back.":"Nothing: one team, one change is a monolith's strength.",
+  root:(x,d,r)=>(sp(x)?`${x.k} teams had to agree and switch together, so every room ${paused(r)}.`+(x.k>=7?" With this many stations the split only added hand-offs and meetings: a distributed monolith.":` One big kitchen with ${pl(x.n,"person").replace("persons","people")} would have paused ${pauseOne(x.n)} s.`):`One meeting, one change: the whole kitchen ${paused(r)}.`)+late(d),
+  prev:(x,d,r)=>sp(x)?"Draw borders where changes are independent, so a change stays in one room."+(pauseOne(x.n)<r.d?" If most changes touch every station, merge them back.":""):"A change that touches every section is still one change here: a monolith's strength. But the pause grows with the team, so a smaller team agrees faster.",
   sw:"Distributed monolith: services that must be released together. You pay for the network and still coordinate every release."},
  salt:{what:()=>"A sauce rule was wrong (too salty), and a new hire had to find which binder owned it.",
-  root:(x,d,r)=>(!sp(x)?"One binder: found in 15 s.":x.track?"The tracking board showed every salty pizza passed the sauce room: found in 15 s.":`${x.k} binders and no map of who owns what: it took ${r.d} s to find.`)+` ${pl(d.refund,"pizza")} refunded meanwhile.`,
+  root:(x,d,r)=>(!sp(x)?"One binder: found in 15 s.":x.track?"The tracking board showed every salty pizza passed the sauce room: found in 15 s.":`${x.k} binders and no map of who owns what: it took ${r.d} s to find.`+(!x.track&&r.chg.track?" The tracking board came too late: the search had already begun.":""))+` ${pl(d.salty,"salty pizza")} had to be refunded${d.saltIn?" so far":""}.`,
   prev:x=>sp(x)&&!x.track?"A tracking board (tracing) and a list of who owns which rule.":"Keep clear owners and a way to follow a pizza's path.",
   sw:"Observability and ownership: distributed tracing, per-service logs and metrics, a service catalog of owners."},
  change:{what:()=>"The sauce recipe changed.",
-  root:(x,d,r)=>(sp(x)?`This change touched ${pl(r.d2,"station")}, which paused together for ${r.d} s.`:`Everyone had to stop and agree: the whole kitchen paused ${r.d} s.`)+` ${pl(d.refund,"pizza")} came out late.`,
-  prev:x=>sp(x)?"Loosely coupled stations, so a change stays in one room.":"Split out the station that changes most once the team is big.",
+  root:(x,d,r)=>(sp(x)?(r.d2===1?`This change touched only the sauce room, which paused ${r.d} s.`:`This change touched ${r.d2} stations, which paused together for ${r.d} s.`):`Everyone had to stop and agree: the whole kitchen ${paused(r)}.`)+late(d),
+  prev:(x,d,r)=>sp(x)?r.d2===1?"Nothing: the change stayed in one room, as it should.":"Loosely coupled stations, so a change stays in one room.":"Split out the station that changes most once the team is big.",
   sw:"Independent deploys: a monolith ships every change as one piece; each service deploys alone, if contracts hold."}};
 const TITLE=Object.fromEntries(DECK.concat(GARN).map(c=>[c.k,c.ic+" "+c.t]));TITLE.change="🍅 A recipe change that cost money";
 
@@ -316,7 +318,7 @@ function render(){const s=sim,k=s.sta.length,split=s.split,L=reduced?1:.18,gm=ge
 let sim,speed=1,playing=true,outs=[],surp=false,nextSurp=Infinity,incTimer=0,lastDraw="",msg="",msgT=0;
 const now=()=>performance.now();
 function newSim(warm){outs=[];$("pm").hidden=true;TOK.forEach(o=>o.g.remove());TOK.clear();sim=makeSim(UI);if(warm)sim.run(warm)}
-function begin(kind,len,extra){outs.forEach(o=>o.overlap=true);const r=Object.assign({kind,t0:sim.t,t1:sim.t+len,overlap:outs.length>0,snap:Object.assign({},sim.st),x:Object.assign({},UI),ch:false},extra);outs.push(r);return r}
+function begin(kind,len,extra){outs.forEach(o=>o.overlap=true);const r=Object.assign({kind,t0:sim.t,t1:sim.t+len,overlap:outs.length>0,snap:Object.assign({},sim.st),x:Object.assign({},UI),chg:{},line0:sim.sta[sim.list.indexOf("oven")].q.length,shut:sim.sta.some(z=>z.shut)},extra);outs.push(r);return r}
 function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function fire(c){let len=c.dur;if(c.k!=="lock"&&c.k!=="salt")sim.fx[c.k]=[sim.t,sim.t+c.dur];const r=c.go?c.go(sim):0;if(r)len=r;
   begin(c.k,len,{d:r});lastDraw=c.k;showCard(c);nextSurp=sim.t+len+45}
@@ -325,13 +327,18 @@ function draw(){const busy=new Set(active().map(o=>o.kind)),pool=DECK.filter(c=>
 function change(){const s=sim;let d,n=1;if(s.split){n=couple(s.sta.length);d=8*n+2*n*(n-1);const c=s.list.indexOf("sauce");for(let i=Math.max(0,c-1),m=0;m<n&&i<s.sta.length;i++,m++)s.sta[i].pauseTo=s.t+d}
   else{d=pauseOne(UI.n);s.sta.forEach(x=>x.pauseTo=s.t+d)}
   begin("change",d,{d,d2:n,quiet:true});msg=s.split?(n>1?`The change touched ${n} stations: they pause together for ${d} s.`:`Only the sauce room pauses (${d} s); the others keep working.`):`Everyone stops for the meeting: ${d} s, then the new sauce.`;msgT=now()}
-function checkOuts(){for(const r of outs.slice()){if(JSON.stringify(UI)!==JSON.stringify(r.x))r.ch=true;
-    if(sim.t>=r.t1+25){outs.splice(outs.indexOf(r),1);const d={};for(const k in sim.st)d[k]=sim.st[k]-r.snap[k];if(!r.quiet||d.refund+d.waste>0)postmortem(r,d)}}
+// A held-up pizza only counts as late when it leaves, so the report waits (at most 2 shop minutes) until the pizzas ordered by then are out.
+const inside=ok=>sim.pz.some(p=>p.state!=="out"&&p.state!=="x"&&ok(p));
+function checkOuts(){for(const r of outs.slice()){for(const k of["n","extra","track"])if(UI[k]!==r.x[k])r.chg[k]=true;
+    if(!r.free&&sim.t>r.t0+.5&&sim.sta.some(x=>sim.t>=x.pauseTo))r.free=sim.t-r.t0;
+    if(sim.t>=r.t1+25&&(!inside(p=>p.born<=r.t1)||sim.t>=r.t1+120)){outs.splice(outs.indexOf(r),1);const d={};for(const k in sim.st)d[k]=sim.st[k]-r.snap[k];if(!r.quiet||d.refund+d.waste>0)postmortem(r,d)}}
   if(surp&&!active().length&&sim.t>=nextSurp)draw()}
-function postmortem(r,d){const K=KIND[r.kind],x=r.x,lost=d.refund*PRICE+d.waste*WASTE,
-  rows=[["What happened",K.what(x,d,r)],["Impact",`${pl(d.orders,"order")} in the window · ${pl(d.refund,"pizza")} late or refunded · ${pl(d.waste,"pizza")} thrown away · ${money(lost)} lost.`+(r.ch?" The setup changed during the incident, so this mixes setups.":"")+(r.overlap?" Other trouble overlapped.":"")],
+function postmortem(r,d){d.more=sim.lastLate||inside(p=>p.born<=r.t1||sim.t-p.born>LATE);d.saltIn=inside(p=>p.salty);const K=KIND[r.kind],x=r.x,over=x.dem>4&&!(x.extra&&!r.chg.extra),chg=[r.chg.n&&"the team size",r.chg.extra&&"the oven capacity",r.chg.track&&"the tracking board"].filter(Boolean),lost=d.refund*PRICE+d.waste*WASTE,
+  rows=[["What happened",K.what(x,d,r)],["Impact",`${pl(d.orders,"order")} in the window · ${pl(d.refund,"pizza")} late or refunded · ${pl(d.waste,"pizza")} thrown away · ${money(lost)} lost.`+(d.more?" The kitchen is still catching up, so more pizzas can come out late after this report.":"")
+     +(d.late&&over?` Orders came faster than the oven bakes (${x.dem} a minute against 4), so part of the lateness comes from that.`:d.late&&r.line0>2?` The oven already had a line of ${r.line0} when this began, so part of the lateness can come from that.`:"")
+     +(chg.length?` You changed ${chg.join(" and ")} before this report.`:"")+(r.overlap?" Other trouble overlapped.":"")],
    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw],["Blameless note","Nobody here meant harm. The question is how the kitchen's layout made the problem bigger or smaller."]];
-  $("pmt").textContent=TITLE[r.kind]+" · "+(sp(x)?`${x.k} stations`:"one big kitchen")+` · ${x.n} people`;
+  $("pmt").textContent=(r.kind==="change"&&(over||r.overlap||r.line0>2)?"🍅 A recipe change":TITLE[r.kind])+" · "+(sp(x)?`${x.k} stations`:"one big kitchen")+` · ${x.n} people`;
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
 

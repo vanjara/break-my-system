@@ -270,7 +270,7 @@ function makeSim(o){const R=Math.random;
   s.setBc=v=>{if(v===s.bc)return;s.bc=v;if(v)s.drv.forEach(d=>d.off=s.qoff)};
   return s}
 
-// ---------- incident cards and postmortem text (x = setup when the trouble ended)
+// ---------- incident cards and postmortem text (r = what this trouble really did, watch() fills it in; d = the counts that go with it)
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const Lk=(s,k)=>s.L.find(l=>l.k===k);
 function down(s,k,dur){const l=Lk(s,k);l.up=false;l.downUntil=Math.max(l.downUntil,s.t+dur);l.cur=null;return{}}
@@ -282,25 +282,45 @@ const DECK=[
  {k:"poison",ic:"☠️",t:"A message that always fails",d:"The next order has a phone number the text service can't read. Every try fails the same way. Without a problem tray, someone removes it by hand after 3 minutes.",dur:180,
   go:()=>({end:s=>{const e=s.poisonEv;if(e&&e.poison){e.poison=false;e.hand=true}if(s.poisonNext)s.poisonNext=false}}),pre:s=>{s.poisonNext=true}}];
 const SW_COUPLE="Synchronous calls tie the producer to every consumer being up and fast: tight coupling. Publishing events to a message broker decouples them: a consumer that's down or slow just builds consumer lag and catches up from its committed offset.";
+const onlyA=r=>r.B<1,onlyB=r=>r.A<1; // one setup for the whole trouble, or both
+const had=(r,k)=>r.f[k].on>=1,part=(r,k)=>had(r,k)&&r.f[k].off>=1; // a fix that was on during the trouble; on for only part of it
+const span=f=>f.first===f.last?"on and off":(f.last?"from ":"until ")+clk(f.at);
+const both=(r,d,wait,read)=>`You switched setups during the trouble. While the kitchen phoned everyone (${span({first:r.m0==="A",last:r.m==="A",at:r.sw})}), ${wait}${d.stuck>=1?`, and the kitchen stopped cooking for ${stuck(r,d)}`:""}. With the shared board it pinned each event and kept cooking, ${read}.`;
+const stuck=(r,d)=>fmtS(d.stuck)+(r.overlap?" in all, counting other trouble around the same time":"");
+const BOARDFIX="A shared order board ($150 a month), on from the start: then the kitchen never waits for a listener.";
 const KIND={
  textdown:{what:()=>"The text service was down for 5 minutes.",
-  root:(x,d)=>x.mode==="A"?`The kitchen phoned every listener in turn about each pizza and waited for each answer. The text service couldn't answer, so the phone kept ringing, pizzas piled up on the pass and the kitchen stopped cooking for ${fmtS(d.stuck)}. One listener being down stopped the whole shop: tight coupling.`:"The kitchen pinned each event to the board and kept cooking. The text service's bookmark stayed where it was while it was down, so nothing was lost: when it came back it read everything it had missed, in order. Customers got those texts late, but the counter and the pickup screen never noticed.",
-  prev:x=>x.mode==="A"?"Announce instead of calling: a shared order board ($150 a month) lets the kitchen pin each event and move on. At the very least, a timeout on each call (lesson 10).":"Working as designed. For long outages, a second text provider, and an alert when the text service falls more than a few events behind.",sw:SW_COUPLE},
+  root:(r,d)=>onlyA(r)?(r.rang<1?"The kitchen was still busy with other calls and never got as far as phoning the text service, so this time nobody waited for it. A call would have rung until it was back.":`The kitchen phoned every listener in turn about each pizza and waited for each answer. The text service couldn't answer, so the phone kept ringing${d.stuck>=1?`, pizzas piled up on the pass and the kitchen stopped cooking for ${stuck(r,d)}. One listener being down stopped the whole shop: tight coupling.`:" and nobody else heard about later pizzas: tight coupling."}`)
+   :onlyB(r)?"The kitchen pinned each event to the board and kept cooking. The text service's bookmark stayed where it was while it was down, so nothing was lost: "+(r.back?"when it came back it read everything it had missed, in order.":"it is still reading what it missed, in order.")+(d.late?" Customers got those texts late, but the counter and the pickup screen never noticed.":" The counter and the pickup screen never noticed.")
+   :both(r,d,r.rang>=1?"it had to wait for the text service to answer":"a call to the text service would have rung until it was back","and the text service's bookmark kept its place until it was back"),
+  prev:r=>onlyA(r)?"Announce instead of calling: a shared order board ($150 a month) lets the kitchen pin each event and move on. At the very least, a timeout on each call (lesson 10).":onlyB(r)?"Working as designed. For long outages, a second text provider, and an alert when the text service falls more than a few events behind.":BOARDFIX,sw:SW_COUPLE},
  burst:{what:()=>"A party order made 50 pizzas ready at once, on top of the normal orders.",
-  root:(x,d,r)=>x.mode==="A"?`The kitchen phoned every listener about each of the 50 pizzas, one after another, about 7 s each: nearly 6 minutes of calls. Normal pizzas queued on the pass behind them, and the kitchen was stuck for ${fmtS(d.stuck)}.`:`The board took all 50 events at once and the kitchen never waited. Each listener read at its own pace: the counter and screen (1 s each) caught up within a minute, loyalty points (3 s each) last. The furthest behind reached ${r.lag} and came back to 0.`+(d.late?` The text service (2 s each) needed over a minute for the last ones, so ${d.late} notices were late.`:""),
-  prev:x=>x.mode==="A"?"A shared order board ($150 a month): it's a buffer between the kitchen and slow listeners.":"Working as designed. If late texts matter, run two text workers that share one bookmark (a consumer group) to read twice as fast.",
+  root:(r,d)=>onlyA(r)?`The kitchen phoned every listener about each of the 50 pizzas, one after another, about 7 s each: nearly 6 minutes of calls. Normal pizzas queued on the pass behind them, and the kitchen was stuck for ${stuck(r,d)}.`
+   :onlyB(r)?`The board took all 50 events at once and the kitchen never waited. Each listener read at its own pace: 1 s per event for the counter and the screen, 2 s for the text service, 3 s for loyalty points. The furthest behind reached ${r.lag}, then caught up.`+(!d.late?"":r.overlap?` ${pl(d.late,"notice")} came more than a minute late.`:` The text service needed over a minute for the last ones, so ${pl(d.late,"notice")} ${d.late===1?"was":"were"} late.`)
+   :both(r,d,"every pizza of the party meant about 7 s of calls, and normal pizzas queued behind them","and each listener read the rest of the party at its own pace"),
+  prev:r=>onlyA(r)?"A shared order board ($150 a month): it's a buffer between the kitchen and slow listeners.":onlyB(r)?"Working as designed. If late texts matter, run two text workers that share one bookmark (a consumer group) to read twice as fast.":BOARDFIX,
   sw:"A broker as a buffer (load levelling). Consumer lag, how many messages a consumer is behind, is the number to watch and alert on. To read faster, add consumers to the group: one per partition at most."},
  screen:{what:()=>"The pickup screen rebooted and was gone for 1 minute.",
-  root:x=>x.mode==="A"?"The kitchen waited on the phone for the screen to come back before it could tell anyone else, so the text service and loyalty points heard late too, and pizzas waited on the pass.":"The screen's bookmark stayed on the board. After the reboot it read the events it had missed, in order, and showed them. Nobody else noticed.",
-  prev:x=>x.mode==="A"?"A shared order board ($150 a month): a listener that restarts picks up from its own bookmark.":"Working as designed.",
+  root:(r,d)=>onlyA(r)?(r.rang>=1?"The kitchen waited on the phone for the screen to come back before it could tell anyone else, so the text service and loyalty points had to wait for their calls too, and pizzas waited on the pass."+(d.stuck>=1?` The kitchen stopped cooking for ${stuck(r,d)}.`:""):"The kitchen never got as far as calling the screen in that minute, so this time nobody waited for it. A call would have rung until it was back.")
+   :onlyB(r)?(r.miss?"The screen's bookmark stayed on the board. After the reboot it read the events it had missed, in order, and showed them. Nobody else noticed.":"No pizza was announced in that minute, so the screen missed nothing. Its bookmark stayed on the board, ready to go on from there.")
+   :both(r,d,r.rang>=1?"it had to wait for the screen to answer":"a call to the screen would have rung until it was back","and the screen's bookmark kept its place until it was back"),
+  prev:r=>onlyA(r)?"A shared order board ($150 a month): a listener that restarts picks up from its own bookmark.":onlyB(r)?"Working as designed.":BOARDFIX,
   sw:"A consumer restart. The committed offset is stored with the log (Kafka keeps each consumer group's offsets in the broker), so a consumer resumes exactly where it left off."},
- crash:{what:()=>"The text service sent a text, then crashed before it could record that it had. It was back 20 s later.",
-  root:(x,d)=>x.dedupe?"The crash left the bookmark behind, so the text service read that order again. But first it checked its list of orders already texted, found it there, and skipped it: no duplicate.":"The text service moves its bookmark only after the text has gone out, so it never skips an order. But a crash between sending and moving the bookmark means it reads that order again on restart and texts again"+(d.dup?": the customer got the same text twice.":".")+(x.mode==="A"?" With phone calls it's the same: the kitchen heard no answer, so it called again.":""),
-  prev:x=>x.dedupe?"Working as designed.":"Make repeats harmless: remember which orders were already texted ($10 a month) and skip them, like the order number check in lesson 7.",
+ crash:{what:r=>"The text service sent a text, then crashed before it could record that it had."+(r.overlap?"":" It was back 20 s later."),
+  root:(r,d)=>onlyA(r)?"The text service crashed before it could answer the kitchen, so the kitchen called again about the same order. "+(d.dupSaved&&!d.dup?"But first it checked its list of orders already texted, found it there, and skipped it: no duplicate.":"It couldn't know that the text had already gone out, so it texted again"+(d.dup?": the customer got the same text twice.":"."))
+   :d.dupSaved&&!d.dup?"The crash left the bookmark behind, so the text service read that order again. But first it checked its list of orders already texted, found it there, and skipped it: no duplicate.":"The text service moves its bookmark only after the text has gone out, so it never skips an order. But a crash between sending and moving the bookmark means it reads that order again on restart and texts again"+(d.dup?": the customer got the same text twice.":"."),
+  prev:(r,d)=>d.dupSaved&&!d.dup?"Working as designed.":had(r,"dedupe")?"The same memory of who was texted ($10 a month), switched on before the repeat went out.":"Make repeats harmless: remember which orders were already texted ($10 a month) and skip them, like the order number check in lesson 7.",
   sw:"At-least-once delivery: commit the offset after the work, and a crash in between causes a redelivery. Exactly-once is not something the network gives you for free, so make consumers idempotent: store processed message IDs, or pass an idempotency key to the SMS provider."},
- poison:{what:(r,x)=>"One order had a phone number the text service couldn't read, so every try failed.",
-  root:(x,d)=>d.tray?"After 3 failed tries the text service put that order in the problem tray and went on to the next one. One customer got no text, and someone can fix it from the tray.":(x.mode==="A"?"The kitchen kept calling the text service about the same order, and it kept failing, so the kitchen couldn't move on: it was stuck until someone removed the order by hand.":"The text service kept retrying the same order, so its bookmark couldn't move and every order behind it waited too, until someone removed it by hand after 3 minutes. One bad message blocked all the texts."),
-  prev:(x,d)=>d.tray?"Working as designed. Check the problem tray daily and alert when anything lands in it.":"A problem tray ($0): after 3 failed tries, set the message aside and carry on.",
+ poison:{what:(r,d)=>!r.ev?"The next order was going to have a phone number the text service can't read, but no order was announced in those 3 minutes.":"One order had a phone number the text service couldn't read"+(d.fails?", so every try failed.":"."),
+  root:(r,d)=>!r.ev?"Nothing failed this time: with no new order, the text service never met the bad number."
+   :d.tray?(r.f0?`There was no problem tray at first, so the text service kept failing on that order. Once you turned the tray on, it put the order there`:`After 3 failed tries the text service put that order in the problem tray`)+" and went on to the next one. One customer got no text, and someone can fix it from the tray."
+   :!d.fails?"The text service was busy or down, so it never tried that order. Someone fixed the number by hand before it got there."
+   :!r.fB?`The kitchen kept calling the text service about the same order, and it kept failing, so the kitchen couldn't move on until someone removed the order by hand.${d.stuck>=1?` It was stuck, with a full pass, for ${stuck(r,d)}.`:""}`
+   :!r.fA?"The text service kept retrying the same order, so its bookmark couldn't move and every order behind it waited too, until someone removed it by hand. One bad message blocked all the texts."
+   :both(r,d,"it kept calling about the same order and couldn't move on","so only the texts were blocked until someone removed the order by hand"),
+  prev:(r,d)=>!r.ev||!d.fails?(had(r,"tray")?"The problem tray is ready for the next bad number.":"A problem tray ($0), ready for the next bad number: after 3 failed tries, set the message aside and carry on.")
+   :d.tray?(r.f0?"The same problem tray, on from the start: then the order is set aside after 3 tries.":"Working as designed. Check the problem tray daily and alert when anything lands in it.")
+   :had(r,"tray")&&!part(r,"tray")?"The problem tray was on, but it needs 3 failed tries, and someone removed the order before that.":"A problem tray ($0)"+(had(r,"tray")?", on all the time":"")+": after 3 failed tries, set the message aside and carry on.",
   sw:"A poison message. After a few attempts, move it to a dead-letter queue (an SQS redrive policy, a RabbitMQ dead-letter exchange, a Kafka dead-letter topic) and alert on it."}};
 const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));
 
@@ -416,21 +436,32 @@ function render(rdt){const s=sim,k=reduced||snap?1:Math.min(1,rdt*8),B=s.mode===
 function mix(a,b,p){const A=[1,3,5].map(i=>parseInt(a.substr(i,2),16)),B=[1,3,5].map(i=>parseInt(b.substr(i,2),16));return"rgb("+A.map((v,i)=>Math.round(v+(B[i]-v)*p)).join(",")+")"}
 
 // ---------- incidents and postmortems
-const ctx=()=>({mode:sim.mode,dedupe:sim.fx.dedupe,tray:sim.fx.tray,report:sim.fx.report});
 const maxLag=()=>Math.max(0,...sim.L.filter(l=>sim.on(l)&&!l.opt).map(sim.lag));
-function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({tray:sim.tray.length},sim.st),lag:0,modes:new Set([sim.mode])};outs.push(r);return r}
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({tray:sim.tray.length},sim.st),lag:0,m0:sim.mode,m:sim.mode,sw:0,after:0,A:0,B:0,rang:0,miss:0,back:false,ev:null,fails:sim.st.fails,fA:0,fB:0,f0:0,f:{}};
+  for(const k of["dedupe","tray"])r.f[k]={first:!!sim.fx[k],last:!!sim.fx[k],on:0,off:0,at:0};if(kind==="burst")r.need=sim.log.length;outs.push(r);return r}
+// Some trouble lasts longer than its card: the party until everyone has heard about all 50, the crash until it has come and gone.
+const going=r=>r.kind==="burst"?sim.L.some(l=>!l.opt&&l.off<r.need):r.kind==="crash"&&(Lk(sim,"text").crashNext||!Lk(sim,"text").up);
+// Notes what really happens during each trouble, so its postmortem tells this one and not the usual one.
+function watch(h){const s=sim;for(const r of outs){const live=s.t<=r.t1+.01||going(r);
+  if(live){r[s.mode]+=h;if(s.mode!==r.m){r.m=s.mode;r.sw=s.t}
+    for(const k in r.f){const f=r.f[k],on=!!s.fx[k];if(on!==f.last){f.last=on;f.at=s.t}f[on?"on":"off"]+=h}}
+  else if(s.mode!==r.m&&!r.after)r.after=s.t;
+  const l=Lk(s,r.kind==="screen"?"screen":"text");
+  if(!l.up){r.miss=Math.max(r.miss,s.lag(l));if(s.mode==="A"&&s.ph.cur&&s.act()[s.ph.li]===l)r.rang+=h}else if(s.t>=r.t1&&!s.lag(l))r.back=true;
+  if(s.st.fails>r.fails){r.fails=s.st.fails;r["f"+s.mode]++;if(!s.fx.tray)r.f0++}
+  if(r.kind==="poison"&&!r.ev&&live&&s.poisonEv&&s.poisonEv.t>=r.t0)r.ev=s.poisonEv}}
 function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function fire(c){if(c.pre)c.pre(sim);const e=c.go(sim);e.k=c.k;e.until=sim.t+c.dur;sim.eff.push(e);begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+45}
 function draw(){const act=new Set(sim.eff.map(e=>e.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=performance.now();return}fire(pick(pool))}
 function checkOuts(){const s=sim,m=maxLag();
-  for(const r of outs.slice()){if(m>r.lag)r.lag=m;r.modes.add(s.mode);if(s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+  for(const r of outs.slice()){if(m>r.lag)r.lag=m;if(s.t>r.t1&&going(r))r.t1=s.t;if(s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}}
   if(surp&&!s.eff.length&&s.t>=nextSurp)draw()}
-function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx(),d={};for(const k in st)d[k]=st[k]-p[k];d.tray=sim.tray.length-p.tray;
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=sim.fx,d={};for(const k in st)d[k]=st[k]-p[k];d.tray=sim.tray.length-p.tray;
   const cost=d.lost*PRICE+d.late*COST.late+d.dup*COST.dup+d.wasted*COST.trip;
-  const rows=[["What happened",K.what(r,x)],
-    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.lost,"order")} lost from the line · kitchen stuck ${fmtS(d.stuck)} · ${pl(d.late,"late notice")} · ${pl(d.dup,"duplicate text")}${d.dupSaved?` (${d.dupSaved} repeat skipped)`:""} · furthest behind: ${r.lag} event${r.lag===1?'':'s'} · ${money(cost)} lost (illustrative).${r.modes.size>1?" The setup was switched during the incident, so this mixes both.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
-    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw]];
-  $("pmt").textContent=TITLE[r.kind]+" · "+(x.mode==="A"?"kitchen calls everyone":"shared order board")+([x.dedupe&&"remembers texts",x.tray&&"problem tray"].filter(Boolean).map(t=>" · "+t).join(""));
+  const rows=[["What happened",K.what(r,d)],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.lost,"order")} lost from the line · kitchen stuck ${fmtS(d.stuck)} · ${pl(d.late,"late notice")} · ${pl(d.dup,"duplicate text")}${d.dupSaved?` (${pl(d.dupSaved,"repeat")} skipped)`:""}${d.wasted?` · ${pl(d.wasted,"wasted trip")}`:""} · furthest behind: ${r.lag} event${r.lag===1?'':'s'} · ${money(cost)} lost (illustrative).${sim.line.length>4?` ${sim.line.length} orders were still waiting in line when this was written, so more of them may leave.`:""}${r.A>=1&&r.B>=1||r.after?` The setup was switched at ${clk(r.after||r.sw)}, so this mixes both.`:""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
+    ["Root cause",K.root(r,d)],["What would have prevented it",K.prev(r,d)],["The software name",K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · "+(onlyA(r)?"kitchen calls everyone":onlyB(r)?"shared order board":"kitchen calls everyone and shared order board (switched)")+[["dedupe","remembers texts"],["tray","problem tray"]].filter(([k])=>had(r,k)||x[k]).map(([k,n])=>` · ${n}`+(!had(r,k)?" (added after the trouble)":part(r,k)?` (${span(r.f[k])})`:"")).join("");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Services go down, restart and get bad data; nobody did anything wrong. The question is how the shop was wired to cope.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -493,7 +524,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newSim();warm(60);
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);watch(h);sdt-=h}checkOuts()}
   render(rdt);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 window.__lab={makeSim,DECK,sim:()=>sim,fire:k=>fire(DECK.find(c=>c.k===k)),post:()=>{for(const r of outs.slice()){outs.splice(outs.indexOf(r),1);postmortem(r)}}};

@@ -202,12 +202,12 @@ const SPEEDS=[["Normal",10],["Busy",20],["Slow",45],["Crawl",90],["Down",0]];
 const FIXC={to:0,fridge:120,bulk:0,cb:0};
 const money=n=>"$"+Math.round(n).toLocaleString("en-US");
 const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
-const mins=t=>Math.max(0,Math.round(t/60))+" min";
+const mins=t=>t<55?Math.round(t)+" s":Math.round(t/60)+" min",pl=(n,w)=>n+" "+w+(n===1?"":"s");
 
 // ---------- simulation (no drawing in here)
 function makeSim(o){const R=Math.random;
   const s={t:0,fx:Object.assign({},o.fx),N:o.N,spd:o.spd,eff:[],q:[],all:[],seq:0,
-    st:{served:0,earned:0,walked:0,sorry:0,lost:0,wasted:0,fridge:0,fempty:0,waitS:0},
+    st:{served:0,earned:0,walked:0,sorry:0,lost:0,wasted:0,fridge:0,fempty:0,waitS:0,tout:0,opens:0},
     trucks:Array.from({length:TRUCKS},(_,k)=>({k,job:null,rem:0,T:0,W:0}))};
   s.shops=[0,1].map(i=>({i,name:i?"Shop B":"Shop A",line:[],cooks:[],fridge:FRIDGE,trays:0,served:0,lost:0,next:0,cb:{st:"closed",bad:0,until:0,trial:null}}));
   const exp=D=>-Math.log(1-R())*60/D;
@@ -226,9 +226,9 @@ function makeSim(o){const R=Math.random;
     if(s.fx.fridge)s.st.fempty++;
     lose(sh,c.o,"sorry");c.o=null;c.st="free"}
   function result(j,ok,took){if(!s.fx.cb||j.batch)return;const b=s.shops[j.sh].cb,bad=!ok||took>SLOWT;
-    if(b.st==="half"){if(b.trial!==j)return;b.trial=null;if(bad){b.st="open";b.until=s.t+OPEN}else{b.st="closed";b.bad=0}return}
+    if(b.st==="half"){if(b.trial!==j)return;b.trial=null;if(bad){b.st="open";b.until=s.t+OPEN;s.st.opens++}else{b.st="closed";b.bad=0}return}
     if(b.st!=="closed")return;
-    if(bad){if(++b.bad>=3){b.st="open";b.until=s.t+OPEN}}else b.bad=0}
+    if(bad){if(++b.bad>=3){b.st="open";b.until=s.t+OPEN;s.st.opens++}}else b.bad=0}
   function refuse(j){j.ref=true;j.refAt=s.t+FAILT}
   function getDough(c){const sh=c.sh,b=sh.cb;
     if(sh.trays>0){sh.trays--;return prep(c)}
@@ -258,14 +258,14 @@ function makeSim(o){const R=Math.random;
       if(c.st==="prep"){c.rem-=dt;if(c.rem<=0){const o=c.o;c.o=null;c.st="free";c.fz=false;if(o.salad)serve(o);else{o.stage="oven";o.rem=BAKE}}}
       else if(c.st==="wait"){const j=c.job;s.st.waitS+=dt;
         if(j.ref){if(s.t>=j.refAt){result(j,false,FAILT);fallback(c)}}
-        else if(s.fx.to&&s.t-c.w0>=s.N){const qi=s.q.indexOf(j);if(qi>=0)s.q.splice(qi,1);else j.dead=true;result(j,false,s.N);fallback(c)}}
+        else if(s.fx.to&&s.t-c.w0>=s.N){const qi=s.q.indexOf(j);if(qi>=0)s.q.splice(qi,1);else j.dead=true;s.st.tout++;result(j,false,s.N);fallback(c)}}
       if(c.st==="free"&&sh.line.length){const o=sh.line.shift();c.o=o;o.stage="cook";o.at=c;if(o.salad)prep(c);else getDough(c)}}
     s.all=s.all.filter(o=>!(o.endT!=null&&s.t-o.endT>12))};
   s.setFx=(k,v)=>{s.fx[k]=v;if(k==="fridge"&&v)s.shops.forEach(sh=>sh.fridge=FRIDGE);
     if(k==="cb"&&!v)s.shops.forEach(sh=>Object.assign(sh.cb,{st:"closed",bad:0,trial:null}))};
   return s}
 
-// ---------- incident cards and postmortem text (x = fixes when the trouble ended)
+// ---------- incident cards and postmortem text
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const DECK=[
  {k:"crawl",ic:"🐌",t:"The warehouse slows to a crawl",d:"A packing machine jams. The warehouse is still open, but every delivery now takes 90 s instead of 10. For 4 minutes.",dur:240,go:()=>({spd:3})},
@@ -273,40 +273,74 @@ const DECK=[
  {k:"stadium",ic:"🏟️",t:"Stadium rush at Shop A",d:"A match ends near Shop A. Orders there jump to 12 a minute, and its manager phones in 40 trays of dough at once, just in case.",dur:180,go:s=>{s.reqBatch(40);return{D:12}}},
  {k:"fridge",ic:"🧊",t:"The fridge was never restocked",d:"The warehouse turns slow (45 s deliveries) for 3 minutes, and when the cooks open the fridge it's empty: last week's trouble used it up.",dur:180,go:s=>{s.shops.forEach(sh=>sh.fridge=0);return{spd:2}}},
  {k:"supplier",ic:"📦",t:"A new dough supplier",d:"The warehouse switches to a cheaper supplier. For 5 minutes every delivery takes twice as long.",dur:300,go:()=>({mult:2})}];
-const SW_SLOW="A cascading failure from a slow shared dependency. Each waiting call holds a worker (a thread, or a connection from a pool) until the pool is exhausted and everything fails, even requests that don't use that dependency. Slow is worse than down: set a timeout on every remote call, with a fallback and a circuit breaker.";
-function slowRoot(x,d,W){
-  if(!x.to&&!x.cb)return`Every pizza needed fresh dough from the one warehouse both shops share, and cooks waited at the door as long as it took. With ${W} s deliveries all 6 cooks ended up waiting, so nobody was left to cook, not even salads, which need no dough. One slow dependency used up both shops' workers: a cascading failure.`+(x.fridge?" The fridge was full the whole time: cooks only open it when the warehouse says no, and a slow warehouse never says no.":"");
-  let t=x.to?`Cooks stopped waiting after ${x.N} s, so they were never all stuck and salads kept going.`:"Cooks waited at the door as long as it took, so each slow fetch held a cook.";
-  if(x.cb)t+=" The circuit breaker counted slow fetches and, after 3 in a row, skipped the warehouse for 60 s at a time, so cooks didn't even walk to the door.";
-  t+=x.fridge?(d.fempty?" Frozen dough kept pizzas going until a fridge ran out; after that, pizza orders got a quick “sorry”.":(d.fridge?" Frozen dough from the fridge kept pizzas going.":"")):" With no fallback dough, pizza orders got a quick “sorry” instead of a long wait: still a lost sale, but nobody stood in line for nothing.";
+const SW_SLOW="A slow shared dependency. Each waiting call holds a worker (a thread, or a connection from a pool). Once the whole pool is held, everything fails, even requests that don't use that dependency: a cascading failure. Slow is worse than down: set a timeout on every remote call, with a fallback and a circuit breaker.";
+// r = what really happened during this trouble (watch() fills it in), d = the counts that go with it
+const FNAME={to:"timeouts",fridge:"the fridge",bulk:"bulkheads",cb:"the circuit breaker"};
+const had=(r,k)=>r.f[k].on>=1,part=(r,k)=>had(r,k)&&r.f[k].off>=1; // on during the trouble; on for only part of it
+const span=f=>f.first===f.last?"on and off":f.last?`from ${clk(f.at)}`:`until ${clk(f.at)}`;
+const cap1=t=>t[0].toUpperCase()+t.slice(1),list=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+const isSlow=r=>r.W>0,jam=r=>r.W>SLOWT&&(r.run>=30||r.stuck>=30&&r.stuck>=.3*r.slowS),isDown=r=>r.downS>=10,lim=r=>r.n0===r.n1?r.n0+" s":`${r.n0} to ${r.n1} s`;
+const sorry=r=>isSlow(r)&&had(r,"to")&&r.n1>SLOWT?"a “sorry”":"a quick “sorry”";
+const JAM="nobody was left to cook, not even salads, which need no dough. One slow dependency used up both shops' workers: a cascading failure.";
+const doorTxt=r=>jam(r)?` At times all 6 were at the door together (${mins(r.stuck)} in all), so ${JAM}`:r.stuck>=1?` All 6 were at the door together for ${mins(r.stuck)}.`:" They were never all at the door at once.";
+function backup(r,d){const no=d.sorry-d.fempty;let t="";
+  if(d.fridge)t+=" Frozen dough from the fridge"+(part(r,"fridge")?` (${span(r.f.fridge)})`:"")+" kept pizzas going"+(d.fempty?` until a fridge ran out; after that, pizza orders there got ${sorry(r)}.`:".");
+  else if(d.fempty)t+=` The fridge was empty, so pizza orders got ${sorry(r)}.`;
+  if(no>0)t+=had(r,"fridge")?` While there was no fridge, pizza orders got ${sorry(r)}.`:` With no fallback dough, pizza orders got ${sorry(r)}`+(isSlow(r)?r.W>SLOWT?": still a lost sale, but the cook was free for the next order.":": each one a lost sale.":", but cooks stayed free and salads kept going.");
   return t}
-function slowPrev(x,d){
-  if(!x.to&&!x.cb&&x.fridge)return"A timeout (free): the fridge only helps if cooks stop waiting and go to it. A circuit breaker would also send them straight there while the warehouse is sick.";
-  if(!x.to&&!x.cb)return"A timeout on every fetch (free), so cooks stop waiting, plus a fallback (the fridge, $60 a month per shop) so they can still cook. A circuit breaker then skips the warehouse while it's sick.";
-  if(!x.fridge)return"Add a fallback: the fridge ($60 a month per shop) turns a quick “sorry” into a slightly worse pizza.";
-  if(d.fempty)return"A bigger fridge, or a second dough supplier (about $300 a month, the expensive option) that doesn't share this warehouse at all.";
-  return"Working as designed. For longer trouble: a bigger fridge, or a second supplier (about $300 a month).";}
-function downRoot(x,d){return"The warehouse was down, but it said so at once (in 2 s), so no cook stood waiting. "+(x.fridge?"Cooks went straight to the fridge and kept cooking"+(d.fempty?", until a fridge ran out and pizza orders got a quick “sorry”.":"."):"With no fallback dough, pizza orders got a quick “sorry”, but cooks stayed free and salads kept going.")+(x.fridge?" Down failed fast, so plan B took over at once: far less damage than a slow warehouse, where cooks never reach the fridge.":" Failing fast kept cooks free and nobody waiting in vain; with a fallback, that quick “no” is what lets plan B take over.")}
+function slowRoot(r,d){const to=had(r,"to"),cb=had(r,"cb"),W=r.W+" s deliveries";let t;
+  if(!to&&!cb){t="Every pizza needed fresh dough from the one warehouse both shops share, and cooks waited at the door as long as it took. With "+W+" "+(jam(r)?"all 6 cooks ended up waiting, so "+JAM
+      :r.stuck>=1?`all 6 cooks were at the door together for ${mins(r.stuck)}, but the rest of the time somebody was free to cook.`:`up to ${r.peak} of 6 cooks were at the door at once, but never all 6, so somebody was always free to cook.`);
+    if(had(r,"fridge"))t+=(r.kind==="fridge"&&r.f.fridge.first&&!isDown(r)?" They never even got to the empty fridge:":r.full?" The fridge was full the whole time:":" The fridge couldn't help with that:")+" cooks only open it when the warehouse says no, and a slow warehouse never says no.";
+    return t}
+  if(part(r,"to"))t=`Timeouts were on for only part of it (${span(r.f.to)}). Without them cooks waited at the door as long as it took${r.stuck-r.stuckTo>=5?`, and for ${mins(r.stuck-r.stuckTo)} all 6 were stuck there`:""}. With them cooks stopped waiting after ${lim(r)}`+(jam(r)&&r.stuckTo>=30?", but all 6 could still end up at the door together.":", so they were free again for the next order.");
+  else if(to&&!d.tout)t=`Cooks were ready to stop waiting after ${lim(r)}, but no fetch took that long.`+doorTxt(r);
+  else if(to)t=`Cooks stopped waiting after ${lim(r)}, `+(jam(r)?`but for ${mins(r.stuck)} all 6 were still at the door together, so nobody was cooking, not even salads.`:r.stuck>=1?`so all 6 were at the door together for only ${mins(r.stuck)} in all, and salads kept going.`:"so they were never all stuck and salads kept going.");
+  else t="Cooks waited at the door as long as it took, so each slow fetch held a cook."+doorTxt(r);
+  if(cb)t+=d.opens?` The circuit breaker${part(r,"cb")?` (${span(r.f.cb)})`:""} counted slow fetches and, after 3 in a row, skipped the warehouse for 60 s at a time, so cooks didn't even walk to the door.`:" The circuit breaker never opened: it waits for 3 slow fetches in a row.";
+  return t}
+function downRoot(r,d){return(isSlow(r)?" While the warehouse was down":"The warehouse was down, but")+" it said so at once (in 2 s), so a cook who asked was free again right away."+(isSlow(r)?"":(r.long>SLOWT+5?` (A slow delivery ordered just before or after that still held a cook for up to ${Math.round(r.long)} s.)`:"")+backup(r,d)
+  +(d.fridge?" Down failed fast, so plan B took over at once: far less damage than a slow warehouse, where cooks without a timeout never reach the fridge.":had(r,"fridge")?"":" Failing fast kept cooks free and nobody waiting in vain; with a fallback, that quick “no” is what lets plan B take over."))}
+function root(r,d){const slow=isSlow(r),down=isDown(r);
+  if(!slow&&!down)return r.long>SLOWT+5?`It was over in a moment, but a slow delivery still held a cook at the door for up to ${Math.round(r.long)} s.`:"It was over too quickly to hold anybody up.";
+  return(slow?slowRoot(r,d):"")+(down?downRoot(r,d):"")+(slow&&(down||had(r,"to")||had(r,"cb"))?backup(r,d):"")}
+// Fixes that were on for only part of the trouble: the advice is to have them on all along.
+function late(r,ks){const l=ks.filter(k=>part(r,k));return l.length?cap1(list(l.map(k=>FNAME[k])))+", on from the first minute to the last: this time "+(l.length>1||l[0]==="to"||l[0]==="bulk"?"they were":"it was")+" on for only part of the trouble. ":""}
+function slowPrev(r,d){const to=had(r,"to"),cb=had(r,"cb"),fr=had(r,"fridge"),l=late(r,["to","fridge","cb"]);
+  if(r.W<=SLOWT){if(d.tout&&r.n0<=r.W)return`A longer timeout: these deliveries took ${r.W} s, and a ${r.n0} s timeout gave up on dough that was almost there. Set timeouts from real delivery times.`;
+    const m=[!to&&"a timeout (free)",!fr&&"a fridge ($60 a month per shop)"].filter(Boolean);
+    return(d.walked+d.sorry?"":"Nothing was lost this time. ")+`Watch how long deliveries take, not only whether they arrive: at 45 or 90 s cooks can all end up at the door.`+(m.length?` Have ${list(m)} ready before that.`:"")}
+  const none=d.walked+d.sorry?"":"No order was lost this time, but a longer slowdown would cost some. ";
+  if(!to&&!cb&&fr)return none+l+(l?"And a":"A")+" timeout (free): the fridge only helps if cooks stop waiting and go to it. A circuit breaker would also send them straight there while the warehouse is sick.";
+  if(!to&&!cb)return none+"A timeout on every fetch (free), so cooks stop waiting, plus a fallback (the fridge, $60 a month per shop) so they can still cook. A circuit breaker then skips the warehouse while it's sick.";
+  if(!fr)return l+(l?"And a":"A")+" fallback: the fridge ($60 a month per shop) turns a quick “sorry” into a slightly worse pizza.";
+  if(!to&&r.stuck>=1)return l+(l?"And a":"A")+" timeout too (free): the breaker opens only after 3 slow fetches, and without a timeout each of those holds a cook until the dough arrives.";
+  if(to&&r.n1>15&&(jam(r)&&r.stuckTo>=30||r.n1>=30&&r.stuckTo>0))return l+`${l?"And a":"A"} shorter timeout: ${r.n1} s is a long time to stand at the door. A normal delivery takes 10 s, so 15 s is enough.`;
+  if(d.fempty)return l+(l?"And a":"A")+" bigger fridge, or a second dough supplier (about $300 a month, the expensive option) that doesn't share this warehouse at all.";
+  return l||"Working as designed. For longer trouble: a bigger fridge, or a second supplier (about $300 a month).";}
+const downPrev=(r,d)=>had(r,"fridge")?late(r,["fridge"])+(d.fempty?"A bigger fridge, or a second supplier (about $300 a month).":part(r,"fridge")?"":"Working as designed."):"A fallback: the fridge ($60 a month per shop) lets cooks keep making pizza while the warehouse is down.";
+const prev=(r,d)=>isSlow(r)?slowPrev(r,d):isDown(r)?downPrev(r,d):"Nothing to prevent this time. Keep the slider away from Normal for a minute or more to see what slow does.";
+const alsoDown=r=>isDown(r)?` For ${mins(r.downS)} of that it was also down, so no truck left at all.`:"";
 const KIND={
- crawl:{what:r=>`The warehouse slowed to 90 s deliveries for ${mins(r.t1-r.t0)}.`,root:(x,d)=>slowRoot(x,d,90),prev:slowPrev,sw:SW_SLOW},
- down:{what:r=>`A truck breakdown stopped all deliveries for ${mins(r.t1-r.t0)}. The warehouse told every caller at once.`,root:downRoot,prev:(x,d)=>x.fridge?(d.fempty?"A bigger fridge, or a second supplier (about $300 a month).":"Working as designed."):"A fallback: the fridge ($60 a month per shop) lets cooks keep making pizza while the warehouse is down.",
+ crawl:{what:r=>`The warehouse slowed to 90 s deliveries for ${mins(r.t1-r.t0)}.`+alsoDown(r),root,prev,sw:SW_SLOW},
+ down:{what:r=>`A truck breakdown stopped all deliveries for ${mins(r.t1-r.t0)}. The warehouse told every caller at once.`,root,prev,
   sw:"A hard failure that fails fast. A quick error frees the worker at once, so a fallback can take over (graceful degradation). That's why slow is worse than down."},
  stadium:{what:r=>`A stadium crowd raised Shop A's orders to 12 a minute for ${mins(r.t1-r.t0)}, and A's manager ordered 40 trays of dough at once.`,
-  root:x=>x.bulk?"Each shop had 3 trucks reserved (bulkheads), so Shop A's 40 trays could only use A's 3. Shop B's cooks got their dough as usual. The price: A's own orders queued behind its trays, so A's peak was capped.":"The 6 trucks were one shared pool, first come, first served. Shop A's 40 trays went in first and filled every truck, so Shop B's cooks waited at the door behind them, though B had changed nothing: a noisy neighbour.",
-  prev:x=>x.bulk?"Working as designed. Some systems also let a caller borrow idle capacity, but never another caller's reserved share.":"Bulkheads: reserve 3 trucks per shop ($0, but each shop's peak is capped). A per-shop limit on how much one order can ask for (lesson 4) would help too.",
+  root:r=>r.aMax<1?"The warehouse was down, so none of the 40 trays left and Shop B lost no trucks to them.":!had(r,"bulk")?"The 6 trucks were one shared pool, first come, first served. Shop A's 40 trays went in first and filled "+(r.aMax>5?"every truck":`${r.aMax} of the 6 trucks`)+(r.longB>=3?`, so Shop B's cooks waited at the door behind them (for up to ${Math.round(r.longB)} s), though B had changed nothing: a noisy neighbour.`+(isSlow(r)?" The slow deliveries made that wait longer.":""):". Shop B was lucky: none of its cooks had to wait for a truck.")
+   :part(r,"bulk")?`Bulkheads (3 trucks reserved per shop) were on for only part of it (${span(r.f.bulk)}). Without them, Shop A's 40 trays can fill every truck and leave Shop B's cooks waiting behind them: a noisy neighbour. With them, B always has its own 3 trucks.`
+   :"Each shop had 3 trucks reserved (bulkheads), so Shop A's 40 trays could only use A's 3. "+(r.longB<5&&!isSlow(r)&&!isDown(r)?"Shop B's cooks got their dough as usual.":"Shop B kept its own 3 trucks, so A's trays didn't slow it down.")+" The price: A's own orders queued behind its trays, so A's peak was capped.",
+  prev:r=>r.aMax<1?"Nothing about the trucks: while the warehouse is down only a fallback, like the fridge, keeps pizzas coming.":part(r,"bulk")?late(r,["bulk"]):had(r,"bulk")?"Working as designed. Some systems also let a caller borrow idle capacity, but never another caller's reserved share.":"Bulkheads: reserve 3 trucks per shop ($0, but each shop's peak is capped). A per-shop limit on how much one order can ask for (lesson 4) would help too.",
   sw:"A noisy neighbour on shared capacity. Bulkheads give each caller, or each dependency, its own pool of threads or connections, so one can't exhaust the others. Per-caller rate limits and quotas help too."},
- fridge:{what:r=>`The warehouse slowed to 45 s deliveries for ${mins(r.t1-r.t0)}, and the fridges had not been restocked.`,
-  root:(x,d)=>x.fridge?"The fallback was a fridge nobody had refilled, so when the warehouse slowed there was little or nothing to fall back to."+(x.to?" Timeouts still freed the cooks, so salads kept going and pizza customers got a quick “sorry”.":" Cooks waited at the door anyway."):"There was no fridge (fallback) at all. "+slowRoot(x,d,45),
-  prev:x=>x.fridge?"Check the fallback before you need it: count the fridge every week and raise an alarm when it runs low. An untested fallback is only a hope.":"A timeout plus a fridge that someone checks every week.",
+ fridge:{what:r=>`The warehouse slowed to 45 s deliveries for ${mins(r.t1-r.t0)}${r.f.fridge.first?", and the fridges had not been restocked":""}.`+alsoDown(r),
+  root:(r,d)=>(r.f.fridge.first?"The fallback was a fridge nobody had refilled, so when the warehouse slowed there was nothing in it. ":had(r,"fridge")?"There was no fridge (fallback) when it began. ":"There was no fridge (fallback) at all. ")+root(r,d),
+  prev:r=>r.f.fridge.first?"Check the fallback before you need it: count the fridge every week and raise an alarm when it runs low. An untested fallback is only a hope."+(had(r,"to")||had(r,"cb")?"":" Add a timeout (free) too, so cooks stop waiting and get to the fridge."):(had(r,"to")?"A":"A timeout, plus a")+" fridge that someone checks every week"+(had(r,"fridge")?", bought before the trouble and not during it.":"."),
   sw:"A fallback that failed too. Test fallbacks regularly (game days, chaos tests) and monitor them like the main path."},
- supplier:{what:r=>`A new supplier doubled every delivery time for ${mins(r.t1-r.t0)}.`,
-  root:x=>`Nothing was broken: every delivery just took twice as long (${2*SPEEDS[x.spd][1]||"—"} s with the slider at ${SPEEDS[x.spd][0]}). Longer fetches meant more cooks at the door at once and more trucks out, so less cooking got done.`+(x.cb?" Fetches over 20 s count as slow, so the breaker could open.":""),
+ supplier:{what:r=>`A new supplier doubled every delivery time for ${mins(r.t1-r.t0)}.`+alsoDown(r),
+  root:(r,d)=>!isSlow(r)?root(r,d):`Nothing was broken: every delivery just took twice as long (${r.W} s instead of ${r.W/2}). Longer fetches meant more cooks at the door at once and more trucks out`+(jam(r)?`. At times all 6 cooks were at the door (${mins(r.stuck)} in all), so nobody was cooking.`:", so each shop had less room for a busy minute.")+(d.tout&&r.n0<=r.W?` The ${lim(r)} timeout was too short for these deliveries, so cooks gave up on dough that was already on its way.`:"")+(d.opens?" Fetches that take over 20 s, or time out, count as slow, so the breaker opened too.":"")+backup(r,d),
   prev:()=>"Watch how long deliveries take, not only whether they arrive, and alert when the time climbs. Set timeouts from real delivery times, and try a new supplier on one shop before switching both.",
   sw:"A latency regression in a dependency. Little's Law: workers busy = requests per second × seconds each takes, so doubling a call's time doubles the workers it holds. Monitor latency percentiles (p99), not just errors."},
- manual:{what:r=>`You set the warehouse to ${[...r.seen].filter(i=>i>0).map(i=>SPEEDS[i][0]).join(", then ")} for ${mins(r.t1-r.t0)}.`,
-  root:(x,d,r)=>[...r.seen].some(i=>i>0&&i<4)?slowRoot(x,d,SPEEDS[Math.max(...[...r.seen].filter(i=>i<4))][1]):downRoot(x,d),
-  prev:(x,d,r)=>[...r.seen].some(i=>i>0&&i<4)?slowPrev(x,d):KIND.down.prev(x,d),
-  sw:r=>[...r.seen].some(i=>i>0&&i<4)?SW_SLOW:KIND.down.sw}};
+ manual:{what:r=>{const l=r.lv.map((s,i)=>[i,s]).filter(e=>e[0]>0&&e[1]>=10);return(l.length>1?`You set the warehouse to ${list(l.map(([i,s])=>`${SPEEDS[i][0]} (${mins(s)})`))}.`:l.length?`You set the warehouse to ${SPEEDS[l[0][0]][0]} for ${mins(l[0][1])}.`:"You moved the warehouse speed and put it back a moment later.")+(r.lv[4]>=1?"":alsoDown(r))},
+  root,prev,sw:r=>isDown(r)&&!isSlow(r)?KIND.down.sw:SW_SLOW}};
 const TITLE={crawl:"🐌 The warehouse slows to a crawl",down:"🛑 Warehouse truck breakdown",stadium:"🏟️ Stadium rush at Shop A",fridge:"🧊 The fridge was never restocked",supplier:"📦 A new dough supplier",manual:"🎚️ You changed the warehouse speed"};
 
 // ---------- drawing: static layer
@@ -352,7 +386,7 @@ function newSim(){tokL.replaceChildren();cookL.replaceChildren();truckL.replaceC
   CK=sim.cooks().map(c=>{const g=S("g",{},cookL),ring=S("circle",{r:15,fill:"#0b0f16","stroke-width":"2.5"},g);S("text",{y:6,"text-anchor":"middle","font-size":"16"},g,"🧑‍🍳");return{c,g,ring,x:X0[c.sh.i]+172,y:288+c.k*62}});
   TR=sim.trucks.map(tr=>{const g=S("g",{},truckL),dot=S("circle",{cy:11,r:3.5},g);S("text",{y:6,"text-anchor":"middle","font-size":"19"},g,"🚚");const dough=S("circle",{cx:2,cy:-11,r:4.5,fill:"#f3e2b8",stroke:"#c28a3a"},g);return{tr,g,dot,dough,x:SL(tr.k),y:95}});
   if(UI.spd>0)begin("manual");snap=true}
-function warm(sec){for(let i=0;i<sec/.1;i++){sim.step(.1);trackSeen()}snap=true}
+function warm(sec){for(let i=0;i<sec/.1;i++){sim.step(.1);watch(.1)}snap=true}
 function makeTok(o){const g=S("g",{},tokL),tk=S("g",{},g);
   const paper=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:o.salad?"#bbf7d0":"#f1f5f9"},tk);
   [-4,0].forEach(y=>S("line",{x1:-4,y1:y,x2:4,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
@@ -404,22 +438,34 @@ function render(rdt){const s=sim,k=reduced||snap?1:Math.min(1,rdt*8);
   $("clock").textContent="Shop clock "+clk(s.t);snap=false}
 
 // ---------- outages, incidents, postmortems
-function ctx(){return{to:sim.fx.to,N:sim.N,fridge:sim.fx.fridge,bulk:sim.fx.bulk,cb:sim.fx.cb,spd:sim.spd}}
 const snapSt=()=>Object.assign({la:sim.shops[0].lost,lb:sim.shops[1].lost},sim.st);
-function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:dur?sim.t+dur:null,overlap:outs.length>0,snap:snapSt(),seen:new Set([sim.spd])};outs.push(r);return r}
-function trackSeen(){for(const r of outs)if(r.kind==="manual"&&r.t1==null)r.seen.add(sim.spd)}
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const f={};for(const k in FIXC)f[k]={first:!!sim.fx[k],last:!!sim.fx[k],on:0,off:0,at:0};
+  const r={kind,t0:sim.t,t1:dur?sim.t+dur:null,overlap:outs.length>0,snap:snapSt(),mid:null,f,n0:null,n1:null,lv:SPEEDS.map(()=>0),ws:{},W:0,downS:0,slowS:0,stuck:0,stuckTo:0,all6:0,run:0,peak:0,long:0,longB:0,aMax:0,full:true};outs.push(r);return r}
+// Notes what really happens during each trouble, so its postmortem tells this one and not the usual one.
+function watch(h){const s=sim,wait=s.cooks().filter(c=>c.st==="wait");
+  for(const r of outs){const live=r.t1==null||s.t<=r.t1+.01;
+    if(live){const W=s.W();r.lv[s.spd]+=h;for(const k in r.f){const f=r.f[k],on=!!s.fx[k];if(on!==f.last){f.last=on;f.at=s.t}f[on?"on":"off"]+=h}
+      if(s.fx.to){r.n0=Math.min(r.n0||s.N,s.N);r.n1=Math.max(r.n1||0,s.N)}
+      if(s.down())r.downS+=h;else if(W>SPEEDS[0][1]){if(W>SLOWT)r.slowS+=h;r.ws[W]=(r.ws[W]||0)+h;if(r.ws[W]>=10&&W>r.W)r.W=W}
+      if(s.shops.some(sh=>sh.fridge<FRIDGE))r.full=false;
+      r.aMax=Math.max(r.aMax,s.trucks.filter(t=>t.job&&t.job.batch).length)}
+    if(live||!r.done){r.done=!live&&["to","fridge","cb"].some(k=>!!s.fx[k]!==r.f[k].last);if(!r.done)r.mid=snapSt()} // the counts stop once the fixes change after the trouble
+    if(wait.length===6){r.stuck+=h;r.all6+=h;r.run=Math.max(r.run,r.all6);if(s.fx.to)r.stuckTo+=h}else r.all6=0;
+    r.peak=Math.max(r.peak,wait.length);
+    for(const c of wait){const w=s.t-Math.max(c.w0,r.t0);r.long=Math.max(r.long,w);if(c.sh.i&&c.w0>=r.t0&&s.q.includes(c.job))r.longB=Math.max(r.longB,w)}}}
 function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function fire(c){const e=c.go(sim);e.k=c.k;e.until=sim.t+c.dur;sim.eff.push(e);begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+45}
 function draw(){const act=new Set(sim.eff.map(e=>e.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=performance.now();return}fire(pick(pool))}
-function checkOuts(){const s=sim;trackSeen();
+function checkOuts(){const s=sim;
   for(const r of outs.slice())if(r.t1!=null&&s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}
   if(surp&&!s.eff.length&&s.t>=nextSurp)draw()}
-function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx();
-  const d={};for(const k in st)d[k]=st[k]-p[k];const la=sim.shops[0].lost-p.la,lb=sim.shops[1].lost-p.lb,lost=d.walked+d.sorry;
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,m=r.mid||snapSt();
+  const d={},e={};for(const k in st){d[k]=st[k]-p[k];e[k]=m[k]-p[k]}const la=sim.shops[0].lost-p.la,lb=sim.shops[1].lost-p.lb,lost=d.walked+d.sorry;
+  const aft=Object.keys(FIXC).filter(k=>sim.fx[k]&&!had(r,k)).map(k=>({to:"timeouts",fridge:"fridge",bulk:"bulkheads",cb:"circuit breaker"})[k]);
   const rows=[["What happened",K.what(r)],
-    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${lost} orders lost (Shop A ${la}, Shop B ${lb}; ${d.walked} walked out after waiting, ${d.sorry} told “sorry” at once) · ${money(d.lost)} in lost sales · ${(d.waitS/60).toFixed(1)} cook-minutes spent waiting at the door · ${d.served} orders still served${d.fridge?` · ${d.fridge} pizzas made with frozen dough`:""}${d.wasted?` · ${d.wasted} deliveries arrived after the cook had stopped waiting`:""}.${r.overlap?" Other trouble overlapped, so some of these losses belong to it.":""}`],
-    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",typeof K.sw==="function"?K.sw(r):K.sw]];
-  $("pmt").textContent=TITLE[r.kind]+" · fixes on: "+([x.to&&`timeouts (${x.N} s)`,x.fridge&&"fridge",x.bulk&&"bulkheads",x.cb&&"circuit breaker"].filter(Boolean).join(", ")||"none");
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(lost,"order")} lost (Shop A ${la}, Shop B ${lb}; ${d.walked} walked out after waiting, ${d.sorry} told “sorry”) · ${money(d.lost)} in lost sales · ${(d.waitS/60).toFixed(1)} cook-minutes spent waiting at the door · ${pl(d.served,"order")} still served${d.fridge?` · ${pl(d.fridge,"pizza")} made with frozen dough`:""}${d.wasted?` · ${d.wasted} deliver${d.wasted===1?"y":"ies"} arrived after the cook had stopped waiting`:""}.${r.overlap?" Other trouble overlapped, so some of these losses belong to it.":""}`],
+    ["Root cause",K.root(r,e)],["What would have prevented it",K.prev(r,e)],["The software name",typeof K.sw==="function"?K.sw(r):K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · fixes on: "+(Object.keys(FIXC).filter(k=>had(r,k)).map(k=>({to:`timeouts (${lim(r)}${part(r,k)?", "+span(r.f[k]):""})`,fridge:"fridge",bulk:"bulkheads",cb:"circuit breaker"})[k]+(k!=="to"&&part(r,k)?` (${span(r.f[k])})`:"")).join(", ")||"none")+(aft.length?" · added after the trouble: "+aft.join(", "):"");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Warehouses have bad days; nobody did anything wrong. The question is how the shops were set up to cope.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -453,7 +499,7 @@ function syncUI(){document.querySelectorAll("[data-fix]").forEach(b=>b.setAttrib
   $("spd").value=UI.spd;$("spdo").textContent=SPEEDS[UI.spd][0]+(UI.spd<4?" · "+SPEEDS[UI.spd][1]+" s":"");$("tN").value=UI.N;$("tNo").textContent=UI.N+" s"}
 function setSpd(v){const was=UI.spd;UI.spd=v;sim.spd=v;syncUI();
   const open=outs.find(r=>r.kind==="manual"&&r.t1==null);
-  if(v>0&&!open)begin("manual");else if(v===0&&open)open.t1=sim.t;trackSeen()}
+  if(v>0&&!open)begin("manual");else if(v===0&&open)open.t1=sim.t}
 document.querySelectorAll("[data-fix]").forEach(b=>b.onclick=()=>{const k=b.dataset.fix;UI.fx[k]=!UI.fx[k];sim.setFx(k,UI.fx[k]);syncUI();explain()});
 $("spd").oninput=()=>{setSpd(+$("spd").value);explain()};
 $("tN").oninput=()=>{UI.N=+$("tN").value;sim.N=UI.N;syncUI();explain()};
@@ -480,7 +526,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newSim();warm(60);
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);watch(h);sdt-=h}checkOuts()}
   render(rdt);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 // ---- picture guide: play each picture when it scrolls into view, replay on demand

@@ -241,7 +241,7 @@ const defCost=on=>DEFS.reduce((s,d)=>s+(on.has(d.k)?d.c:0),0);
 
 // ---- the whole night, computed up front (deterministic)
 function sim(on,seed,skip){const has=k=>on.has(k),ev=deal(seed);ev.forEach(e=>{e.cov=has(e.def);e.hit=false;e.ideal=e.id===skip});
-const sh=SHOPS.map(()=>({q:0,pool:0,rel:0,dead:false,back:0})),T={rev:0,loss:0,miss:0,cust:0,happy:0,harm:0,join:0,wsum:0};
+const sh=SHOPS.map(()=>({q:0,pool:0,rel:0,dead:false,back:0})),T={rev:0,loss:0,miss:0,cust:0,happy:0,harm:0,join:0,wsum:0,capped:0};
 const frames=[],steps=Math.round(LEN/DT);
 for(let n=0;n<=steps;n++){const t=n*DT;
  const M=SHOPS.map((_,i)=>({add:0,dm:1,cook:1,ov:2+(has("oven")?1:0),mul:1,dark:false,down:false,off:false,harms:[],lab:null,good:true}));
@@ -274,14 +274,14 @@ for(let n=0;n<=steps;n++){const t=n*DT;
    const r=Math.min(s.pool,s.rel*DT);s.pool-=r;a+=r}
   if(s.back>0){const r=s.back*DT/2;s.back-=r;a+=r}
   const W=cap>0?s.q/cap:Infinity;
-  if(has("cap")&&W>CAPW&&W<=WALK){s.back+=a*.6;lose(a*.4)}else if(W>WALK)lose(a,1);
+  if(has("cap")&&W>CAPW&&W<=WALK){T.capped+=a;s.back+=a*.6;lose(a*.4)}else if(W>WALK)lose(a,1);
   else{s.q+=a;T.join+=a;T.wsum+=a*(W+.4);if(W<=HAPPY)T.happy+=a;if(W>LATE)T.loss+=a*VOUCH}
   const sv=Math.min(s.q,cap*DT);s.q-=sv;T.rev+=sv*PRICE;
   for(const h of m.harms){const x=sv*h.fr;T.loss+=x*h.per;if(!h.ok)T.harm+=x}}}
 // orders still in line at the whistle are served after it; callers still waiting give up
 sh.forEach(s=>{T.rev+=s.q*PRICE;T.miss+=s.pool+s.back});
 const dc=defCost(on),happy=Math.max(0,T.happy-T.harm)/T.cust,wait=T.wsum/T.join,profit=T.rev-dc-T.loss;
-return{seed,on:[...on],ev,frames,rev:T.rev,loss:T.loss,miss:T.miss,cust:T.cust,dc,happy,wait,profit,stars:stars(profit,happy)}}
+return{seed,on:[...on],capped:T.capped>=1,ev,frames,rev:T.rev,loss:T.loss,miss:T.miss,cust:T.cust,dc,happy,wait,profit,stars:stars(profit,happy)}}
 // an incident's cost = how much better the night goes if that one card does no harm (a rush still brings its customers, served on time)
 function run(on,seed){const r=sim(on,seed,-1);r.frames.forEach(f=>f.ev=[]);
  r.ev.forEach(e=>{const a=sim(on,seed,e.id);e.cost=Math.max(0,a.profit-r.profit);r.frames.forEach((f,k)=>f.ev[e.id]=Math.max(0,a.frames[k].v-f.v))});return r}
@@ -343,24 +343,31 @@ $("skip").onclick=()=>{t=LEN;draw(LEN);finish()};
 
 // ---- results
 const hist=[],lbl=tb=>{const th=[...tb.closest("table").querySelectorAll("th")].map(x=>x.textContent);for(const r of tb.rows)[...r.cells].forEach((c,i)=>c.dataset.l=th[i]||"")};
-function insight(r){const fired=new Set(r.ev.map(e=>e.def)),idle=DEFS.filter(d=>on.has(d.k)&&!fired.has(d.k)),idleC=idle.reduce((s,d)=>s+d.c,0);
- const cost=e=>e.cost,un=r.ev.filter(e=>!e.cov).sort((a,b)=>cost(b)-cost(a)),big=un[0],cov=r.ev.filter(e=>e.cov);
- if(big&&cost(big)>r.dc&&r.dc>0)return`One uncovered incident, “${big.t}”, cost ${$$(cost(big))}: more than every defence you bought combined (${$$(r.dc)}). ${DEF[big.def].n} would have cost $${DEF[big.def].c}.`;
- if(big&&r.dc===0)return`With no defences at all, “${big.t}” alone cost ${$$(cost(big))}. ${DEF[big.def].n} costs $${DEF[big.def].c} a month.`;
+function insight(r){const fired=new Set(r.ev.map(e=>e.def)),
+ // two defences don't wait for a card: the extra oven bakes all night, and the line cap works whenever a line gets long
+ busy=DEFS.filter(d=>on.has(d.k)&&!fired.has(d.k)&&(d.k==="oven"||d.k==="cap"&&r.capped)),idle=DEFS.filter(d=>on.has(d.k)&&!fired.has(d.k)&&!busy.includes(d)),idleC=idle.reduce((s,d)=>s+d.c,0);
+ const cost=e=>e.cost,un=r.ev.filter(e=>!e.cov).sort((a,b)=>cost(b)-cost(a)),big=un[0],cov=r.ev.filter(e=>e.cov),top=r.ev.reduce((a,b)=>cost(b)>cost(a)?b:a);
+ // what this very night would have made with the missing defence on: some nights it doesn't pay
+ const P=x=>Math.round(x.rev)-x.dc-Math.round(x.loss),tip=e=>{const d=DEF[e.def],g=P(sim(new Set([...r.on,d.k]),r.seed,-1))-P(r);
+  return`${d.n} costs $${d.c} a month. `+(g<=0?"On this night it wouldn't have paid for itself.":`With it, tonight would have made ${$$(g)} more profit. `+(d.c>BUDGET-r.dc?"To fit it in the budget, switch something else off.":"Try the same seed with it switched on."))};
+ if(big&&cost(big)>r.dc&&r.dc>0)return`One uncovered incident, “${big.t}”, cost ${$$(cost(big))}: more than every defence you bought combined (${$$(r.dc)}). ${tip(big)}`;
+ if(big&&r.dc===0)return`With no defences at all, “${big.t}” alone cost ${$$(cost(big))}. ${tip(big)}`;
  if(idleC>=r.dc/2&&idleC>0)return`Your setup spent ${$$(idleC)} of its ${$$(r.dc)} on defences that never fired tonight (${idle.map(d=>d.n).join(", ")}). Insurance you didn't claim; try the same seed without them, then a new seed.`;
- if(big)return`“${big.t}” hurt most: ${$$(cost(big))}. ${DEF[big.def].n} costs $${DEF[big.def].c} a month. Try the same seed with it switched on.`;
- return`Every incident tonight met its defence. ${cov.length} defences fired and ${idle.length} sat idle (${$$(idleC)}). Can you keep the stars and spend less?`}
-function finish(){playing=false;cancelAnimationFrame(raf);const r=res;$("round").hidden=true;$("res").hidden=false;$("gtag").textContent="Step 3 of 3 · Results · seed "+r.seed;
+ if(big&&cost(top)<1)return`No incident cost you anything tonight, not even the ${un.length} you had no defence for. Can you keep the stars and spend less?`;
+ if(big&&cost(top)-cost(big)>=1)return`“${top.t}” hurt most: ${$$(cost(top))}, even with ${DEF[top.def].n} on. `+(cost(big)<1?"The incidents you had no defence for cost nothing.":`Of the incidents you had no defence for, “${big.t}” cost the most: ${$$(cost(big))}. ${tip(big)}`);
+ if(big)return`“${big.t}” hurt most: ${$$(cost(big))}. ${tip(big)}`;
+ return`Every incident tonight met its defence. ${cov.length} defences fired and ${idle.length} sat idle (${$$(idleC)}).${busy.length?` ${busy.map(d=>d.n).join(" and ")} had no card of ${busy.length>1?"their":"its"} own, but worked all the same.`:""} Can you keep the stars and spend less?`}
+function finish(){playing=false;cancelAnimationFrame(raf);const r=res,profit=Math.round(r.rev)-r.dc-Math.round(r.loss);$("round").hidden=true;$("res").hidden=false;$("gtag").textContent="Step 3 of 3 · Results · seed "+r.seed;
  $("stars").innerHTML="★".repeat(r.stars)+"<i>"+"★".repeat(3-r.stars)+"</i>";$("stars").setAttribute("aria-label",r.stars+" of 3 stars");$("rule").textContent="Stars: "+RULE+".";
  $("rt").textContent=r.stars===3?"Final whistle: a great night":r.stars===2?"Final whistle: a good night":"Final whistle: you survived";
- const st=$("rstats");st.replaceChildren();[["Happy customers",Math.round(100*r.happy)+"%",N(r.cust)+" customers"],["Profit",$$(r.profit),"for the month's game night"],["Average wait",fm(r.wait),"order to pizza"],["Sales",$$(r.rev),N(r.rev/PRICE)+" pizzas"],["Defences",$$(r.dc),r.on.length+" of 12, a month"],["Losses",$$(r.loss),"+ "+$$(r.miss*PRICE)+" missed sales"]]
+ const st=$("rstats");st.replaceChildren();[["Happy customers",Math.round(100*r.happy)+"%",N(r.cust)+" customers"],["Profit",$$(profit),"for the month's game night"],["Average wait",fm(r.wait),"order to pizza"],["Sales",$$(r.rev),N(r.rev/PRICE)+" pizzas"],["Defences",$$(r.dc),r.on.length+" of 12, a month"],["Losses",$$(r.loss),"+ "+$$(r.miss*PRICE)+" missed sales"]]
  .forEach(([a,b,c])=>{const d=H("div","stat",null,st);H("span",null,a,d);const s=H("strong",null,b,d);if(a==="Profit")s.style.color=r.profit<0?"var(--red)":"var(--acc)";H("small",null,c,d)});
- $("formula").innerHTML="";const fo=$("formula");fo.append("Tonight's sales "+$$(r.rev)+" − this month's defences "+$$(r.dc)+" − tonight's losses "+$$(r.loss)+" = ");H("b",r.profit<0?"neg":null,"profit "+$$(r.profit),fo);
+ $("formula").innerHTML="";const fo=$("formula");fo.append("Tonight's sales "+$$(r.rev)+" − this month's defences "+$$(r.dc)+" − tonight's losses "+$$(r.loss)+" = ");H("b",r.profit<0?"neg":null,"profit "+$$(profit),fo);
  $("insight").textContent=insight(r);
  $("pmt").textContent=r.ev.filter(e=>e.cov).length+" of "+r.ev.length+" incidents covered · seed "+r.seed;
  const tb=$("pmb");tb.replaceChildren();r.ev.forEach(e=>{const tr=H("tr",null,null,tb),d=DEF[e.def];H("td","n",e.t0.toFixed(1),tr);H("td",null,e.ic+" "+e.t,tr);H("td",e.cov?"y":"x",e.cov?"✓ "+d.n:"✗ Not covered",tr);H("td","n",$$(e.cost),tr);const td=H("td",null,null,tr),a=H("a",null,"Lesson "+d.l+": "+d.n,td);a.href=d.f+".html"});
 
- lbl(tb);hist.unshift([r.seed,r.on.length+" · "+$$(r.dc),Math.round(100*r.happy)+"%",$$(r.profit),"★".repeat(r.stars)]);$("hist").hidden=false;const hb=$("hb");hb.replaceChildren();hist.slice(0,8).forEach(row=>{const tr=H("tr",null,null,hb);row.forEach(v=>H("td","n",v,tr))});lbl(hb);
+ lbl(tb);hist.unshift([r.seed,r.on.length+" · "+$$(r.dc),Math.round(100*r.happy)+"%",$$(profit),"★".repeat(r.stars)]);$("hist").hidden=false;const hb=$("hb");hb.replaceChildren();hist.slice(0,8).forEach(row=>{const tr=H("tr",null,null,hb);row.forEach(v=>H("td","n",v,tr))});lbl(hb);
  $("game").scrollIntoView({block:"start",behavior:reduced?"auto":"smooth"})}
 function toSetup(newSeed){if(newSeed)setSeed(randSeed(),"A fresh random night.");else setSeed(seed,"Same night as before: change your defences and compare.");$("res").hidden=true;$("round").hidden=true;$("setup").hidden=false;$("gtag").textContent="Step 1 of 3 · Design your empire";paint();$("game").scrollIntoView({block:"start",behavior:reduced?"auto":"smooth"})}
 $("same").onclick=()=>toSetup(false);$("again").onclick=()=>toSetup(true);$("replay").onclick=()=>start();

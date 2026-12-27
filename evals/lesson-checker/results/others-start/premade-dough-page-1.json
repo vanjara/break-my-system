@@ -1,0 +1,100 @@
+{
+ "findings": [
+  {
+   "what": "Step 1's average wait goes blank, then 0 s",
+   "slip": null,
+   "true": true,
+   "why": "In 100 of 100 seeded runs with no fridge the average was “—” at some point between 5:00 and 14:00, because only served customers are averaged and all walk out at 90 s; the caption doesn't mention it."
+  },
+  {
+   "what": "Restart keeps steps 4-6 lit without their event",
+   "slip": null,
+   "true": true,
+   "why": "Restart only calls newSim(): the step stays highlighted with its Try line, but its incident is never fired again."
+  },
+  {
+   "what": "Highlighted step goes false when a control changes",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when a control changes, so “No fridge: every order sends a truck” stays lit with a fridge bought."
+  },
+  {
+   "what": "Stats show more duplicate trips than trips sent",
+   "slip": null,
+   "true": true,
+   "why": "Duplicates are counted when a trip is queued and trips when it leaves; at 10:00 with no fridge duplicates exceeded trips in 47 of 50 seeded runs."
+  },
+  {
+   "what": "6:00 postmortem counts more duplicates than trips",
+   "slip": "batch-report-invents-trays",
+   "true": true,
+   "why": "With no fridge the caption and postmortem of the 6:00 card still speak of trays going off together, and duplicates (counted when queued) can exceed trips (counted when sent)."
+  },
+  {
+   "what": "Power-cut postmortem contradicts itself",
+   "slip": null,
+   "true": false,
+   "why": "The root cause limits “every order was a miss” to the time “with the fridge empty” and then says the hit rate climbed back, and Impact says it includes the minute after, so the 30% hits don't contradict it."
+  },
+  {
+   "what": "Fridge with no power serves dough",
+   "slip": null,
+   "true": true,
+   "why": "The batch card fills every slot even while the power is off: in 20 seeded runs orders got 175 hits during the cut, under a caption saying the fridge is empty and every order is a miss."
+  },
+  {
+   "what": "6:00 card with no fridge talks of trays",
+   "slip": "batch-report-invents-trays",
+   "true": true,
+   "why": "With no fridge the caption and postmortem of the 6:00 card still speak of trays going off together, and duplicates (counted when queued) can exceed trips (counted when sent)."
+  },
+  {
+   "what": "Recipe card with no fridge says the fridge held old dough",
+   "slip": "recipe-report-invents-fridge",
+   "true": true,
+   "why": "With no fridge the recipe postmortem still says the fridge held the old dough and advises throwing out the old tray."
+  },
+  {
+   "what": "Caption credits LRU when random is chosen",
+   "slip": "random-called-lru",
+   "true": true,
+   "why": "With random eviction on, the caption still adds the fixed words “so LRU keeps it” as soon as Kimchi has a tray."
+  },
+  {
+   "what": "“Misses once” is often several misses",
+   "slip": null,
+   "true": true,
+   "why": "After clearing the tray, more than one Margherita missed in 79 of 95 seeded runs, because others arrive during the 10 s trip; the step and message promise one miss."
+  },
+  {
+   "what": "Changing “Dough keeps for” lines up all timers",
+   "slip": null,
+   "true": true,
+   "why": "The button cuts every tray to at most now plus the new time with no ±25%, so with Staggered expiry on all trays with more time left go off together."
+  },
+  {
+   "what": "Surprise me silent after Restart",
+   "slip": null,
+   "true": true,
+   "why": "Restart puts the clock back to 0:00 but keeps the old nextSurp time, so the lit button draws nothing until the old clock time is reached."
+  },
+  {
+   "what": "Incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden only by a 6.5 s timer; pressing another step doesn't remove it, so it covers a picture where nothing is wrong."
+  },
+  {
+   "what": "Morning dough goes off at the dinner rush",
+   "slip": null,
+   "true": true,
+   "why": "The fixed text has a morning cook stock trays at 6:00 that go off at 7:00 “just as the dinner rush starts”, which can't both be true."
+  },
+  {
+   "what": "CDN appears only in “In software”",
+   "slip": null,
+   "true": false,
+   "why": "The sentence is there and explains the term where it stands; adding one related term to the software card is a matter of taste, not an error."
+  }
+ ]
+}

@@ -1,0 +1,130 @@
+{
+ "findings": [
+  {
+   "what": "Postmortem after Down tells a slow-warehouse story",
+   "slip": "down-told-as-slow",
+   "true": true,
+   "why": "Moving the slider back step by step gave 'Down, then Crawl, then Slow, then Busy' and all 6 cooks stuck with 90 s deliveries."
+  },
+  {
+   "what": "60 s timeout: 'never all stuck' although all 6 were",
+   "slip": "long-timeout-never-stuck",
+   "true": true,
+   "why": "With the timeout at 60 s all 6 cooks were at the door at once, and the postmortem said they were never all stuck."
+  },
+  {
+   "what": "Mild Busy setting reported as all 6 cooks stuck and a cascading failure",
+   "slip": "busy-called-cascade",
+   "true": true,
+   "why": "After 3 minutes at Busy with 0 lost and at most 5 cooks at the door, it said all 6 ended up waiting: a cascading failure."
+  },
+  {
+   "what": "Postmortem credits fixes turned on after the trouble",
+   "slip": "late-fixes-credited",
+   "true": true,
+   "why": "Fixes turned on after step 2's crawl ended gave 'never all stuck' beside 19.4 cook-minutes at the door."
+  },
+  {
+   "what": "'The fridge is full' said when it is part used or empty",
+   "slip": "fridge-full-but-used",
+   "true": true,
+   "why": "With 11 and 15 of 20 left the caption said it was full, and the postmortem said 'full the whole time' beside 14 frozen-dough pizzas."
+  },
+  {
+   "what": "'Pizzas keep coming' beside 'the fridge is empty'",
+   "slip": null,
+   "true": true,
+   "why": "After 9 minutes Down with both fridges at 0, one caption said pizzas keep coming and that the fallback had run out."
+  },
+  {
+   "what": "Status badge never goes away",
+   "slip": null,
+   "true": true,
+   "why": "Back at Normal the badge was marked hidden but still drawn with 'Warehouse slow', and it is an empty pill on load."
+  },
+  {
+   "what": "Timeout shorter than the delivery loses pizzas while the caption says all is well",
+   "slip": null,
+   "true": true,
+   "why": "With a 5 s timeout at Normal, 28 orders were told sorry by 5:00 while the caption said there were trucks to spare and gave no reason."
+  },
+  {
+   "what": "Restart keeps step 6 highlighted without its stadium rush",
+   "slip": null,
+   "true": true,
+   "why": "After Restart step 6 was still highlighted, but no rush was running and the caption was the normal-evening one."
+  },
+  {
+   "what": "Highlighted step stays on after its setup is changed",
+   "slip": null,
+   "true": true,
+   "why": "The slider and fix buttons never touch the highlight, so step 1 'A normal evening' stays on with the warehouse down."
+  },
+  {
+   "what": "Surprise me goes silent after Restart",
+   "slip": null,
+   "true": true,
+   "why": "The button stayed on, but after a Restart no card came until 9:54, because it waits for a time on the old clock."
+  },
+  {
+   "what": "Old incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "Step 6 then step 1 left the Stadium rush card showing over the normal evening."
+  },
+  {
+   "what": "Step 6 opens with bulkheads on if they were on before",
+   "slip": null,
+   "true": true,
+   "why": "With Bulkheads on, step 6 started with 'the bulkhead holds', so the noisy neighbour it promises never shows."
+  },
+  {
+   "what": "Stadium caption blames A's trays after they are all delivered",
+   "slip": null,
+   "true": true,
+   "why": "In all 5 seeded runs the caption said 0 of 6 trucks were on A's road and B's cooks were stuck behind A's trays in the same breath."
+  },
+  {
+   "what": "Cook waits minutes at the door while the shop has spare trays",
+   "slip": null,
+   "true": true,
+   "why": "In step 6 a Shop A cook had waited 146 s with 29 spare trays, and 170 s with 12 under bulkheads."
+  },
+  {
+   "what": "'Trucks to spare' while orders wait for a truck",
+   "slip": null,
+   "true": true,
+   "why": "At Busy the caption said it in 21 of 180 readings while someone was waiting for a truck."
+  },
+  {
+   "what": "'Fridge was never restocked' card with no fridge bought",
+   "slip": null,
+   "true": true,
+   "why": "The card says the cooks open the fridge and find it empty while the picture says 'not bought' and the postmortem says there was no fridge at all."
+  },
+  {
+   "what": "Waits at the door are far longer than the slider's time",
+   "slip": null,
+   "true": true,
+   "why": "At Crawl, labelled 90 s 'from asking to dough at the door', a cook waited 170 s."
+  },
+  {
+   "what": "'Sorry' told 'at once' after a 60 s wait",
+   "slip": null,
+   "true": true,
+   "why": "With a 60 s timeout and no fridge the postmortem said 37 were told sorry 'at once' beside 40 cook-minutes at the door."
+  },
+  {
+   "what": "'In software' names tools and terms the lab doesn't show",
+   "slip": null,
+   "true": false,
+   "why": "The names are there but correct and explained in place, so where they belong is a matter of taste."
+  },
+  {
+   "what": "'Ovens → served' label runs out of its box",
+   "slip": null,
+   "true": true,
+   "why": "The label ends at x = 479 while the box ends at 468, in both shops."
+  }
+ ]
+}

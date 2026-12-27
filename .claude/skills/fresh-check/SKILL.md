@@ -27,7 +27,8 @@ Work in a temporary folder, never in the user's working copy.
 
 Use `git diff --stat origin/main...` to list the pages that changed. Test those,
 plus the hub and the pages they link to. Do not read commit messages, the PR
-description, comments or plans yet.
+description, comments or plans yet, and never open `evals/`: it lists known
+mistakes.
 
 ## 2. Know what done means
 
@@ -57,10 +58,22 @@ from the folder you are testing, and open them in whatever browser you have
 
 - Run every guided step at top speed until its promise should have come true.
   Did it?
-- Try to break it: change controls mid-run, press steps out of order, pause and
-  then change things, go to both ends of every slider, draw incidents on top of
-  each other, press everything twice.
+- Try to break it: change controls mid-run, pause and then change things, go to
+  both ends of every slider, draw incidents on top of each other, press
+  everything twice.
+- Jump around. Press each step straight after every other step (six steps is
+  thirty jumps; script them). After each jump the picture, the words and the
+  controls must all belong to the step you pressed. Do it once more after
+  changing every control.
+- At each step, use every control that can be pressed. Does it already do
+  something the story hasn't reached yet, or show something the story says is
+  gone?
 - Compare numbers that should agree: captions, stats, postmortem, cost.
+- Read every sentence on the page, one at a time, as someone who believes it:
+  title, "Try" line, caption, picture text, cards. Does the line next to it say
+  something else (another amount, another name, another outcome)? Is it still
+  true after what just happened in the picture? For advice, does it say when it
+  applies, or would following it everywhere cause the problem the page warns of?
 - Repeat the main path at 390 px wide, and once with only the keyboard.
 - Follow every link.
 
@@ -74,6 +87,10 @@ Load the page again and repeat each finding. If it doesn't come back, label it
 you could not confirm.
 
 Remove the worktree and stop the server.
+
+Before you report that two lines disagree, look for a third that explains it: the
+page's opening, small print, or a note next to the number. If the page already
+owns up to it, it is not a finding.
 
 ## 6. Report
 

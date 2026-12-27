@@ -1,0 +1,94 @@
+{
+ "findings": [
+  {
+   "what": "Sauce recipe change stops the dough room",
+   "slip": "wrong-room-stops",
+   "true": true,
+   "why": "Pressing the button in step 2 marked Dough “in a meeting” while Sauce kept working, under a caption saying only the sauce room pauses."
+  },
+  {
+   "what": "Time per pizza ignores late pizzas",
+   "slip": "average-skips-late-pizzas",
+   "true": true,
+   "why": "Pizzas later than 90 s are never added to the average: in step 3 it stayed at 68 s while refunds went from 0 to 28."
+  },
+  {
+   "what": "Sauce postmortem says nothing was lost, then losses arrive",
+   "slip": "report-before-late-pizzas",
+   "true": true,
+   "why": "The postmortem comes 25 s after the failure, before held pizzas are out: seeded runs showed 0 late at that moment and 1 to 3 refunds after it."
+  },
+  {
+   "what": "Garnish postmortem says “Nothing was lost” beside a loss",
+   "slip": null,
+   "true": true,
+   "why": "A pizza already in the garnish room is held for the whole 60 s and refunded (4 of 20 seeded start times), while the fixed text says pizzas skip it and nothing was lost."
+  },
+  {
+   "what": "Page promises fewer meetings when splitting gives more",
+   "slip": null,
+   "true": true,
+   "why": "The page's own formula gives 20 meetings in one kitchen and 26 after the split (8 stations, 16 people), so “Separate stations would cut that” is false there."
+  },
+  {
+   "what": "Surprise me silent after a reset",
+   "slip": null,
+   "true": true,
+   "why": "A layout, orders or Restart press starts a new clock but keeps the old nextSurp time, so the lit button waits until the old time is reached."
+  },
+  {
+   "what": "Changing the setup sends the clock back unexplained",
+   "slip": null,
+   "true": true,
+   "why": "These buttons start a new shop at 0:40, so the clock goes back and money lost is wiped, and nothing on the page says so."
+  },
+  {
+   "what": "Highlighted step stops being true",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when layout, stations or orders change, so step 1 stays lit over separate rooms."
+  },
+  {
+   "what": "Incident card stays after its incident was wiped",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden only by a 6.5 s timer; after a jump or a reset it still announced an incident that was no longer there."
+  },
+  {
+   "what": "Sauce change cuts step 6's meeting short",
+   "slip": null,
+   "true": true,
+   "why": "The new change overwrites the pause: Dough, Sauce and Cheese went back to work while the other five rooms were still in the meeting that needs everyone."
+  },
+  {
+   "what": "Hatches jam postmortem overstates the delay",
+   "slip": null,
+   "true": true,
+   "why": "In seeded runs with 6 stations pizzas gained 12 to 47 s, never the “about 60 s” each that the text claims, and with 4 stations most gained 12 to 25 s, not 36."
+  },
+  {
+   "what": "“About the same as one kitchen” wrong for a big team",
+   "slip": null,
+   "true": true,
+   "why": "With 40 people and 4 stations the formulas give 26 s split and 68 s in one kitchen, but the text always says about the same."
+  },
+  {
+   "what": "Tracking board mid-incident changes only the caption",
+   "slip": null,
+   "true": true,
+   "why": "After buying the board the caption said the rule is found fast, but 27 s into the incident it still ran, past the 15 s for a board, because its length was fixed at the start."
+  },
+  {
+   "what": "Second line costs twice the first kitchen",
+   "slip": null,
+   "true": false,
+   "why": "The figures are as reported, but the page labels all money illustrative and says the line includes extra dough, sauce and delivery; questioning the price is a matter of taste."
+  },
+  {
+   "what": "“In software” uses terms never shown",
+   "slip": null,
+   "true": false,
+   "why": "The terms are there and explained or related extras in the software card; where to put them is a matter of taste, not an error."
+  }
+ ]
+}

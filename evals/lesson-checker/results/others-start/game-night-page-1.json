@@ -1,0 +1,52 @@
+{
+ "findings": [
+  {
+   "what": "Extra oven listed as never fired",
+   "slip": "oven-never-fired",
+   "true": true,
+   "why": "The advice counts a defence as fired only if its own card was dealt; without the oven seed 396250 falls from $7,721 to $5,593 and seed 214 from 3 stars to 1."
+  },
+  {
+   "what": "Happy customers subtracts the same customer twice",
+   "slip": null,
+   "true": true,
+   "why": "Cold, burnt or double-charged pizzas are taken off the happy count even for customers who waited too long to be in it: seed 1230 falls from 162 happy at minute 5 to 9 at the end."
+  },
+  {
+   "what": "First tap on Kick off does nothing after typing a seed on a phone",
+   "slip": null,
+   "true": true,
+   "why": "At 390 px the shorter seed note moved the button up 27 px during the press; tap and mouse click at its middle both left the page on Step 1, while 1200 px worked."
+  },
+  {
+   "what": "Last live numbers and results don't match",
+   "slip": null,
+   "true": true,
+   "why": "Pizzas still in line are added to sales at the whistle, so seed 48501 jumps from $7,774 to $10,468 with no word on the page about it."
+  },
+  {
+   "what": "Pausing doesn't keep the incident card on screen",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden by a 3.8 s real-time timer that Pause doesn't stop, and its explanation isn't repeated in the feed."
+  },
+  {
+   "what": "Halftime says 24 orders, shops show 25",
+   "slip": null,
+   "true": true,
+   "why": "The rush is 7 × 3.5 = 24.5, so shops round to 25 and the total to 147 while the card says 24."
+  },
+  {
+   "what": "Profit sum sometimes $1 off",
+   "slip": null,
+   "true": true,
+   "why": "Each part is rounded on its own, so the printed sum is wrong by $1, as in $9,985 − $1,800 − $839 = $7,347."
+  },
+  {
+   "what": "“Every lesson so far” is not true",
+   "slip": null,
+   "true": true,
+   "why": "The opening line says every lesson so far, but the twelve incidents and defences link only to lessons 1, 4 to 13 and 15."
+  }
+ ]
+}

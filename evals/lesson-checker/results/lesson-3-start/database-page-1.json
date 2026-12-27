@@ -1,0 +1,70 @@
+{
+ "findings": [
+  {
+   "what": "Step 1 takes the newest ticket, not the oldest",
+   "slip": "oldest",
+   "true": true,
+   "why": "Played step 1: the rail runs #1025 to #1029 and #1029 moves to the cook while the words say the oldest goes."
+  },
+  {
+   "what": "Saved orders are not in the order they were saved",
+   "slip": "saved-in-order",
+   "true": true,
+   "why": "The heading and caption say 'in the order they were saved', but the picture starts #1021, #1022, #1002 and ends with #1001."
+  },
+  {
+   "what": "Phone: step 2's ticket lands off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: the view is 316 px wide and stays at the left, while #1027 leaves it and lands past 740 px beside the oven, and the questions line is cut off."
+  },
+  {
+   "what": "Phone: step 3's printout travels off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: the printout starts at the right edge of the 316 px view, stops at 427-465 px and fades there, with both cooks out of view."
+  },
+  {
+   "what": "Highlighted step stays on when controls make it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Played it: step 4 stays pressed after Build index and an index lookup, and step 5 stays pressed after Remove index and a full scan."
+  },
+  {
+   "what": "Step 4 says #1027 but finds the picked order (part d of the highlighted-step finding)",
+   "slip": "wrong-order",
+   "true": true,
+   "why": "Picked #1005 then pressed steps 4 and 5: both found #1005 although the steps say #1027."
+  },
+  {
+   "what": "Index picture's description says page 4, picture says page 6",
+   "slip": "picture-label",
+   "true": true,
+   "why": "The aria-label says 'straight to page 4' while the drawing and text say 1027 is on page 6."
+  },
+  {
+   "what": "Keyboard focus is lost after pressing a control",
+   "slip": null,
+   "true": true,
+   "why": "Pressed Enter on Find and on step 4: the button is disabled during the run and focus is on the page body afterwards."
+  },
+  {
+   "what": "Swipe hint disappears before the learner swipes",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: the page's own scrolling in step 1 fires the one-time scroll listener and removes the hint."
+  },
+  {
+   "what": "Slider and lab differ for the same 30 orders",
+   "slip": null,
+   "true": false,
+   "why": "The slider does show 1 and 2 pages against the lab's 6 and 2, but the small print beside it says it assumes about 100 orders per page and real numbers vary, so it is an admitted simplification."
+  },
+  {
+   "what": "Counter calls index entries 'orders', and counts of one read wrongly",
+   "slip": null,
+   "true": true,
+   "why": "After step 5 the counter says 'Orders checked 3' while the caption says 3 numbers in the sorted list were checked and only one order was read."
+  }
+ ]
+}

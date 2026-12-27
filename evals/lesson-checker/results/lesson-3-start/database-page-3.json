@@ -1,0 +1,70 @@
+{
+ "findings": [
+  {
+   "what": "Step 1 takes the newest ticket, not the oldest",
+   "slip": "oldest",
+   "true": true,
+   "why": "Played step 1: the rail runs #1025 to #1029 and #1029 moves to the cook while the words say the oldest goes."
+  },
+  {
+   "what": "Saved orders are not in the order they were saved",
+   "slip": "saved-in-order",
+   "true": true,
+   "why": "The heading and caption say 'in the order they were saved', but the picture starts #1021, #1022, #1002 and ends with #1001."
+  },
+  {
+   "what": "Phone: steps 2 and 3 play their key moment off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: #1027 lands past 740 px and the printout ends at 427-465 px, both outside the 316 px view."
+  },
+  {
+   "what": "Highlighted step stays on when controls make it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Played it: step 4 stays pressed after Build index and an index lookup, and step 5 stays pressed after Remove index and a full scan."
+  },
+  {
+   "what": "Remove index changes the caption over the ticket rail",
+   "slip": null,
+   "true": true,
+   "why": "Played index built, step 1, Remove index: the caption says 'Index removed' while the picture is still the ticket rail."
+  },
+  {
+   "what": "Index picture's description says page 4, picture says page 6",
+   "slip": "picture-label",
+   "true": true,
+   "why": "The aria-label says 'straight to page 4' while the drawing and text say 1027 is on page 6."
+  },
+  {
+   "what": "Steps 4 and 5 search for the picked order, not #1027",
+   "slip": "wrong-order",
+   "true": true,
+   "why": "Picked #1005 then pressed steps 4 and 5: both found #1005 although the steps say #1027."
+  },
+  {
+   "what": "Counter shows the last search while the index is built",
+   "slip": null,
+   "true": true,
+   "why": "Played step 4 then Build index: 'Orders checked 29 · Pages read 6' stays up during the build and beside 'Index built'."
+  },
+  {
+   "what": "Slider and lab differ for the same 30 orders",
+   "slip": null,
+   "true": false,
+   "why": "The slider does show 1 and 2 pages against the lab's 6 and 2, but the small print beside it says it assumes about 100 orders per page and real numbers vary, so it is an admitted simplification."
+  },
+  {
+   "what": "Singular counts read wrong",
+   "slip": null,
+   "true": true,
+   "why": "Played it: '1 orders on 1 pages' for #1021, '1 numbers' for #1015 with the index, and '1 pages' on the slider."
+  },
+  {
+   "what": "Reduced motion: steps 1 and 3 show nothing happening",
+   "slip": null,
+   "true": true,
+   "why": "With reduced motion step 1 ends with the rail unchanged and step 3's printout was visible for about 10 ms, though the words say to watch and follow them."
+  }
+ ]
+}

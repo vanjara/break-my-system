@@ -1,0 +1,88 @@
+{
+ "findings": [
+  {
+   "what": "Fridge with no power keeps dough and serves hits",
+   "slip": null,
+   "true": true,
+   "why": "The batch card fills every slot even while the power is off: in 20 seeded runs orders got 175 hits during the cut, under a caption saying the fridge is empty and every order is a miss."
+  },
+  {
+   "what": "6:00 card with no fridge talks of trays and impossible trip counts",
+   "slip": "batch-report-invents-trays",
+   "true": true,
+   "why": "With no fridge the caption and postmortem of the 6:00 card still speak of trays going off together, and duplicates (counted when queued) can exceed trips (counted when sent)."
+  },
+  {
+   "what": "Recipe card with no fridge says the fridge held old dough",
+   "slip": "recipe-report-invents-fridge",
+   "true": true,
+   "why": "With no fridge the recipe postmortem still says the fridge held the old dough and advises throwing out the old tray."
+  },
+  {
+   "what": "Step 6: not all timers hit zero together",
+   "slip": null,
+   "true": true,
+   "why": "In 200 seeded runs all five stocked trays were left to go off together in only 37, because rare orders push some out first, while the text says all go together."
+  },
+  {
+   "what": "Restart keeps the incident step lit without its incident",
+   "slip": null,
+   "true": true,
+   "why": "Restart only calls newSim(): the step stays highlighted with its Try line, but its incident is never fired again."
+  },
+  {
+   "what": "Highlighted step stays lit after a control makes it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when a control changes, so “No fridge: every order sends a truck” stays lit with a fridge bought."
+  },
+  {
+   "what": "No fridge plus one cook fetching: caption false",
+   "slip": "every-order-sends-truck",
+   "true": true,
+   "why": "With one cook fetching and no fridge, the caption's fixed text still says every order sends a truck and the queue keeps growing, though orders share trucks."
+  },
+  {
+   "what": "Step 1's average wait goes blank",
+   "slip": null,
+   "true": true,
+   "why": "In 100 of 100 seeded runs with no fridge the average was “—” at some point between 5:00 and 14:00, because only served customers are averaged and all walk out at 90 s; the caption doesn't mention it."
+  },
+  {
+   "what": "Surprise me stays lit but silent after Restart",
+   "slip": null,
+   "true": true,
+   "why": "Restart puts the clock back to 0:00 but keeps the old nextSurp time, so the lit button draws nothing until the old clock time is reached."
+  },
+  {
+   "what": "Incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden only by a 6.5 s timer; pressing another step doesn't remove it, so it covers a picture where nothing is wrong."
+  },
+  {
+   "what": "Kimchi caption credits LRU with random chosen",
+   "slip": "random-called-lru",
+   "true": true,
+   "why": "With random eviction on, the caption still adds the fixed words “so LRU keeps it” as soon as Kimchi has a tray."
+  },
+  {
+   "what": "Last-minute stat shows an all-time duplicate count",
+   "slip": null,
+   "true": true,
+   "why": "Under “Warehouse trips (last minute)” the small line shows st.dup, a total since the start, without saying so, so it can read 286 duplicates beside 18 trips."
+  },
+  {
+   "what": "Stampede example mixes morning and dinner",
+   "slip": null,
+   "true": true,
+   "why": "The fixed text has a morning cook stock trays at 6:00 that go off at 7:00 “just as the dinner rush starts”, which can't both be true."
+  },
+  {
+   "what": "CDN appears only in “In software”",
+   "slip": null,
+   "true": false,
+   "why": "The sentence is there and explains the term where it stands; adding one related term to the software card is a matter of taste, not an error."
+  }
+ ]
+}

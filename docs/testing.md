@@ -93,6 +93,9 @@ Known and still open, so not a new finding: ingredient, voucher and walk-out
 numbers differ between lessons; picture text is 5.2–6.8 px at 390 px in lessons
 11–14.
 
+How well `/fresh-check` finds known mistakes, and how to test a change to it:
+`evals/lesson-checker/README.md`.
+
 ## Review method
 
 This lightweight workflow applies the useful parts of [Whitemon's harness,

@@ -119,12 +119,12 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
   <div><b>Page</b><span>Orders are saved a page at a time, like pages of an order book. Reading means reading whole pages.</span></div>
   <div><b>Scan</b><span>Reading every page until you find what you need. Fine for 30 orders, painful for 30 million.</span></div>
   <div><b>Index</b><span>A separate sorted list of order numbers, each pointing to its page, like the index at the back of a book.</span></div>
-  <div><b>The catch</b><span>Every index takes space and must be updated on every new order, so saving gets slower. Index what you search by.</span></div>
+  <div><b>The catch</b><span>Every index takes space and must be updated on every new order, so saving gets slower. Index what you search by often; a rare search can do without.</span></div>
 </section>
 <section class="learn">
   <div class="card"><div class="tag">In the shop</div><p>A paper ticket is the only copy of an order: lose it and the order is gone. So the till saves every order once, prints the kitchen's ticket from it, and lets the cooks, the phone, the website and the owner all read the same record. A sorted list of order numbers finds #1027 at once.</p></div>
   <div class="card"><div class="tag">In software</div><p>Apps keep orders, users and payments in a <b>database</b> such as Postgres or MySQL, which saves each change to disk so it survives a crash. A slow lookup is very often a missing <b>index</b>.</p><p style="margin-top:8px;color:var(--mute);font-size:13px"><b>Going further:</b> real databases store each index as a <b>B-tree</b>, a sorted list split into a short tree of pages, so even a billion rows take only a few page reads.</p></div>
-  <div class="card"><div class="tag">Remember</div><p>Paper is one fragile copy; a database is one saved, shared copy. Index what you search by: finding gets fast, saving gets a little slower.</p></div>
+  <div class="card"><div class="tag">Remember</div><p>Paper is one fragile copy; a database is one saved, shared copy. Index what you search by often: finding gets fast, saving gets a little slower.</p></div>
 </section>
 <nav class="pn"><a href="queues.html">← Lesson 2: Queues</a><a href="saying-no.html">Next: Saying no →</a></nav>
 </main>
@@ -160,7 +160,8 @@ function ticket(parent,x,y,label,sub){const g=S("g",{transform:`translate(${x},$
 const rail=S("g",{},A);
 S("text",{x:60,y:60,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},rail,"The ticket rail: paper tickets, one per order");
 S("line",{x1:60,y1:110,x2:640,y2:110,stroke:"#94a3b8","stroke-width":"4","stroke-linecap":"round"},rail);
-const T=[1025,1026,1027,1028,1029].map((n,i)=>({n,g:ticket(rail,120+i*110,114,"#"+n,pizza(n)),x:120+i*110}));
+// new tickets go on at the left, so the oldest is at the right, next to the cook
+const T=[1029,1028,1027,1026,1025].map((n,i)=>({n,g:ticket(rail,120+i*110,114,"#"+n,pizza(n)),x:120+i*110}));
 const cookBox=S("g",{},rail);S("rect",{x:690,y:84,width:120,height:96,rx:14,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},cookBox);
 S("text",{x:750,y:132,"text-anchor":"middle","font-size":"30"},cookBox,"👩‍🍳");S("text",{x:750,y:164,"text-anchor":"middle","font-size":"12",fill:"#8b9ab3"},cookBox,"cook");
 const ovenBox=S("g",{},rail);S("rect",{x:840,y:84,width:120,height:96,rx:14,fill:"#182131",stroke:"#9a5a22","stroke-width":"1.5"},ovenBox);
@@ -172,7 +173,7 @@ S("text",{x:60,y:330,"font-size":"15",fill:"#cbd5e1"},lostNote,"The paper ticket
 S("text",{x:60,y:354,"font-size":"15",fill:"#cbd5e1"},lostNote,"Nobody knows the order exists: no pizza, an angry caller.");
 const askNote=S("g",{opacity:"0"},rail);
 S("text",{x:60,y:420,"font-size":"15",fill:"#fbbf24"},askNote,"📞 Caller: “Where's my order #1027?”  Cook 2: “Which rail?”  Owner: “How many sold today?”");
-S("text",{x:60,y:446,"font-size":"15",fill:"#cbd5e1"},askNote,"With paper, every question means walking to the rail and reading tickets.");
+S("text",{x:60,y:446,"font-size":"15",fill:"#cbd5e1"},askNote,"With paper, every answer means walking to the rail and reading tickets, and #1027 isn't there.");
 // till scene
 const till=S("g",{opacity:"0"},A);
 S("text",{x:60,y:60,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},till,"The till saves each order once; everyone reads the same record");
@@ -192,7 +193,7 @@ async function stepRail(){show("A");await railReset();focusX(580);
   const t=T[4];await tween(900,p=>t.g.setAttribute("transform",`translate(${t.x+(700-t.x+50)*p},${114-20*Math.sin(p*Math.PI)})`));
   t.g.setAttribute("opacity","0");await sleep(300);t.g.setAttribute("transform",`translate(${t.x},114)`);await tween(400,p=>t.g.setAttribute("opacity",p))}
 async function stepLost(){show("A");await railReset();focusX(0);
-  say("A draught, a busy rush: #1027 slips off the rail and falls behind the oven. It was the only copy, so the order is simply gone. Then the questions start, and each one means reading paper.");
+  say("A draught, a busy rush: #1027 slips off the rail and falls behind the oven. It was the only copy, so the order is simply gone. Then the questions start. The cooks can read every ticket on the rail and still not find #1027.");
   const t=T[2];t.g.querySelector("rect").setAttribute("fill","#fecaca");await sleep(300);
   await tween(1300,p=>t.g.setAttribute("transform",`translate(${t.x+(929-t.x)*p},${114+206*p*p}) rotate(${p*70})`));
   t.g.setAttribute("opacity","0");t.g.querySelector("rect").setAttribute("fill","#f1f5f9");
@@ -202,7 +203,7 @@ async function stepTill(){show("A");rail.setAttribute("opacity","0");till.setAtt
   print.setAttribute("opacity","1");await tween(1000,p=>print.setAttribute("transform",`translate(${650+170*p},${260-150*p}) scale(${.8-.2*p})`));await sleep(400);await tween(300,p=>print.setAttribute("opacity",1-p))}
 
 // ================= scene B: saved orders in pages, and an index =================
-S("text",{x:10,y:22,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},B,"The till's saved orders, page by page, in the order they were saved");
+S("text",{x:10,y:22,"font-size":"14","font-weight":"600",fill:"#8b9ab3"},B,"The till's saved orders, page by page, each saved wherever there was room");
 const pages=[],rows={};
 for(let p=0;p<6;p++){const x=10+p*165,y=34;const g=S("g",{},B);
   const box=S("rect",{x,y,width:155,height:170,rx:12,fill:"#121926",stroke:"#263247","stroke-width":"1.5",style:"transition:stroke .2s"},g);
@@ -228,7 +229,7 @@ function resetMarks(){Object.values(rows).forEach(r=>r.rect.setAttribute("fill",
   ixBox.setAttribute("stroke","#263247");Object.values(chips).forEach(c=>{c.r.setAttribute("stroke","#263247");c.r.setAttribute("fill","#182131")});ixNote.textContent="";fx.replaceChildren()}
 const count=(r,p)=>$("counter").textContent="Orders checked "+r+" · Pages read "+p;
 function lock(b){busy=b;["find","idx","pick"].forEach(id=>$(id).disabled=b);document.querySelectorAll(".step").forEach(x=>x.disabled=b)}
-async function scan(n){show("B");focusX(250);resetMarks();count(0,0);say(`A caller asks for #${n}. With no index, the till starts at page 1 and checks every saved order in the order it was saved…`);
+async function scan(n){show("B");focusX(250);resetMarks();count(0,0);say(`A caller asks for #${n}. With no index, the till starts at page 1 and checks the saved orders one by one…`);
   let checked=0,read=new Set();
   for(let i=0;i<N;i++){const m=STORE[i],r=rows[m];if(!read.has(r.page)){read.add(r.page);pages[r.page].setAttribute("stroke","#fbbf24");focusX(r.x+70)}
     checked++;count(checked,read.size);
@@ -259,11 +260,11 @@ ORD.forEach(n=>{const o=H("option",null,"#"+n,$("pick"));o.value=n});$("pick").v
 // ---- steps
 const STEPS=[
  {t:"The ticket rail",d:"One cook, paper tickets, as in lesson 1.",try:"Watch the oldest ticket go to the cook. For one cook at one rail, paper is enough.",go:stepRail},
- {t:"A ticket goes missing",d:"#1027 slips off the rail.",try:"Watch where it lands, then read the questions the shop now can't answer quickly.",go:stepLost},
+ {t:"A ticket goes missing",d:"#1027 slips off the rail.",try:"Watch where it lands, then read the questions the shop now can't answer.",go:stepLost},
  {t:"Save it once, share it",d:"The till saves every order; the ticket is a printout.",try:"Follow the printout to the kitchen. Everyone reads the same saved record: that's the database.",go:stepTill},
- {t:"“Where's my order?”",d:"Find #1027 among the saved orders.",try:"Watch the till read page after page. Pick other orders with Find.",go:async()=>{if(indexed)unbuild();await scan(+$("pick").value)}},
- {t:"A sorted list",d:"Build an index, then find #1027 again.",try:"Watch it halve the sorted list, then read just one page of orders.",go:async()=>{if(!indexed)await build();await seek(+$("pick").value)}},
- {t:"A month of orders",d:"What if the shop had millions of orders?",try:"Drag the slider below the picture.",go:async()=>{say("A real shop saves thousands of orders a month. Drag the slider below: without an index the reading grows with every order; with one it barely changes.");$("size").focus();$("size").scrollIntoView({behavior:reduced?"auto":"smooth",block:"center"})}}
+ {t:"“Where's my order?”",d:"Find #1027 among the saved orders.",try:"Watch the till read page after page. Pick other orders with Find.",go:async()=>{if(indexed)unbuild();$("pick").value=1027;await scan(1027)}},
+ {t:"A sorted list",d:"Build an index, then find #1027 again.",try:"Watch it halve the sorted list, then read just one page of orders.",go:async()=>{$("pick").value=1027;if(!indexed)await build();await seek(1027)}},
+ {t:"Millions of orders",d:"What if the shop grew that big?",try:"Drag the slider below the picture.",go:async()=>{show("B");say("A real shop saves thousands of orders a month, and a big chain saves millions. Drag the slider below: without an index the reading grows with every order; with one it barely changes.");$("size").focus();$("size").scrollIntoView({behavior:reduced?"auto":"smooth",block:"center"})}}
 ];
 STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
   b.onclick=async()=>{if(busy)return;document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));lock(true);await s.go();lock(false)}});

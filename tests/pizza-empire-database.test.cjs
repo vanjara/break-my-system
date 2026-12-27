@@ -8,6 +8,9 @@ const vm = require('node:vm');
 //   Until the till saves orders, paper is the only record. So once ticket #1027 is
 //   lost in step 2, the order is gone: the picture doesn't show it and nothing can
 //   find it. From step 4 on, the saved orders are there to search.
+//   Without an index, finding #1027 means checking the orders one by one. With one,
+//   it is quick, but each index adds work to every new order, so index only what
+//   the shop searches by often.
 // Runs the shipped inline script with a minimal DOM double and a fake clock. It can't
 // see layout (such as a ticket poking out from behind the oven): check that in a browser.
 const html = fs.readFileSync(path.join(__dirname, '../docs/pizza-empire/database.html'), 'utf8');
@@ -91,12 +94,22 @@ function openLesson() {
   const usable = id => visible(el(id)) && !el(id).disabled;
   return {
     usable,
+    stepWords: n => all(el('steps')).filter(e => e.className === 'step')[n - 1].textContent,
     caption: () => el('caption').textContent,
     // Resolves once the step has played to its end.
     step: n => all(el('steps')).filter(e => e.className === 'step')[n - 1].onclick(),
     // Order labels in the picture: tickets, saved orders and index entries, not sentences.
     pictureShows: n => all(el('db')).some(e => e.tag === 'text' && [`#${n}`, `${n}`].includes(e.textContent) && visible(e)),
     pictureSays: words => all(el('db')).some(e => e.tag === 'text' && e.textContent.includes(words) && visible(e)),
+    // Where a ticket on the rail is, or null once it is off the picture.
+    ticket(n) {
+      const label = all(el('db')).find(e => e.tag === 'text' && e.textContent === `#${n}` && visible(e));
+      if (!label) return null;
+      const [, x, y] = label.parentElement.getAttribute('transform').match(/translate\(([-\d.]+),([-\d.]+)\)/);
+      return { x: Number(x), y: Number(y) };
+    },
+    pick: n => { el('pick').value = String(n); },
+    find: () => el('find').onclick(),
     // A reader looks for the order in every way the page offers right now.
     async lookFor(n) {
       if (!usable('pick') || !usable('find')) return 'no way to look';
@@ -157,4 +170,93 @@ test('the search buttons wait while a step is still playing', async () => {
     await playing;
   }
   assert.ok(shop.usable('find'), 'ready once step 4 ends');
+});
+
+// Defect: the cook took #1029, the newest ticket, while the words said the oldest.
+test('in step 1 the cook takes the oldest ticket, from the right', async () => {
+  const shop = openLesson();
+  const rail = [1025, 1026, 1027, 1028, 1029];
+  const start = new Map(rail.map(n => [n, shop.ticket(n)]));
+  const taken = new Set();
+  let playing = true;
+  const step = shop.step(1).then(() => { playing = false; });
+  while (playing) {
+    for (const n of rail) if (shop.ticket(n)?.x !== start.get(n).x) taken.add(n);
+    await new Promise(setImmediate);
+  }
+  await step;
+  assert.match(shop.caption(), /takes the oldest from the right/);
+  assert.deepEqual([...taken], [Math.min(...rail)], 'only the lowest number, the oldest order, is taken');
+  assert.equal(start.get(1025).x, Math.max(...rail.map(n => start.get(n).x)), 'it hangs at the right end');
+});
+
+// Defect: step 2 said the shop "can't answer quickly" and that reading paper answers
+// every question, but the lost order is on no paper at all.
+test('step 2 says that no amount of reading finds the lost order', async () => {
+  const shop = openLesson();
+  await shop.step(2);
+  assert.doesNotMatch(html, /can't answer quickly/);
+  assert.doesNotMatch(shop.caption(), /each one means reading paper/);
+  assert.match(shop.caption(), /read every ticket on the rail and still not find #1027/);
+  assert.ok(shop.pictureSays("#1027 isn't there"));
+});
+
+// Defect: steps 4 and 5 say #1027 but searched for whichever order was picked last.
+test('steps 4 and 5 look for #1027 whatever the reader picked before', async () => {
+  const shop = openLesson();
+  for (const n of [4, 5, 4]) {
+    await shop.step(n);
+    assert.match(shop.caption(), /^Found #1027 /, `step ${n}`);
+    shop.pick(1003);
+    await shop.find();
+    assert.match(shop.caption(), /^Found #1003 /, `Find still follows the picker in step ${n}`);
+  }
+});
+
+// Defect: going from steps 1-3 straight to step 6 left the paper tickets (after step 2,
+// the lost one) under words about a shop with saved orders.
+for (const route of [[6], [1, 6], [2, 6], [3, 6], [5, 2, 6]]) {
+  test(`step 6 shows the saved orders (steps ${route.join(' → ')})`, async () => {
+    const shop = openLesson();
+    for (const n of route) await shop.step(n);
+    assert.equal(shop.pictureSays('slipped off the rail'), false);
+    assert.equal(shop.pictureSays('The ticket rail'), false);
+    assert.ok(shop.pictureSays("The till's saved orders"));
+    assert.ok(shop.pictureShows(1027));
+    assert.match(await shop.lookFor(1027), /^Found #1027 /);
+  });
+}
+
+// Defect: step 6 was called "A month of orders" and asked about millions of orders,
+// while its caption said that a month is thousands.
+test('step 6 is about millions of orders everywhere it is described', async () => {
+  const shop = openLesson();
+  await shop.step(6);
+  assert.match(shop.stepWords(6), /Millions of orders/);
+  assert.doesNotMatch(shop.stepWords(6), /month/);
+  assert.match(shop.caption(), /thousands of orders a month.*millions/);
+});
+
+// Defect: the page said the orders are listed "in the order they were saved", but page 1
+// starts with #1021. If that were true they would already be sorted by number.
+test('the saved orders are not said to be in the order they were saved', async () => {
+  const shop = openLesson();
+  const step = shop.step(4);
+  const said = new Set();
+  let playing = true;
+  step.then(() => { playing = false; });
+  while (playing) { said.add(shop.caption()); await new Promise(setImmediate); }
+  await step;
+  assert.ok([...said].some(s => /checks the saved orders one by one/.test(s)), [...said].join('\n'));
+  for (const s of said) assert.doesNotMatch(s, /in the order (it was|they were) saved/);
+  assert.equal(shop.pictureSays('in the order they were saved'), false);
+  assert.ok(shop.pictureSays('wherever there was room'));
+});
+
+// Defect: "Index what you search by" would index every search, rare ones too.
+test('the advice is to index only the common searches', () => {
+  const advice = [...html.matchAll(/Index what you search by( often)?/g)];
+  assert.equal(advice.length, 2);
+  for (const [words, often] of advice) assert.ok(often, words);
+  assert.match(html, /a rare search can do without/);
 });

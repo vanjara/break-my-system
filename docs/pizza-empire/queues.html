@@ -170,15 +170,15 @@ function charts(){
   const exp=wq(r);
   const night=typical?" This is a typical night, chosen because its average stays near that. A random night can land far above or below it.":" This night is pure luck, so its own average can land far above or below that.";
   $("caption").textContent=held?"Take a guess above, and the shop opens.":!random?`Orders arrive exactly every ${Math.round(60/(4*r))} seconds and each bake takes 15, so the oven is always free when the next one comes. Nobody waits, even at ${busy}% busy.`:
-   busy>=85?`At ${busy}% busy the oven almost never gets a break, so every clump of orders stacks on top of the last. Expect an average wait around ${fmtS(exp)}, with some customers waiting far longer.${night}`:
+   busy>=85?`At ${busy}% busy the oven almost never gets a break, so every clump of orders stacks on top of the last. Expect an average wait around ${fmtS(exp)}, with the unluckiest waiting longer still.${night}`:
    busy<=55?`At ${busy}% busy the oven is often idle, so a clump of orders clears quickly. Average wait is only about ${fmtS(exp)}. Idle time is the price of short waits.${night}`:
    `Same average load as clockwork customers, but sometimes three orders arrive close together and form a line. Expect around ${fmtS(exp)} average wait at ${busy}% busy.${night}`}
 function syncSteps(){const i=STEPS.findIndex(s=>s.s.b===busy&&s.s.r===random);document.querySelectorAll(".step").forEach((x,k)=>x.setAttribute("aria-pressed",k===i));$("own").hidden=i>=0}
   function setMode(r){random=r;$("rand").setAttribute("aria-pressed",r);$("even").setAttribute("aria-pressed",!r);$("nights").hidden=!r;$("typical").setAttribute("aria-pressed",typical);$("luck").setAttribute("aria-pressed",!typical);openNight();if(document.querySelector(".step"))syncSteps();charts()}
-// Guess first: a step with an "ask" waits, with its answer held back, until the reader guesses,
-// skips, presses Play or changes something. Nothing is scored or saved.
+// Guess first: a step with an "ask" waits, with its answer held back and Play put away, until
+// the reader guesses, skips or changes something. Nothing is scored or saved.
 let asking=null;const guessed=new Set();
-function setPlaying(p){playing=p;$("play").textContent=p?"❚❚ Pause":"▶ Play"}
+function setPlaying(p){playing=p;$("play").textContent=p?"❚❚ Pause":"▶ Play";$("play").hidden=asking!=null}
 function guessBox(words,picks){$("gq").textContent=words;$("guess").classList.toggle("on",!!words);$("picks").replaceChildren();picks.forEach(([t,k])=>{const b=H("button",k==null?"skip":null,t,$("picks"));b.onclick=()=>answer(k)})}
 function openStep(i){const g=STEPS[i].ask;asking=g&&!guessed.has(i)?i:null;setPlaying(asking==null);
   if(asking==null)return guessBox("",[]);
@@ -187,11 +187,11 @@ function openStep(i){const g=STEPS[i].ask;asking=g&&!guessed.has(i)?i:null;setPl
 function answer(k){const g=STEPS[asking].ask;guessed.add(asking);asking=null;
   guessBox(k==null?g.say[0].toUpperCase()+g.say.slice(1):`You guessed “${g.a[k]}”${k===g.right?", and the shop agrees":". The shop says otherwise"}: ${g.say}`,[]);
   setPlaying(true);$("guess").focus({preventScroll:true});svg.parentElement.scrollIntoView({block:"nearest"});charts()}
-function dropGuess(){if(asking!=null)setPlaying(true);asking=null;guessBox("",[])}
+function dropGuess(){if(asking!=null){asking=null;setPlaying(true)}guessBox("",[])}
 function own(r,typ){dropGuess();typical=typ;setMode(r)}
 $("even").onclick=()=>own(false,true);$("rand").onclick=()=>own(true,true);$("typical").onclick=()=>own(true,true);$("luck").onclick=()=>own(true,false);
 $("busy").oninput=e=>{busy=+e.target.value;$("bv").textContent=busy+"%";own(random,typical)};
-$("play").onclick=()=>asking!=null?answer(null):setPlaying(!playing);
+$("play").onclick=()=>setPlaying(!playing);
 document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
   b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));busy=s.s.b;$("busy").value=busy;$("bv").textContent=busy+"%";typical=true;openStep(i);setMode(s.s.r)}});

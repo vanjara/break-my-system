@@ -179,8 +179,9 @@ function explain(){
   const waiting=queue.length+ovenQ.length,spare=max-d;
   const pile=neck==="ovens"?"in front of the ovens":neck==="cooks"?"at the ticket rail":"in front of both";
   const neckName=neck==="both"?"cooks and ovens":neck;
+  const tried=neck==="ovens"?cfg.c>1:neck==="cooks"?cfg.o>1:true; // say so once the reader has tried it
   let txt;
-  if(d>max)txt=`Orders arrive at ${d} a minute, but the ${neckName} can only finish ${max}. The pile ${pile} grows by about ${d-max} every minute, so every new customer waits longer than the last. More ${neck==="ovens"?"cooks":neck==="cooks"?"ovens":"of one kind"} alone won't help.`;
+  if(d>max)txt=`Orders arrive at ${d} a minute, but the ${neckName} can only finish ${max}. The pile ${pile} grows by about ${d-max} every minute, so every new customer waits longer than the last.${tried?` More ${neck==="ovens"?"cooks":neck==="cooks"?"ovens":"of one kind"} alone won't help.`:""}`;
   else if(d===max)txt=`Exactly at capacity: ${d} arrive and ${max} can be finished each minute. Nothing is spare, so any pile that forms never shrinks.`;
   else if(waiting>cfg.c+2)txt=`Catching up: the kitchen can do ${max} a minute and ${d} arrive, so ${spare} a minute is spare. The ${waiting} waiting orders should clear in about ${Math.ceil(waiting/spare)} minutes.`;
   else txt=`The kitchen can finish ${max} a minute and only ${d} arrive, so orders flow straight through.${hush?"":` The busiest step is the ${neck==="both"?"cooks and ovens":neck} at ${Math.round(100*d/max)}% busy.`}`;
@@ -201,10 +202,10 @@ function syncControls(){$("demand").value=cfg.d;$("dv").textContent=cfg.d;$("cv"
 function setCount(kind,delta){const key=kind==="cook"?"c":"o",arr=kind==="cook"?cooks:ovens,max=kind==="cook"?MAXC:MAXO,n=cfg[key]+delta;if(n<1||n>max)return;
   if(delta<0){const o=arr[n];if(o){arr[n]=null;if(kind==="cook"){o.stage="q";queue.unshift(o)}else{o.stage="oq";ovenQ.unshift(o)}}}
   cfg[key]=n;drawStations();syncControls();assign();}
-// Guess first: a step with an "ask" waits, with its answer held back, until the reader guesses,
-// skips, presses Play or changes something. Nothing is scored or saved.
+// Guess first: a step with an "ask" waits, with its answer held back and Play put away, until
+// the reader guesses, skips or changes something. Nothing is scored or saved.
 let asking=null;const guessed=new Set();
-function setPlaying(p){playing=p;$("play").textContent=p?"❚❚ Pause":"▶ Play"}
+function setPlaying(p){playing=p;$("play").textContent=p?"❚❚ Pause":"▶ Play";$("play").hidden=asking!=null}
 function guessBox(words,picks){$("gq").textContent=words;$("guess").classList.toggle("on",!!words);$("picks").replaceChildren();picks.forEach(([t,k])=>{const b=H("button",k==null?"skip":null,t,$("picks"));b.onclick=()=>answer(k)})}
 function openStep(i){const g=STEPS[i].ask;asking=g&&!guessed.has(i)?i:null;setPlaying(asking==null);
   if(asking==null)return guessBox("",[]);
@@ -215,12 +216,12 @@ function answer(k){const g=STEPS[asking].ask;guessed.add(asking);
   asking=null;told=true;
   guessBox(k==null?g.say[0].toUpperCase()+g.say.slice(1):`You guessed “${g.a[k]}”${k===g.right?", and the shop agrees":". The shop says otherwise"}: ${g.say}`,[]);
   setPlaying(true);$("guess").focus({preventScroll:true});svg.parentElement.scrollIntoView({block:"nearest"});explain()}
-function dropGuess(){if(asking!=null)setPlaying(true);asking=null;guessBox("",[])}
+function dropGuess(){if(asking!=null){asking=null;setPlaying(true)}guessBox("",[])}
 let told=false; // the slowest step gets its label once the reader has guessed, skipped ahead or changed something
 function own(){dropGuess();told=true}
 $("demand").oninput=e=>{own();cfg.d=+e.target.value;$("dv").textContent=cfg.d;nextArr=Math.min(nextArr,t+60/cfg.d)};
 [["cp","cook",1],["cm","cook",-1],["op","oven",1],["om","oven",-1]].forEach(([id,kind,n])=>$(id).onclick=()=>{own();setCount(kind,n);explain()});
-$("play").onclick=()=>asking!=null?answer(null):setPlaying(!playing);
+$("play").onclick=()=>setPlaying(!playing);
 document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
   b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));servedCount=0;if(i>2)told=true;openStep(i);reset(s.s);explain()}});

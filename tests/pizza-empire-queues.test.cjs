@@ -6,8 +6,8 @@ const { openLesson } = require('./helpers/lesson.cjs');
 //   The shop shows the wait its words promise within the short time a visitor watches.
 //   It does that by opening on a chosen "typical" night, and says so. A random night is
 //   one press away and is really random.
-//   A guess comes before its answer: until the reader guesses, skips, presses Play or
-//   changes something, neither the words nor the numbers give the answer away.
+//   A guess comes before its answer: until the reader guesses, skips or changes
+//   something, neither the words nor the numbers give the answer away.
 const seconds = words => (words.includes('min') ? parseFloat(words) * 60 : parseFloat(words));
 const LEVELS = Array.from({ length: 16 }, (_, i) => 20 + i * 5);
 const longRun = busy => (busy / 100 * 15) / (2 * (1 - busy / 100)); // one oven, 15 s bakes, random arrivals
@@ -132,7 +132,6 @@ for (const [step, answer] of [[2, /23 s|22 s/], [3, /68 s/]]) {
 
 const ways = {
   skip,
-  play: shop => shop.press('#play'),
   slider: shop => shop.slide('busy', 60),
   evenly: shop => shop.press('#even'),
   'random night': shop => shop.press('#luck'),
@@ -141,12 +140,14 @@ for (const [name, act] of Object.entries(ways)) {
   test(`a reader can pass on guessing: ${name}`, () => {
     const shop = openLesson('queues');
     shop.step(3);
+    assert.equal(shop.shows('play'), false, 'the bright button is not a way past the question');
     act(shop);
+    assert.equal(shop.shows('play'), true);
     assert.equal(shop.find('#picks button').length, 0);
     assert.doesNotMatch(shop.text('caption'), /Take a guess/);
     assert.match(shop.text('play'), /Pause/);
     assert.notEqual(shop.text('sAvg'), '?');
-    if (!['skip', 'play'].includes(name)) assert.equal(shop.text('gq'), '', 'no words about the step they left');
+    if (name !== 'skip') assert.equal(shop.text('gq'), '', 'no words about the step they left');
   });
 }
 

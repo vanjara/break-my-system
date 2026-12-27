@@ -68,7 +68,6 @@ test('a right guess is told so, and a revisit does not ask again', () => {
 
 const ways = {
   skip: shop => shop.press('Skip, just show me'),
-  play: shop => shop.press('#play'),
   slider: shop => shop.slide('demand', 8),
   'a cook': shop => shop.press('#cp'),
   'an oven': shop => shop.press('#op'),
@@ -77,7 +76,9 @@ for (const [name, act] of Object.entries(ways)) {
   test(`a reader can pass on guessing: ${name}`, () => {
     const shop = openLesson('bottlenecks');
     shop.step(3);
+    assert.equal(shop.shows('play'), false, 'the bright button is not a way past the question');
     act(shop);
+    assert.equal(shop.shows('play'), true);
     shop.frames(5);
     assert.equal(shop.find('#picks button').length, 0);
     assert.doesNotMatch(shop.text('caption'), /Take a guess/);
@@ -91,4 +92,14 @@ test('skipping ahead to step 4 names the slowest step', () => {
   shop.step(4);
   assert.equal(label(shop), true);
   assert.equal(shop.text('gq'), '');
+});
+
+test('step 4: that more cooks won\'t help is said only once the reader has tried it', () => {
+  const shop = openLesson('bottlenecks');
+  shop.step(4);
+  assert.doesNotMatch(shop.text('caption'), /alone won't help/);
+  shop.press('#cp');
+  assert.match(shop.text('caption'), /More cooks alone won't help/);
+  shop.press('#op');
+  assert.match(shop.text('caption'), /Catching up|flow straight/);
 });

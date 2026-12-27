@@ -139,12 +139,12 @@ const STRAT={
 function makeSim(o){
   const R=rng(o.seed);
   const s={t:0,sec:0,strat:o.strat,lines:o.lines,downUntil:0,cust:[],bars:[],batches:[],seq:0,
-    st:{served:0,gone:0,wasted:0,recrash:0,peak:0,peakUp:0,lost:0},herdAt:T0};
+    st:{served:0,gone:0,wasted:0,recrash:0,peak:0,peakUp:0,lost:0},herdAt:T0,
+    log:[{t:0,strat:o.strat,lines:o.lines}]}; // log: the retry plan and lines, and when they changed
   s.cap=()=>CAP+LINE*s.lines;
   s.down=()=>s.t<s.downUntil;
   const wait=k=>{const S=STRAT[s.strat];const w=S.wait(k,R);return S.jit?w:w*(1+(R()-.5)*.12)};
-  s.addBatch=(kind,n,o2)=>{const b={id:s.batches.length,kind,n,t0:s.t,served:0,gone:0,t1:null,lastServed:null,wasted:0,strat:s.strat,lines:s.lines,
-      snap:Object.assign({},s.st),peak:0,recr0:s.st.recrash};
+  s.addBatch=(kind,n,o2)=>{const b={id:s.batches.length,kind,n,t0:s.t,served:0,gone:0,t1:null,lastServed:null,wasted:0,peak:0,recr0:s.st.recrash,hits:[],firstDead:0}; // hits: each crash while this crowd was calling
     s.batches.push(b);
     if(o2.downFor)s.downUntil=Math.max(s.downUntil,s.t+o2.downFor);
     for(let i=0;i<n;i++){const c={id:++s.seq,b,k:0,state:"wait",first:s.t,slot:-1};
@@ -160,6 +160,8 @@ function makeSim(o){
     const n=calls.length,dead=t0<s.downUntil;let crash=false,ok=0;
     for(let i=n-1;i>0;i--){const j=Math.floor(R()*(i+1));[calls[i],calls[j]]=[calls[j],calls[i]]}
     if(!dead&&n>2*cap){crash=true;s.downUntil=t1+RECRASH;s.downLen=RECRASH;s.lastCrashAt=t1;s.lastCrashN=n;s.st.recrash++}
+    const firsts=b=>calls.filter(c=>c.b===b&&!c.k).length;
+    for(const b of s.batches)if(b.t1==null){if(dead)b.firstDead+=firsts(b);if(crash)b.hits.push({t:t1,n,over:2*cap,first:firsts(b)>0})}
     calls.forEach((c,i)=>{
       if(!dead&&!crash&&i<cap){c.state="served";c.endT=t1;ok++;s.st.served++;c.fl=1;c.flT=t1;if(c.b){c.b.served++;c.b.lastServed=t1}}
       else{c.k++;s.st.wasted++;c.fl=-1;c.flT=t1;if(c.b)c.b.wasted++;c.next=Math.max(t1,c.next+wait(c.k))}});
@@ -169,7 +171,8 @@ function makeSim(o){
     s.last={n,ok,fail:n-ok,dead,crash,t:t0};
     s.cust=s.cust.filter(c=>c.state==="wait"||(c.b&&s.t-c.endT<600));
     s.sec=t1}
-  s.step=dt=>{s.t+=dt;
+  s.step=dt=>{const was=s.log[s.log.length-1];if(was.strat!==s.strat||was.lines!==s.lines)s.log.push({t:s.t,strat:s.strat,lines:s.lines});
+    s.t+=dt;
     if(s.herdAt!=null&&s.t>=s.herdAt){s.herdAt=null;s.main=s.addBatch("main",HERD,{dropped:true,downFor:DOWN0})}
     while(s.t>=s.sec+1)tick()};
   return s}
@@ -180,35 +183,53 @@ const num=n=>Math.round(n).toLocaleString("en-US");
 const clk=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
 const SNAME={instant:"Redial instantly",fixed:"Wait 5 s",exp:"Exponential backoff",jitter:"Backoff + jitter"};
 const SDO={instant:"redials every second",fixed:"waits 5 s and calls again",exp:"waits 1, then 2, 4, 8, 16, then 30 s",jitter:"picks a random wait between 0 and the backoff (1, 2, 4 … 30 s)"};
+const times=n=>n===1?"once":n===2?"twice":n+" times";
+const nLines=n=>n+" extra line"+(n===1?"":"s");
+// What the retries did, from the facts of this crowd (see facts() below): f.again = crashes its retries met, f.cap = calls a second the line takes.
 const SROOT={
- instant:"Every caller redialled every second. The line takes 20 calls a second and falls over above 40, so the crowd alone kept knocking it down. Even as people hung up, new callers joined the redial loop, so the line never got back on its feet: the retries themselves were the outage.",
- fixed:"Every caller waited exactly 5 s. Callers who failed together came back together, so the line saw a wall of calls every 5 s and fell over each time. Only the small wobble in people's timing let a few through.",
- exp:"Waits doubled (1, 2, 4, 8, 16, 30 s), so far fewer calls were wasted. But everyone doubled in step: callers who failed together came back together in big synchronized waves, and the waves knocked the line over again.",
- jitter:"Waits doubled and each caller picked a random moment inside the wait. The comeback spread into a low hill under the capacity line instead of a wall, so the line stayed up and worked through the crowd."};
+ instant:f=>`Every caller redialled every second. The line takes ${f.cap} calls a second and falls over above ${2*f.cap}, `+(!f.again?"and this time the redials never went above that, so they didn't knock it over."
+   :f.served?`and the redials knocked it down ${times(f.again)}.`
+   :`so the crowd ${f.n>2*f.cap&&!f.mixed?"alone":"and the other callers caught with it"} kept knocking it down. Even as people hung up, new callers joined the redial loop, so the line never got back on its feet: the retries themselves were the outage.`),
+ fixed:f=>"Every caller waited 5 s. Callers who failed together came back together, so the line saw a wall of calls every 5 s"+(!f.again?`. This time no wall knocked it over: that takes more than ${2*f.cap} calls in a second.`
+   :` and fell over ${times(f.again)}. `+(!f.served?"Nobody got through.":f.gone?`Only the small wobble in people's timing let ${f.served} through.`:"The small wobble in people's timing spread each wall a little wider, until the line could keep up.")),
+ exp:f=>"Waits doubled (1, 2, 4, 8, 16, 30 s), so far fewer calls were wasted. But everyone doubled in step: callers who failed together came back together in big synchronized waves"+(!f.again?`. This time no wave knocked the line over: that takes more than ${2*f.cap} calls in a second.`:`, and the waves knocked the line over again, ${times(f.again)}.`),
+ jitter:f=>"Waits doubled and each caller picked a random moment inside the wait. The comeback spread into a "+(!f.again?`low hill instead of a wall, never above the ${2*f.cap} calls a second the line can survive, so `+(f.mixed||f.gone?"they didn't knock it over.":"it stayed up and worked through the crowd.")
+   :`hill instead of a wall. But ${num(f.last.n)} calls still landed in the same second, more than the ${f.last.over} the line can survive, so it fell over ${times(f.again)}.`)};
+const change=f=>`This run changed midway. It started with ${SNAME[f.plans[0].strat].toLowerCase()} and ${f.l0?nLines(f.l0):"no extra lines"}. `
+  +(f.plans.length>1?"You switched to "+f.plans.slice(1).map(x=>`${SNAME[x.strat].toLowerCase()} at ${clk(x.t)}`).join(", then to ")+"; it works from each caller's next wait. ":"")
+  +(f.moved?`You changed the lines ${f.moved}: the line took ${CAP+LINE*f.l0} calls a second at first and ${CAP+LINE*f.l1} in the end. `:"")
+  +(!f.hits.length?"The line didn't re-crash.":`The line re-crashed ${times(f.hits.length)}: `+(f.log.length>2?`${f.early} before the first change, ${f.hits.length-f.early-f.late} between the changes, ${f.late} after the last one.`:`${f.early} before that, ${f.late} after.`))
+  +(f.log.at(-1).strat!=="jitter"?(!f.late?"":f.log.at(-1).strat==="instant"?" With every caller redialling every second, there were simply too many calls.":f.plans.some(x=>x.strat==="jitter")?"":" The callers still came back in step."):f.plans.length>1&&!f.late?" Random waits spread the calls out.":"");
+const why=f=>f.changed?change(f):SROOT[f.strat](f);
+// Radio, cache and coupon crowds: what their first calls did, before any retry
+const burst=f=>f.first?`Their first calls arrived together and pushed the line past the ${f.first.over} calls a second that knock it over.`
+  :f.firstDead?`The line was already down when ${f.firstDead} of their first calls came in.`:`Their first calls arrived together, but the line takes ${f.cap0} calls a second and only falls over above ${2*f.cap0}, so they didn't knock it over.`;
+const after=(f,bad)=>!f.wasted?" Everyone got through on the first try.":f.changed?" "+change(f):f.strat==="jitter"?(f.again?` Jitter then spread the retries, but the line still fell over ${times(f.again)} more.`:" After that, jittered retries spread out and "+(f.mixed||f.gone?"didn't knock it over.":"the line worked through the crowd.")):" "+(f.again?bad:"After that came the retries.")+" "+SROOT[f.strat](f);
+const JIT="Exponential backoff with full jitter";
 const KIND={
  main:{ic:"📵",t:"The line crashes mid-rush",d:"",
   what:b=>`The order line went down for 20 s mid-rush and cut off ${b.n} callers at the same instant. All of them called back.`,
-  root:b=>"Everyone was cut off at the same moment, so their retries started in step. "+SROOT[b.strat],
-  prev:b=>b.strat==="jitter"?"The retries were fine: jitter did its job. A circuit breaker in the app (below) would also have stopped useless calls during the 20 s outage.":"Exponential backoff with full jitter: a free code change. Cap attempts too, and use a circuit breaker so the app stops calling a line that's clearly down.",
+  root:f=>"Everyone was cut off at the same moment, so their retries started in step. "+why(f),
+  prev:f=>f.strat==="jitter"?(f.again?"Jitter is the right retry plan, but it can't promise that no second gets too full. A circuit breaker in the app (below) would have sent one trial call when the line came back, instead of the whole crowd.":"The retries were fine: jitter did its job. A circuit breaker in the app (below) would also have stopped useless calls during the 20 s outage."):JIT+(f.strat?"":", from the first busy signal to the last")+": a free code change. Cap attempts too, and use a circuit breaker so the app stops calling a line that's clearly down.",
   sw:"A thundering herd after an outage. Fixes: exponential backoff with jitter (full or equal jitter), max attempts or a retry budget, and circuit breakers. Retry only temporary failures (timeouts, 503, 429 with Retry-After)."},
  crash:{ic:"📵",t:"The line crashes",d:"The order line falls over for 20 seconds. 120 callers are cut off at the same instant, and every one of them will call back.",
   what:b=>`The order line went down for 20 s and cut off ${b.n} callers at the same instant.`,
-  root:b=>"Everyone was cut off together, so their retries started in step. "+SROOT[b.strat],
-  prev:b=>b.strat==="jitter"?"The retries were fine. Find out why the line fell over in the first place, and add a circuit breaker so the app stops calling while it's down.":"Exponential backoff with full jitter (free), capped attempts, and a circuit breaker.",
+  root:f=>"Everyone was cut off together, so their retries started in step. "+why(f),
+  prev:f=>f.strat==="jitter"?(f.again?"Jitter is the right retry plan, but it can't promise that no second gets too full.":"The retries were fine.")+" Find out why the line fell over in the first place, and add a circuit breaker so the app stops calling while it's down.":JIT+(f.strat?"":" from the first busy signal to the last")+" (free), capped attempts, and a circuit breaker.",
   sw:"A thundering herd after an outage: backoff with jitter, retry budgets and circuit breakers."},
  radio:{ic:"📻",t:"Radio ad at 7:00",d:"“Call now for half-price pizza!” 150 listeners pick up the phone in the same second.",
   what:b=>`A radio ad told ${b.n} people to call right now, and they did, all in the same second.`,
-  root:b=>"Their first calls arrived together, far more than the 40 a second that knocks the line over. Jitter only spreads retries, not first calls, so the line fell over at least once whatever the retry plan. "+(b.strat==="jitter"?"After that, jittered retries spread out and the line recovered.":"After that, the retry plan decided the rest: "+SROOT[b.strat]),
+  root:f=>burst(f)+(f.first?" Jitter only spreads retries, not first calls, so the line fell over at least once whatever the retry plan.":"")+after(f,"After that, the retry plan decided the rest:"),
   prev:()=>"Spread the demand itself: “call any time this evening”, an online order form, or a call-back queue. A rate limit that answers “try again in a minute” (lesson 4) protects the line.",
   sw:"A flash crowd: a synchronized traffic spike from one trigger. Fixes: rate limiting and load shedding, queues, and spreading demand over time."},
  cache:{ic:"📋",t:"Menu cache expires",d:"Every app saved the menu for exactly 10 minutes, and they all expire now. 160 apps ask the order line for a fresh menu in the same second.",
   what:b=>`Every customer's app had saved the menu for exactly 10 minutes. The copies all expired at once and ${b.n} apps asked the line for a new menu in the same second.`,
-  root:b=>"Identical expiry times turned a quiet cache into a synchronized crowd. "+(b.strat==="jitter"?"Jittered retries cleaned up after the first crash.":"The retry plan then made it worse: "+SROOT[b.strat]),
+  root:f=>"Identical expiry times turned a quiet cache into a synchronized crowd. "+burst(f)+after(f,"The retry plan then made it worse:"),
   prev:()=>"Give each saved menu a slightly random lifetime (TTL jitter), refresh it a little early in the background, and let one request fetch the new menu for everyone who's waiting (request coalescing).",
   sw:"A cache stampede (also called dog-piling). Fixes: TTL jitter, early refresh, and request coalescing (single-flight, or a lock so only one request rebuilds the cache)."},
  coupon:{ic:"✉️",t:"Coupon email at 6:00:00",d:"A coupon email goes to everyone at exactly 6:00:00. 180 people call within 2 seconds.",
   what:b=>`A coupon email went to every customer at exactly 6:00:00, and ${b.n} of them called within 2 seconds.`,
-  root:b=>"The shop scheduled everyone for the same second. "+(b.strat==="jitter"?"Jittered retries spread the comeback, but the first burst still knocked the line over.":"Then the retry plan kept them in step: "+SROOT[b.strat]),
+  root:f=>"The shop scheduled everyone for the same second. "+burst(f)+after(f,"Then the retry plan kept them in step:"),
   prev:()=>"Send the email in batches over an hour, or give each customer a random send time. Never schedule everyone, or every job, for the same second.",
   sw:"A self-made thundering herd from a synchronized schedule, like every cron job set to midnight. Fixes: stagger schedules and add a random delay (jitter) to scheduled work."}};
 const DECK=[{k:"crash",n:120,o:{dropped:true,downFor:20}},{k:"radio",n:150,o:{spread:.6}},{k:"cache",n:160,o:{spread:.4}},{k:"coupon",n:180,o:{spread:2}}];
@@ -312,20 +333,28 @@ function checkBatches(){const s=sim;
   for(const b of s.batches)if(b.t1!=null&&!shown.has(b.id)&&s.t>=b.t1+1.5){shown.add(b.id);postmortem(b);if(b.kind==="main")record(b)}
   if(playing&&s.t>=nextSurp){nextSurp=s.t+40+Math.random()*10;draw()}}
 function overlap(b){return sim.batches.some(o=>o!==b&&o.t0<(b.t1??Infinity)&&(o.t1??Infinity)>b.t0)}
-function postmortem(b){const K=KIND[b.kind];
+// Everything the texts need to know about one crowd: the plans and lines on while it was calling, when they changed, and the crashes it met.
+function facts(b){const log=sim.log.filter((x,i)=>(!sim.log[i+1]||sim.log[i+1].t>b.t0)&&(x.t<=b.t0||x.t<b.t1)),ls=log.map(x=>x.lines),l0=ls[0],l1=ls[ls.length-1],top=Math.max(...ls);
+  const plans=log.filter((x,i)=>!i||x.strat!==log[i-1].strat),lch=log.filter((x,i)=>i&&x.lines!==log[i-1].lines),changed=log.length>1,retry=b.hits.filter(h=>!h.first);
+  const t0=lch.length?clk(lch[0].t):"",t9=lch.length?clk(lch[lch.length-1].t):"",moved=lch.length?(t0===t9?"at "+t0:`from ${t0} to ${t9}`):"";
+  const lineTx=!top?"":!moved?nLines(l0):`${l0<top&&l1===top?(l0?l0+", then ":"")+nLines(top):`${Math.min(...ls)} to ${nLines(top)}`} (${l0<l1&&ls.every((n,i)=>!i||n>=ls[i-1])?"bought":"changed"} ${moved})`;
+  return Object.assign({},b,{mixed:overlap(b),log,plans,strat:plans.length>1?null:plans[0].strat,l0,l1,top,moved,lineTx,changed,again:retry.length,last:retry[retry.length-1],first:b.hits.find(h=>h.first),cap0:CAP+LINE*l0,cap:CAP+LINE*l1,
+    early:changed?b.hits.filter(h=>h.t<=log[1].t).length:0,late:changed?b.hits.filter(h=>h.t>log[log.length-1].t).length:0,
+    plan:plans.map((x,i)=>i?`then ${SNAME[x.strat]} from ${clk(x.t)}`:SNAME[x.strat]).join(", ")})}
+function postmortem(b){const K=KIND[b.kind],f=facts(b);
   const thru=b.gone?`Not everyone got through: ${b.gone} hung up after 2 minutes of trying.`:`Everyone got through ${Math.round(b.lastServed-b.t0)} s after it started.`;
-  const rows=[["What happened",K.what(b)],
-    ["Impact",`This crowd only: ${b.n} callers, ${b.served} got through, ${b.gone} hung up for good (${money(b.gone*15)} in pizzas not sold). ${thru} While this crowd was calling, the line re-crashed ${b.recr} time${b.recr===1?"":"s"}; this crowd's own calls hit a busy signal ${num(b.wasted)} times; the busiest second while the line was up had ${num(b.peak)} calls. The whole-shop stats below also count ordinary callers caught in the same jam.${overlap(b)?" Other crowds were calling at the same time, so some of this belongs to them.":""}`],
-    ["Root cause",K.root(b)],["What would have prevented it",K.prev(b)+(b.lines?` The ${b.lines} extra line${b.lines>1?"s":""} cost ${money(b.lines*100)} a month and only raise the point where the crowd knocks the line over.`:"")],
+  const rows=[["What happened",K.what(f)],
+    ["Impact",`This crowd only: ${b.n} callers, ${b.served} got through, ${b.gone} hung up for good (${money(b.gone*15)} in pizzas not sold). ${thru} While this crowd was calling, the line re-crashed ${b.recr} time${b.recr===1?"":"s"}; this crowd's own calls hit a busy signal ${num(b.wasted)} times; the busiest second while the line was up had ${num(b.peak)} calls. The whole-shop stats below also count ordinary callers caught in the same jam.${f.mixed?" Other crowds were calling at the same time, so some of this belongs to them.":""}`],
+    ["Root cause",K.root(f)+(f.mixed&&b.hits.length?" Other crowds were calling too, so these crashes may not be this crowd's alone.":"")],["What would have prevented it",K.prev(f)+(f.top?` ${nLines(f.top)} cost${f.top===1?"s":""} ${money(f.top*100)} a month and only raise${f.top===1?"s":""} the point where the crowd knocks the line over.${!b.recr&&!f.plans.some(x=>x.strat==="jitter")?" That was enough this time, but jitter costs $0.":""}`:"")],
     ["The software name",K.sw]];
-  $("pmt").textContent=K.ic+" "+K.t+" · retry plan: "+SNAME[b.strat].toLowerCase()+(b.lines?" · "+b.lines+" extra line"+(b.lines>1?"s":""):"");
+  $("pmt").textContent=K.ic+" "+K.t+" · retry plan: "+f.plan.toLowerCase()+(f.top?" · "+f.lineTx:"");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,c])=>{H("dt",null,a,dl);H("dd",null,c,dl)});
-  H("dt",null,"Blameless note",dl);H("dd",null,"Every caller did something reasonable: they wanted pizza and tried again. The outcome came from how the retries were designed, not from anyone's mistake.",dl);
+  H("dt",null,"Blameless note",dl);H("dd",null,/main|crash/.test(b.kind)?"Every caller did something reasonable: they wanted pizza and tried again. The outcome came from how the retries were designed, not from anyone's mistake.":"Nobody did anything unreasonable. The trouble began with so many calls in the same second, not with anyone's mistake.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
-function record(b){const key=b.strat+"|"+b.lines;
-  RUNS.set(key,{b,txt:`${b.served} of ${b.n} through${b.gone?"":" in "+Math.round(b.lastServed-b.t0)+" s"} · ${b.recr} re-crash${b.recr===1?'':'es'} · ${num(b.wasted)} wasted calls · ${money(b.gone*15)} lost`+(b.lines?` · lines ${money(b.lines*100)}/mo`:" · $0/mo")+(overlap(b)?" · an incident overlapped this run":"")});
+function record(b){const f=facts(b);
+  RUNS.set(f.plan+"|"+f.lineTx,{b,name:f.plan+(!f.top?"":f.moved?" + "+f.lineTx:` + ${f.top} line${f.top>1?"s":""}`),txt:`${b.served} of ${b.n} through${b.gone?"":" in "+Math.round(b.lastServed-b.t0)+" s"} · ${b.recr} re-crash${b.recr===1?'':'es'} · ${num(b.wasted)} wasted calls · ${money(b.gone*15)} lost`+(f.top?` · lines ${money(f.top*100)}/mo`:" · $0/mo")+(overlap(b)?" · an incident overlapped this run":"")});
   const ul=$("runs");ul.replaceChildren();
-  for(const[k,r]of RUNS){const li=H("li",null,null,ul);H("b",null,SNAME[r.b.strat]+(r.b.lines?" + "+r.b.lines+" line"+(r.b.lines>1?"s":""):"")+": ",li);H("span",r.b.gone?"bad":"ok",r.txt,li)}}
+  for(const[k,r]of RUNS){const li=H("li",null,null,ul);H("b",null,r.name+": ",li);H("span",r.b.gone?"bad":"ok",r.txt,li)}}
 
 // ---------- caption and stats
 function explain(){const s=sim,cap=s.cap(),L=s.last,parts=[];

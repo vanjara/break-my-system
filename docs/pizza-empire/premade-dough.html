@@ -243,7 +243,7 @@ function makeSim(cfg,R){R=R||Math.random;
   s.cost=()=>s.st.lost*PRICE+s.st.stale*STALE+s.st.trips*TRIPC;
   return s}
 
-// ---------- incident cards and postmortem text (x = setup when the trouble ended)
+// ---------- incident cards and postmortem text (r = what this trouble really did, watch() fills it in; d = the counts that go with it)
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const DECK=[
  {k:"power",ic:"⚡",t:"Power cut",d:"The fridge goes off for 1 minute. Everything in it is thrown out, and it can't keep anything new until the power is back.",dur:60,go:s=>{s.F.fill(null);s.power=s.t+60}},
@@ -252,21 +252,38 @@ const DECK=[
  {k:"newpie",ic:"🆕",t:"A new pizza goes viral",d:"Kimchi pizza is suddenly 35% of all orders for 3 minutes. Nobody has any Kimchi dough in the fridge.",dur:180,go:s=>{s.newpie=s.t+180}},
  {k:"recipe",ic:"📜",t:"The recipe changed",d:"The warehouse switches Margherita to a new dough recipe. Nobody tells the fridge.",dur:180,go:s=>{s.ver[0]++}}];
 const SW_STAMP="A cache stampede (also called dog-piling or a thundering herd): many keys expire together, or a hot key expires under load, and every request goes to the database at once. Fixes: request coalescing (single-flight: one request refills, the rest wait for it), jittered TTLs, and refreshing hot keys just before they expire.";
+const none=r=>!r.sMax,later=r=>!r.s0&&r.sMax>0; // no fridge at all; no fridge when it began, one bought during the trouble
+const had=(r,k)=>r.f[k].on>=1,part=(r,k)=>had(r,k)&&r.f[k].off>=1; // on during the trouble; on for only part of it
+const span=f=>f.first===f.last?"on and off":(f.last?"from ":"until ")+clk(f.at);
+const sold=r=>r.sMax&&!r.u.size?` You gave the fridge up at ${clk(r.gave)}, so after that every order went to the warehouse.`:"",keep=r=>r.sMax&&!r.u.size?"Keep the fridge: without one every order needs a truck. ":"";
+const queue=(r,d)=>(r.maxQ?`Up to ${pl(r.maxQ,"trip")} queued at the warehouse and the`:"No trip had to queue at the warehouse and the")+` longest wait reached ${fmtS(r.maxW)}.`+(d.lost?` ${pl(d.lost,"customer")} gave up waiting.`:"");
 const KIND={
- power:{what:()=>"A power cut emptied the fridge and kept it off for 1 minute.",
-  root:(x,d,r)=>x.size?`With the fridge empty, a cold cache, every order was a miss and sent the warehouse ${pl(d.trips,"truck trip")} in this window (it can send 18 a minute). Up to ${r.maxQ} trips queued at the warehouse and the longest wait reached ${fmtS(r.maxW)}. When the power came back, each miss left a copy and the hit rate climbed back: warm-up.`:"There is no fridge, so the power cut changed nothing: every order already went to the warehouse.",
-  prev:x=>!x.size?"A fridge: even 3 slots turn most orders into hits.":x.coal?"One cook fetching per kind (on) kept duplicate trucks down. Also: re-stock the most popular kinds as soon as the power is back (pre-warming), and keep the warehouse able to take a burst.":"Let one cook fetch per kind while others wait (request coalescing, $0): it cuts the burst of duplicate trucks. Re-stock popular kinds as soon as the power is back (pre-warming).",
+ power:{what:r=>r.s0?"A power cut emptied the fridge and kept it off for 1 minute.":"The power was out for 1 minute. The shop had no fridge, so there was no dough to lose.",
+  root:(r,d)=>none(r)?"There is no fridge, so the power cut changed nothing: every order already went to the warehouse."
+   :later(r)?`There was no fridge when the power went, so the cut itself changed nothing: every order already went to the warehouse. The fridge you bought at ${clk(r.got)} could keep dough only once the power was back.`+sold(r)
+   :`The cut left an empty fridge, a cold cache: every order misses until there is dough in it again. The warehouse sent ${pl(d.trips,"truck trip")} in this window (it can send 18 a minute). `+queue(r,d)+(!r.u.size?sold(r):r.hits?" When the power came back, each miss left a copy and orders found dough in the fridge again: warm-up.":" The power is back, but the fridge is still warming up: only a miss that gets its dough leaves a copy."),
+  prev:r=>none(r)?"A fridge: even 3 slots turn most orders into hits.":keep(r)+(had(r,"coal")&&!part(r,"coal")?"One cook fetching per kind (on) kept duplicate trucks down. Also: re-stock the most popular kinds as soon as the power is back (pre-warming), and keep the warehouse able to take a burst.":"Let one cook fetch per kind while others wait (request coalescing, $0)"+(part(r,"coal")?", from the start":"")+": it cuts the burst of duplicate trucks. Re-stock popular kinds as soon as the power is back (pre-warming)."),
   sw:"A cold cache: after a restart, deploy or flush, every request misses and hits the database at once. Teams pre-warm caches, restart cache nodes one at a time, and make sure the database can survive a burst of misses."},
- batch:{what:()=>"Every tray had been stocked at the same moment, so they all went off together, just as the dinner rush doubled orders for a minute.",
-  root:(x,d,r)=>`When the trays went off together, orders of every kind missed at the same moment: ${pl(d.trips,"truck trip")} in this window, ${d.dup} of them for dough that was already on its way. Up to ${r.maxQ} trips queued at the warehouse and the longest wait reached ${fmtS(r.maxW)}.`+(d.lost?` ${pl(d.lost,"customer")} gave up waiting.`:"")+(x.coal?" One cook fetching per kind kept it to one truck per kind.":" Each cook who missed sent their own truck."),
-  prev:x=>{const m=[!x.coal&&"let one cook fetch while the others wait (request coalescing, $0)",!x.jit&&"stagger expiry by giving each tray ±25% (jitter, $0), so the refilled trays don't all go off together again"].filter(Boolean);return m.length?"Cheap guards: "+m.join("; and ")+".":"Both guards were on: one truck per kind, and refilled trays go off at different times, so the next wave is spread out."},sw:SW_STAMP},
- newpie:{what:()=>"A new Kimchi pizza was suddenly 35% of all orders, and none was stocked.",
-  root:(x,d,r)=>x.size?`The first Kimchi orders missed. After that Kimchi had a tray`+(x.lru?", and as the most used dough LRU kept it":", but random eviction sometimes threw it out again")+`. With ${pl(x.size,"slot")} it also pushed out other kinds (${pl(d.evict,"tray")} thrown out to make room). The hit rate fell to ${pct(r.minH)} at worst.`:"There is no fridge, so every order already went to the warehouse.",
-  prev:x=>!x.size?"A fridge.":x.lru?"Throwing out the tray used longest ago (LRU) adapted on its own. A slot or two more for busy nights ($40 a month each) keeps the old favourites too.":"Throw out the tray used longest ago (LRU) rather than a random one: random sometimes throws out Kimchi itself. A slot more for busy nights ($40 a month) also helps.",
+ batch:{what:r=>!r.s0?"The dinner rush doubled orders for a minute. The shop had no fridge, so there were no trays to stock at 6:00.":r.off>=r.s0?(r.s0>1?"Every tray had been stocked at the same moment, so they all went off together":"The only tray went off 30 s after it was stocked")+", just as the dinner rush doubled orders for a minute."
+   :r.s0<2?"The only tray was already gone when the dinner rush doubled orders for a minute."
+   :`Every tray had been stocked at the same moment. ${r.off?`${r.off} of the ${r.s0} went off ${r.off>1?"together":"30 s later"}, just as the dinner rush doubled orders for a minute; the others had already been swapped for another kind or thrown out.`:"None was left to go off when the dinner rush doubled orders for a minute."}`,
+  root:(r,d)=>(!r.s0?`There was no fridge${later(r)?" when it began":""}, so nothing could go off: every order already had to wait for a truck, and the rush only made the queue longer. The warehouse sent ${pl(d.trips,"truck trip")} in this window`:r.off>1?`When the trays went off together, orders for all those kinds missed at once. The warehouse sent ${pl(d.trips,"truck trip")} in this window`:`${r.cut?"A power cut emptied the fridge before the trays could go off, so every order missed until the power was back, and the rush doubled the orders":"Hardly any trays went off"+(r.overlap?"":", so the rush did most of this")}. The warehouse sent ${pl(d.trips,"truck trip")} in this window`)
+   +`. ${d.dup?`Cooks asked for ${pl(d.dup,"duplicate trip")}, for dough that was already ordered or on its way${d.dup>d.trips?", more than the warehouse could even send":""}. `:""}`+queue(r,d)
+   +(part(r,"coal")?` One cook fetched per kind for only part of it (${span(r.f.coal)}); the rest of the time each cook who missed sent for their own truck.`:had(r,"coal")?" One cook fetching per kind kept it to one truck per kind.":" Each cook who missed sent for their own truck.")+sold(r),
+  prev:r=>{const m=[!(had(r,"coal")&&!part(r,"coal"))&&"let one cook fetch while the others wait (request coalescing, $0)"+(part(r,"coal")?" from the start":""),!none(r)&&r.sMax>1&&!(had(r,"jit")&&!part(r,"jit"))&&"stagger expiry by giving each tray ±25% (jitter, $0)"+(part(r,"jit")?" from the start":"")+", so the refilled trays don't all go off together"].filter(Boolean);
+   return(keep(r)||none(r)?keep(r)||"A fridge: even 3 slots turn most orders into hits. ":"")+(m.length?"Cheap guard"+(m.length>1?"s":"")+": "+m.join("; and ")+".":none(r)?"":r.sMax<2?"One cook fetching per kind was already on. A second slot ($40 a month) would help more.":"Both guards were on: one truck per kind, and refilled trays go off at different times, so the next wave is spread out.").trim()},sw:SW_STAMP},
+ newpie:{what:r=>"A new Kimchi pizza was suddenly 35% of all orders, and "+(r.k0?"only a tray from the last time was in the fridge.":"none was stocked."),
+  root:(r,d)=>none(r)?"There is no fridge, so every order already went to the warehouse."
+   :(later(r)?`There was no fridge when it began. You bought one at ${clk(r.got)}. `:"")+(r.k8?(r.k0?"Kimchi still had a tray":"The first Kimchi orders missed. After that Kimchi got a tray")+(r.k8out?`, but it was thrown out again to make room ${r.k8out===1?"once":r.k8out+" times"}`+(had(r,"lru")||r.u.size===1?"":", because random eviction doesn't look at what sells"):!d.evict||part(r,"lru")?"":", and while it sold well "+(had(r,"lru")?"LRU never threw it out to make room":"random eviction never happened to pick it"))+".":"Kimchi never got a tray, so every Kimchi order waited for a truck.")
+    +(!r.u.size?sold(r):d.evict?` With ${pl(r.u.size,"slot")}, a new kind means an old tray has to go: ${pl(d.evict,"tray")} thrown out in this window.`:" Nothing was thrown out to make room.")
+    +(r.h0!=null&&r.minH<r.h0&&pct(r.minH)!==pct(r.h0)?` The hit rate fell from ${pct(r.h0)} to ${pct(r.minH)} at worst.`:r.h0>.005?` The hit rate stayed at ${pct(r.h0)} or better.`:""),
+  prev:(r,d)=>{const more=r.u.size<MAXS;return none(r)?"A fridge.":!r.u.size?keep(r).trim():!r.k8?"A fridge that is there and switched on from the start: this time Kimchi never got a tray.":!d.evict?"Nothing more needed: the fridge had room for the new favourite.":r.u.size===1?"More slots ($40 a month each): with one slot, every new kind throws out the only tray.":!had(r,"lru")||part(r,"lru")?"Throw out the tray used longest ago (LRU) rather than a random one"+(part(r,"lru")?", all the time":"")+": random sometimes throws out Kimchi itself."+(more?" A slot more for busy nights ($40 a month) also helps.":""):r.k8out&&more?"A slot or two more ($40 a month each): even LRU threw out Kimchi to make room.":"Throwing out the tray used longest ago (LRU) adapted on its own."+(more?" A slot or two more for busy nights ($40 a month each) keeps the old favourites too.":"")},
   sw:"Hit rate depends on the working set: the things people actually ask for right now. When it shifts or outgrows the cache, misses rise until the cache adapts. LRU adapts by itself; monitor the hit rate."},
- recipe:{what:()=>"The warehouse switched Margherita to a new dough recipe. The fridge still held the old dough.",
-  root:(x,d)=>(d.inval?"A cook threw out the old Margherita tray (invalidation), so the next order fetched the new recipe.":"The fridge doesn't hear about recipe changes: a tray stays until it goes off"+(x.size?" (it keeps for "+ttlTxt(x.ttl)+")":"")+".")+` ${pl(d.stale,"pizza")} went out on the old recipe in this window.`,
-  prev:(x,d)=>d.inval?"Working as designed. Better still: the warehouse calls the shop whenever a recipe changes, so the tray is cleared at once.":"Throw out the old tray as soon as the recipe changes (invalidation, $0). Or keep dough for less time: 1 minute limits the damage, at the cost of more trips.",
+ recipe:{what:r=>"The warehouse switched Margherita to a new dough recipe. "+(r.old0?"The fridge still held the old dough.":r.old?"A truck that was already loaded still brought a tray of the old dough.":!r.s0?"The shop had no fridge, so it held no old dough.":"The fridge held no old Margherita dough."),
+  root:(r,d)=>r.old?(d.inval?"A cook threw out the old Margherita tray (invalidation). "+(r.again?"But a truck loaded before the change brought the old dough back once more.":"Trucks loaded after the change bring the new recipe."):"The fridge doesn't hear about recipe changes: a tray stays until it goes off or is thrown out"+(r.ttl0===r.u.ttl?" (it keeps for "+ttlTxt(r.u.ttl)+(r.u.jit?" ±25%":"")+")":"")+"."+(r.oldNow?" The old tray is still there.":""))+` ${pl(d.stale,"pizza")} went out on the old recipe in this window.`
+   :none(r)?"There is no fridge, so no copy could go out of date: every truck loaded after the change brought the new recipe. The price is a truck for every order.":"There was no old copy to serve, so every truck loaded after the change brought the new recipe.",
+  prev:(r,d)=>!r.old?"Nothing to prevent this time: only a stored copy can go out of date. "+(none(r)?"If you buy a fridge":"Next time")+", throw out the old tray as soon as a recipe changes (invalidation, $0)."
+   :d.inval?r.again?"Throw out the old tray, then look again 10 s later: a truck that was already on its way can bring old dough back.":"Throwing out the old tray worked. Better still: the warehouse calls the shop whenever a recipe changes, so the tray is cleared at once.":"Throw out the old tray as soon as the recipe changes (invalidation, $0)."+(r.u.ttl>60?" Or keep dough for less time: 1 minute limits the damage, at the cost of more trips.":""),
   sw:"Stale reads. When a row changes in the database, the cached copy doesn't: delete the key on every write (invalidate), or accept staleness up to the TTL. Phil Karlton's joke: there are only two hard things in computer science, cache invalidation and naming things."}};
 const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));
 
@@ -350,21 +367,32 @@ function render(){const s=sim,now=performance.now(),k=reduced||snap?1:.18;
   $("clock").textContent="Shop clock "+clk(s.t);snap=false}
 
 // ---------- incidents and postmortems
-const ctx=()=>Object.assign({},UI);
-function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({},sim.st),maxQ:0,maxW:0,minH:1,ch:false,c0:JSON.stringify(UI)};outs.push(r);return r}
+function begin(kind,dur){outs.forEach(o=>o.overlap=true);const r={kind,t0:sim.t,t1:sim.t+dur,overlap:outs.length>0,snap:Object.assign({},sim.st),maxQ:0,maxW:0,minH:1,h0:sim.hitRate(),ch:0,c0:JSON.stringify(UI),u:Object.assign({},UI),s0:UI.size,sMax:UI.size,got:0,gave:0,cut:false,again:false,ttl0:UI.ttl,f:{},hits:0,off:0,k0:sim.find(8)>=0,k8:false,k8out:0,old0:oldTray(),old:oldTray(),oldNow:oldTray()};
+  for(const k of["coal","jit","lru"])r.f[k]={first:UI[k],last:UI[k],on:0,off:0,at:0};outs.push(r);return r}
+const oldTray=()=>sim.stale().some(f=>f.k===0);
+// Notes what really happens during each trouble, so its postmortem tells this one and not the usual one.
+function watch(h){const s=sim;for(const r of outs){const live=s.t<=r.t1+.01,c=JSON.stringify(UI),was=s.t-h,hr=s.hitRate(),old=oldTray();
+  r.maxQ=Math.max(r.maxQ,s.q.length);if(s.wait.length)r.maxW=Math.max(r.maxW,s.t-s.wait[0].arr);if(hr!=null)r.minH=Math.min(r.minH,hr);
+  if(live){r.sMax=Math.max(r.sMax,UI.size);if(!UI.size&&r.u.size)r.gave=was;if(UI.size&&!r.u.size&&!r.got)r.got=was;Object.assign(r.u,UI);
+    for(const k in r.f){const f=r.f[k],on=UI[k];if(on!==f.last){f.last=on;f.at=was}f[on?"on":"off"]+=h}}
+  if(c!==r.c0){r.ch=was;r.c0=c}
+  if(r.kind==="batch"&&s.t<=r.t0+31){r.off=s.st.expired-r.snap.expired;if(s.power>=r.t0+60)r.cut=true}
+  if(s.t>r.t1)r.hits=s.st.hit-r.hit1;else r.hit1=s.st.hit;
+  if(live&&s.find(8)>=0)r.k8=true;
+  if(r.kind==="newpie"&&live)for(const e of s.ev)if(e.evict!=null&&e.k===8&&!e.seen){e.seen=true;r.k8out++}
+  if(live&&old&&!r.oldNow&&s.st.inval>r.snap.inval)r.again=true;r.oldNow=old;if(old)r.old=true}}
 function showCard(c){$("incT").textContent=c.ic+" "+c.t;$("incD").textContent=c.d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function fire(c){c.go(sim);sim.eff.push({k:c.k,until:sim.t+c.dur});begin(c.k,c.dur);lastDraw=c.k;showCard(c);nextSurp=sim.t+c.dur+45}
 function draw(){const act=new Set(sim.eff.map(e=>e.k)),pool=DECK.filter(c=>c.k!==lastDraw&&!act.has(c.k));if(!pool.length){msg="Every card is already in play: wait for one to end.";msgT=performance.now();return}fire(pick(pool))}
-function checkOuts(){const s=sim,h=s.hitRate(),w=s.wait.length?s.t-s.wait[0].arr:0;
-  for(const r of outs.slice()){r.maxQ=Math.max(r.maxQ,s.q.length);r.maxW=Math.max(r.maxW,w);if(h!=null&&s.t>r.t0+20)r.minH=Math.min(r.minH,h);if(JSON.stringify(UI)!==r.c0)r.ch=true;
-    if(s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}}
+function checkOuts(){const s=sim;
+  for(const r of outs.slice())if(s.t>=r.t1+60){outs.splice(outs.indexOf(r),1);postmortem(r)}
   if(surp&&!s.eff.length&&s.t>=nextSurp)draw()}
-function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,x=ctx(),d={};for(const k in st)d[k]=st[k]-p[k];
+function postmortem(r){const K=KIND[r.kind],st=sim.st,p=r.snap,u=r.u,d={};for(const k in st)d[k]=st[k]-p[k];
   const cost=d.lost*PRICE+d.stale*STALE+d.trips*TRIPC,hr=d.orders?d.hit/d.orders:0;
-  const rows=[["What happened",K.what(r,x)],
-    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.orders,"order")}, ${pct(hr)} found their dough in the fridge · ${pl(d.trips,"truck trip")} · longest wait ${fmtS(r.maxW)} · ${pl(d.lost,"customer")} walked out · ${pl(d.stale,"pizza")} on an old recipe · ${money(cost)} lost and spent (illustrative).${r.ch?" The setup was changed during the incident, so this mixes setups.":""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
-    ["Root cause",K.root(x,d,r)],["What would have prevented it",K.prev(x,d,r)],["The software name",K.sw]];
-  $("pmt").textContent=TITLE[r.kind]+" · "+(x.size?pl(x.size,"slot")+", keeps "+ttlTxt(x.ttl)+(x.coal?" · one cook fetches":"")+(x.jit?" · staggered":""):"no fridge");
+  const rows=[["What happened",K.what(r)],
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+60)} (the trouble and 1 min after): ${pl(d.orders,"order")}, ${pct(hr)} found their dough in the fridge · ${pl(d.trips,"truck trip")} · longest wait ${fmtS(r.maxW)} · ${pl(d.lost,"customer")} walked out · ${pl(d.stale,"pizza")} on an old recipe · ${money(cost)} lost and spent (illustrative).${r.ch?` The setup was changed at ${clk(r.ch)}, so this mixes setups.`:""}${r.overlap?" Other trouble overlapped, so some of this belongs to it.":""}`],
+    ["Root cause",K.root(r,d)],["What would have prevented it",K.prev(r,d)],["The software name",K.sw]];
+  $("pmt").textContent=TITLE[r.kind]+" · "+(!r.s0&&!u.size&&r.sMax?"a fridge for part of it":r.s0!==u.size?`${r.s0?pl(r.s0,"slot"):"no fridge"}, then ${u.size?pl(u.size,"slot"):"no fridge"}`:u.size?pl(u.size,"slot"):"no fridge")+(r.sMax?", keeps "+ttlTxt(u.ttl):"")+[["coal","one cook fetches"],["jit","staggered"]].filter(([k])=>had(r,k)).map(([k,n])=>` · ${n}`+(part(r,k)?` (${span(r.f[k])})`:"")).join("");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Power fails, recipes change and fashions shift; nobody did anything wrong. The question is how the fridge was set up to cope.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -424,7 +452,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newSim();warm(60);
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);watch(h);sdt-=h}checkOuts()}
   render();if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 window.__lab={makeSim,DECK,UI,sim:()=>sim,fire:k=>fire(DECK.find(c=>c.k===k)),post:()=>{for(const r of outs.slice()){outs.splice(outs.indexOf(r),1);postmortem(r)}},explain};

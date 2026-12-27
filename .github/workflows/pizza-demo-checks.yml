@@ -4,17 +4,15 @@ on:
   push:
     paths:
       - 'docs/index.html'
-      - 'tests/pizza-demo.test.cjs'
-      - 'docs/pizza-empire/call-back.html'
-      - 'tests/pizza-empire-call-back.test.cjs'
+      - 'docs/pizza-empire/**'
+      - 'tests/**'
       - 'package.json'
       - '.github/workflows/pizza-demo-checks.yml'
   pull_request:
     paths:
       - 'docs/index.html'
-      - 'tests/pizza-demo.test.cjs'
-      - 'docs/pizza-empire/call-back.html'
-      - 'tests/pizza-empire-call-back.test.cjs'
+      - 'docs/pizza-empire/**'
+      - 'tests/**'
       - 'package.json'
       - '.github/workflows/pizza-demo-checks.yml'
 

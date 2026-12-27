@@ -239,42 +239,91 @@ function makeSim(cfg){
     s.all=s.all.filter(o=>!(o.endT!=null&&s.t-o.endT>20))};
   return s}
 
-// ---------- incident cards and postmortem text (x = settings when the incident ended)
+// ---------- incident cards and postmortem text
+// r = what this incident really did (watch() and the sim's events fill it in while it lasts); x = the settings when it ended
 const SN={rr:"round robin",rand:"random",least:"least busy",w:"weighted 2:1"};
 const BK=["oven","gray","flap"];
-const det=(r,x)=>x.hc==="off"?"":r.det!=null?` Health checks took B out of rotation ${Math.round(r.det)} s after it started; ${r.gap} order${r.gap===1?" was":"s were"} sent to B in that window.`:` Health checks never took B out; ${r.gap} orders went to B meanwhile.`;
+const SETS={strat:c=>c.strat,hc:c=>c.hc,chk:c=>c.hc==="off"?"off":c.hc+" every "+c.iv+" s",rise:c=>c.rise,backup:c=>c.backup}; // chk = kind and interval together
+const kept=(r,k)=>r.set[k].length===1; // not changed during the incident
+const onoff=(r,k)=>r.set[k].map(e=>+(!!e[1]&&e[1]!=="off")).filter((v,i,a)=>v!==a[i-1]).join(""); // "0" never on, "1" always on, "01" turned on during it, "10" turned off during it
+const when=(r,k)=>clk(r.set[k].find((e,i,a)=>i&&(!e[1]||e[1]==="off")!==(!a[i-1][1]||a[i-1][1]==="off"))[0]);
+const nOrd=(n,v)=>`${n} order${n===1?"":"s"}${v?n===1?" was":" were":""}`;
+const det=r=>{const m=r.back+r.forced,more=m?` ${m} more went to B later on${r.back?"":", when Shop A was out of rotation too"}.`:"";
+  return r.det!=null?` Health checks took B out of rotation ${Math.round(r.det)} s after it started; ${nOrd(r.gap,1)} sent to B in that window.${more}`
+    :onoff(r,"hc")==="0"?` ${nOrd(r.gap,1)} sent to B while it had the problem.`
+    :r.out0?` B was already out of rotation when it started; ${nOrd(r.gap,1)} sent to B before it ended.`:` Health checks never took B out; ${r.gap} order${r.gap===1?"":"s"} went to B meanwhile.`};
+const few=r=>r.sent.B*3<r.sent.A+r.sent.B; // B got less than its usual third
+const twice=r=>r.mixed?" Shop B's oven had another fault for part of this time, so some of the trouble belongs to that one.":"";
+const spareB="A spare oven at B (lesson 5) avoids the outage.",reSend=" Stuck orders could be re-sent to A: a retry, made safe by idempotency (lesson 7).";
+const tookB="A had to take B's orders too. It bakes only 8 a minute, so some customers there waited too long",mins=r=>+(r.dur/60).toFixed(1);
+const deepCare=" Set the wait limit with care: too strict and a busy but healthy shop gets taken out.";
 const KIND={
  oven:{ic:"🔥",t:"Shop B's oven dies",d:"B's only oven breaks. Repair takes 6 shop minutes. Orders sent to B can't be baked.",
   what:r=>`Shop B's only oven broke at ${clk(r.t0)} and was fixed 6 minutes later.`,
-  root:(r,x)=>x.hc==="off"?`There were no health checks, so the dispatcher couldn't tell and kept sending B ${x.strat==="least"?"orders whenever its line looked shorter. Least busy saw B's line grow and sent it fewer, which limited the damage, but orders already there were stuck.":"its usual share under "+SN[x.strat]+". Those orders waited for an oven that didn't work, and customers cancelled after 3 minutes."}`
-    :`The dispatcher phoned every ${x.iv} s. B failed 2 checks in a row and was taken out of rotation, but orders sent before that, and those already waiting at B, were stuck behind a dead oven.`,
-  prev:(r,x)=>x.hc==="off"?"Health checks ($20 a month): phone each shop every few seconds and stop sending to one that can't bake.":"A shorter check interval shrinks the window (more calls). A spare oven at B (lesson 5) avoids the outage. Stuck orders could be re-sent to A: a retry, made safe by idempotency (lesson 7).",
+  root:(r,x)=>{const h=onoff(r,"hc");return(h==="0"?`There were no health checks, so the dispatcher couldn't tell and kept sending B ${!kept(r,"strat")?"orders. Those waited for an oven that didn't work, and customers cancel after 3 minutes.":x.strat==="least"?"orders whenever its line looked shorter. "+(few(r)?"Least busy saw B's line grow and sent it fewer, which limited the damage, but orders already there were stuck.":"Orders already there were stuck, and so were new ones."):"its usual share under "+SN[x.strat]+". Those orders waited for an oven that didn't work, and customers cancel after 3 minutes."}`
+    :h==="01"?`There were no health checks until ${when(r,"hc")}, so the dispatcher couldn't tell and kept sending B orders. `+(r.det!=null?`Once you turned the checks on, they took B out of rotation in ${Math.round(r.t0+r.det-r.set.hc.find(e=>e[1]!=="off")[0])} s.`:"They came too late to take B out before the repair.")
+    :h==="10"?(r.det!=null?"Health checks took B out of rotation":"Health checks had not caught it yet")+`, but you turned them off at ${when(r,"hc")}. After that the dispatcher couldn't tell that B was broken.`
+    :h!=="1"?"The health checks were turned on and off during the outage. While they were off the dispatcher couldn't tell that B was broken."
+    :r.det!=null?`The dispatcher phoned every ${r.detIv} s${r.empty>5?", except while the desk was empty":""}. B failed 2 checks in a row and was taken out of rotation, but orders sent before that, and those already waiting at B, were stuck behind a dead oven.`
+    :r.out0?"B was already out of rotation when its oven broke"+(r.inB?", but orders already waiting there were stuck behind a dead oven.":", so no orders were waiting there."):"B was never caught failing 2 checks in a row, so the dispatcher kept sending it orders.")
+    +(r.det!=null&&r.other.A?` With B out, ${tookB} as well.`:"")},
+  prev:(r,x)=>{const h=onoff(r,"hc");return h==="0"?"Health checks ($20 a month): phone each shop every few seconds and stop sending to one that can't bake."
+    :h==="01"?"The same health checks, on before the oven broke. "+spareB:h!=="1"?"Keeping the health checks on for the whole outage. "+spareB
+    :(r.det!=null&&x.iv>5?"A shorter check interval shrinks the window (more calls). ":"")+spareB+reSend},
   sw:"An unhealthy backend. Active health checks probe each server on an interval and eject it after N failures in a row; time to detect ≈ interval × threshold. Passive checks (outlier detection) eject a server whose real responses fail."},
  gray:{ic:"🐌",t:"Shop B gets slow",d:"B's oven runs at a quarter speed (1 pizza a minute) for 6 minutes. B still answers the phone and says it can bake.",
-  what:r=>`From ${clk(r.t0)} Shop B's oven ran at a quarter speed for 6 minutes. B kept answering the phone.`,
-  root:(r,x)=>x.hc==="deep"?"The deep check asked how long B's wait was. Once it passed 4 minutes, B failed 2 checks and was taken out, so only the window before that hurt.":x.hc==="simple"?"B could still bake, so “Can you bake?” got a yes every time. The simple check passed while customers waited: a gray failure, not dead and not healthy.":"With no health checks nothing noticed; B kept getting orders while its line grew.",
-  prev:(r,x)=>x.hc==="deep"?"Working as designed. Set the wait limit with care: too strict and a busy but healthy shop gets taken out.":"A deep check that asks for the wait (or a passive check on slow answers), or Least busy, which sends fewer orders to a shop whose line keeps growing.",
+  what:r=>`From ${clk(r.t0)} Shop B's oven ran at a quarter speed for ${mins(r)} minutes.${onoff(r,"hc")==="0"?"":" B kept answering the phone."}`,
+  root:(r,x)=>{const a=r.set.hc,deep=t=>r.det!=null?`Once it passed 4 minutes, B failed 2 checks and was taken out${t}`+(r.back&&r.forced?`. But B got ${r.back+r.forced} more orders later: some when its line got shorter and it was put back, some when A's wait passed 4 minutes too.`:r.back?`. But when its line got shorter B was put back, and ${r.back} more order${r.back===1?"":"s"} went to the slow oven.`:r.forced?`. Later A's wait passed 4 minutes too, so with no good shop left B got ${r.forced} more order${r.forced===1?"":"s"}.`:r.other.A?`. But then ${tookB}.`:", so only the window before that hurt.")
+      :r.out0?"B was already out of rotation when its oven got slow.":"It was never over 4 minutes for 2 checks in a row, so B stayed in rotation.";
+    if(a.length===1)return x.hc==="deep"?"The deep check asked how long B's wait was. "+deep(""):x.hc==="simple"?"B could still bake, so “Can you bake?” got a yes every time. The simple check passed while customers waited: a gray failure, not dead and not healthy."+(r.det!=null?" It failed only when another fault stopped the oven.":"")
+      :x.strat==="least"&&kept(r,"strat")&&few(r)?"With no health checks nothing noticed. But Least busy saw B's line and sent it fewer orders, which limited the damage.":"With no health checks nothing noticed; B kept getting orders while its line grew.";
+    if(a.length===2&&x.hc==="deep")return(a[0][1]==="off"?"With no health checks nothing noticed at first":"B could still bake, so “Can you bake?” got a yes every time and the simple check passed: a gray failure")+`. At ${clk(a[1][0])} you switched to the deep check, which asks how long B's wait is. `+(r.det!=null?deep(` (${Math.round(r.det)} s after the trouble started)`):"It did not take B out before the oven was back to normal.");
+    return"B could still bake, so a simple check gets a yes: a gray failure, not dead and not healthy. Only the deep check asks for the wait, and it "+(a.some(e=>e[1]==="deep")?"was on for only part of the time.":"was never on.")},
+  prev:(r,x)=>{const a=r.set.hc;return a.length===1&&x.hc==="deep"?(r.det!=null?"The deep check did its job.":"The deep check was ready.")+deepCare
+    :a.some(e=>e[1]==="deep")?"The deep check, on the whole time."+deepCare
+    :"A deep check that asks for the wait (or a passive check on slow answers)"+(kept(r,"strat")&&x.strat==="least"?".":", or Least busy, which sends fewer orders to a shop whose line keeps growing.")},
   sw:"A gray failure: the server passes a shallow health check (process up, port open) but serves badly. Deep health checks that do real work, latency-aware balancing (least outstanding requests) and outlier detection on slow responses catch it."},
  flap:{ic:"🔁",t:"B's oven keeps tripping",d:"For 5 minutes B's oven cuts out for 40 s, comes back for 30 s, and cuts out again.",
-  what:r=>`From ${clk(r.t0)} Shop B's oven cut out for 40 s, came back for 30 s, and repeated for 5 minutes. B was switched in or out of rotation ${r.flips} time${r.flips===1?"":"s"}.`,
-  root:(r,x)=>x.hc==="off"?"With no checks B kept getting orders through every cut-out.":x.rise<=2?"Two good checks were enough to come back, so B was put back in rotation during short recoveries, then taken out again: flapping. Orders sent in each “up” window were caught by the next cut-out.":`Asking for 6 good checks (${6*x.iv} s of good answers) kept B out until it had really recovered, so it switched far less.`,
-  prev:(r,x)=>x.hc!=="off"&&x.rise>2?"Working as designed. Then fix the loose wire.":"Ask for more good checks before trusting a shop again (or a hold-down timer), then fix the loose wire.",
+  what:r=>`From ${clk(r.t0)} Shop B's oven cut out for 40 s, came back for 30 s, and repeated for 5 minutes.${onoff(r,"hc")==="0"?"":` Health checks switched B in or out of rotation ${r.outN+r.inN} time${r.outN+r.inN===1?"":"s"}.`}`,
+  root:(r,x)=>{const h=onoff(r,"hc"),same=kept(r,"rise")&&kept(r,"chk");if(h==="0")return"With no checks B kept getting orders through every cut-out.";
+    return(h==="1"?"":h==="01"?`There were no health checks until ${when(r,"hc")}, so B kept getting orders through the cut-outs before that. `:"While the health checks were off, B got orders even during the cut-outs. ")
+    +(r.outN>1?(same&&x.rise>2?`Even 6 good checks were not enough: phoning every ${x.iv} s, they take about ${6*x.iv} s, no longer than a short recovery. So B`:same?"Two good checks were enough to come back, so B":"B")+" was put back in rotation during short recoveries, then taken out again: flapping. Orders sent in each “up” window were caught by the next cut-out."
+    :r.outN&&r.inN?"B was taken out of rotation, then put back during a short recovery, when the oven was not really fixed yet."
+    :r.outN&&h==="1"?(same&&x.rise>2?`Asking for 6 good checks (${6*x.iv} s of good answers) kept B out until it had really recovered, so it switched far less.`:"B was taken out of rotation and never gave enough good answers in a row to come back before the oven was fixed.")
+    :r.outN?"The checks took B out of rotation once.":r.out0?"B was already out of rotation when the trouble began.":h!=="1"?"While they were on, the checks never got 2 bad answers in a row, so they never took B out.":"The checks never got 2 bad answers in a row, so B stayed in rotation: "+(r.empty>5?"with the dispatcher out, nobody phoned for part of that time.":"the calls were too far apart for such short cut-outs."))},
+  prev:(r,x)=>{const h=onoff(r,"hc");return(h==="0"?"Health checks ($20 a month) that ask for several good answers before trusting a shop again":h!=="1"?"Keep the health checks on the whole time"+(x.rise>2?"":", and ask for several good answers before trusting a shop again")
+    :r.outN&&!r.inN?"The health checks did their job. Now fix the loose wire.":!r.outN&&!r.out0?(r.empty>5&&!x.backup?"A backup dispatcher, so the phone calls never stop":"Phone more often, so that 2 checks land inside one cut-out")
+    :x.rise>2?"A hold-down timer: after a shop fails, keep it out for a few minutes whatever it answers":"Ask for more good checks before trusting a shop again (or a hold-down timer)")+(h==="1"&&r.outN&&!r.inN?"":", then fix the loose wire.")},
   sw:"Flapping. Health-check thresholds (how many failures take a server out, how many passes bring it back) and dampening trade reaction speed against how often traffic shifts."},
  rush:{ic:"🏟️",t:"Stadium rush",d:"The game ends: orders double to 20 a minute for 3 minutes. Both shops together bake 12.",
-  what:r=>`A stadium emptied at ${clk(r.t0)}: 20 orders a minute for 3 minutes.`,
-  root:(r,x)=>"Demand (20 a minute) was above what both shops can bake together (12). No rule can fix that; the dispatcher can only share the wait."+(x.strat==="rr"||x.strat==="rand"?" Splitting half and half made it worse: B got about 10 a minute but bakes 4.":" Sharing by capacity kept both lines growing at the same pace."),
+  what:r=>`A stadium emptied at ${clk(r.t0)}: about 20 orders a minute for 3 minutes.`,
+  root:(r,x)=>"Demand (about 20 a minute) was above what both shops can bake together (12). No rule can fix that; the dispatcher can only share the wait."+(r.sent.A+r.sent.B?` ${(r.sent.A/3).toFixed(1)} a minute went to A, which bakes 8, and ${(r.sent.B/3).toFixed(1)} to B, which bakes 4.`:"")
+    +(!kept(r,"strat")||r.odd||r.empty>5?"":x.strat==="rr"||x.strat==="rand"?" Splitting half and half made it worse: B's wait grew much faster than A's.":x.strat==="w"?" Sharing by capacity made the wait grow at about the same pace in both shops.":" Least busy kept the two shops about equally full, so B, which bakes half as fast, had the longer wait.")
+    +(r.odd?" Shop B also had trouble or was out of rotation for part of that time.":"")+(r.empty>5?` Nobody was at the desk for ${Math.round(r.empty)} s of it, so fewer orders reached the shops.`:""),
   prev:()=>"More capacity for big days (a third shop or extra staff: autoscaling, lesson 13) or turning some orders away early (lesson 4).",
   sw:"Load balancing spreads load; it doesn't create capacity. When total demand exceeds total capacity, add servers (autoscaling) or shed load (rate limiting, backpressure)."},
  disp:{ic:"🤒",t:"The dispatcher goes home sick",d:"Nobody at the desk for 3 minutes. Both kitchens work fine.",
-  what:(r,x)=>`The dispatcher went home sick at ${clk(r.t0)} for 3 minutes.`+(x.backup?" The backup dispatcher took over.":""),
-  root:(r,x)=>x.backup?"The backup dispatcher picked up after 5 seconds, so orders kept flowing.":"There was only one dispatcher. With nobody at the desk every call rang out after 30 s, while both kitchens sat idle. The load balancer was itself a single point of failure.",
-  prev:(r,x)=>x.backup?"Working as designed. Practise the handover now and then.":"A second dispatcher ($250 a month) who takes over when the first is out.",
+  what:(r,x)=>`The dispatcher went home sick at ${clk(r.t0)} for 3 minutes.`+({1:" The backup dispatcher took over.","01":` You hired a backup dispatcher at ${onoff(r,"backup")==="01"?when(r,"backup"):""}.`}[onoff(r,"backup")]||""),
+  root:(r,x)=>{const b=onoff(r,"backup"),rang=r.hung?`, and ${r.hung} call${r.hung===1?"":"s"} rang out`:"";return b==="1"?"The backup dispatcher picked up after 5 seconds, so orders kept reaching the shops."
+    :b==="0"?`There was only one dispatcher. With nobody at the desk calls rang out after 30 s${r.idle>45?", while both kitchens ran out of work":""}. The load balancer was itself a single point of failure.`
+    :b==="01"?`There was only one dispatcher, so at first the desk was empty: for ${Math.round(r.empty)} s nobody sent orders to the shops${rang}. Then the backup you hired picked up and orders flowed again.`
+    :`The backup dispatcher was not there the whole time. The desk was empty for ${Math.round(r.empty)} s in all${rang}.`},
+  prev:(r,x)=>({1:"The backup did its job. Practise the handover now and then.",0:"A second dispatcher ($250 a month) who takes over when the first is out.","01":"The same backup dispatcher, hired before anyone gets sick."}[onoff(r,"backup")]||"Keeping the backup dispatcher for as long as the first one is out."),
   sw:"A load balancer needs redundancy too: an active–passive pair sharing a floating IP (for example VRRP), or several load balancers behind DNS or anycast. Managed cloud load balancers do this for you."},
- over:{ic:"📈",t:"Shop B falls behind",
-  what:()=>"Nothing broke. Shop B's customers began cancelling after waiting more than 3 minutes.",
-  root:(r,x)=>x.strat==="rr"?"Round robin sent every other order to B: about 5 a minute to a shop that bakes 4. B's line grew by about 1 a minute while A had room to spare.":x.strat==="rand"?"Random sent about half the orders to B: about 5 a minute to a shop that bakes 4, with unlucky streaks on top.":"Both shops were busy and a burst of orders pushed waits past 3 minutes.",
-  prev:()=>"Share by real capacity: Weighted 2:1, or Least busy, which notices B's longer line.",
-  sw:"Round robin assumes every server is equal. For unequal servers use weighted round robin or least outstanding requests."}};
+ // w = the shop that lost most, j = how its line built up since it was last empty
+ over:{ic:"📈",t:"falls behind",
+  what:r=>`${recId?"Nothing was broken when it began":"Nothing broke"}. ${r.A&&r.B?"Customers at both shops":`Shop ${r.w.k}'s customers`} began cancelling after waiting more than 3 minutes.`+(r.hit?" Another incident started within the same minute; it gets its own report.":""),
+  root:(r,x)=>{const{k,j,rate}=r.w,one=j.rules.length===1&&!j.out&&!j.inc&&k==="B"?j.rules[0]:"";
+    return one==="rr"?"Round robin sent every other order to B: about 5 a minute to a shop that bakes 4. B's line grew by about 1 a minute while A had room to spare."
+      :one==="rand"?"Random sent about half the orders to B: about 5 a minute to a shop that bakes 4, with unlucky streaks on top."
+      :(j.inc?`The line built up during earlier trouble (${j.kinds.map(v=>`“${KIND[v].t}”`).join(" and ")}, over at ${clk(j.inc.t1)}) and had not cleared yet. `:"")+`Shop ${k}'s line was last empty at ${clk(j.t)}. Since then it got about ${rate} orders a minute, and it bakes ${k==="A"?8:4}.`
+        +(k==="B"&&j.rules.some(half)?` ${j.rules.filter(half).map(v=>SN[v][0].toUpperCase()+SN[v].slice(1)).join(" and ")} gave B half the orders for ${j.rules.length>1||j.out?"part of":"all of"} that time.`:"")
+        +(j.inc?" The shops bake only 2 a minute more than arrive, so a long line takes many minutes to clear.":k==="B"&&j.rules.some(half)?"":" An unlucky burst of orders pushed waits past 3 minutes.")},
+  prev:(r,x)=>{const{k,j}=r.w,h=k==="B"&&j.rules.some(half);
+    return[h&&(half(x.strat)?"Share by real capacity: Weighted 2:1, or Least busy, which notices B's longer line.":`The rule you switched to (${SN[x.strat]}), used from the start.`),
+      j.inc?(j.kinds.some(v=>v!=="rush")?"A spare oven at B (lesson 5)"+(j.kinds.includes("rush")?" and more capacity for big days":""):"More capacity for big days")+", so the line never gets that long. Turning some orders away early (lesson 4) helps it clear.":!h&&"A little more capacity, such as a second oven at B. The rule already shares by capacity; it just has little room for bursts."].filter(Boolean).join(" ")},
+  sw:r=>r.w.j.inc?"A backlog outlives the fault that caused it. It drains only as fast as your spare capacity (what you can serve minus what arrives), so a system that runs nearly full recovers slowly.":"Round robin assumes every server is equal. For unequal servers use weighted round robin or least outstanding requests."}};
+const half=v=>v==="rr"||v==="rand";
 const DECK=[
  {k:"oven",ok:s=>BK.every(f=>!(f==="oven"?s.shops.B.dead:s.shops.B[f])),go:s=>{s.shops.B.dead=DUR.oven}},
  {k:"gray",ok:s=>BK.every(f=>!(f==="oven"?s.shops.B.dead:s.shops.B[f])),go:s=>{s.shops.B.slow=DUR.gray}},
@@ -330,23 +379,33 @@ for(const k of["A","B"]){const y0=LY[k],c=SH[k],o={};
 const tokL=S("g",{},svg);
 
 // ---------- live state
-let sim,toks=new Map(),speed=10,playing=true,outs=[],recId=0,over=null,overDone=false,nextSurp=null,surp=false,lastDraw="",incTimer=0,snap=false,msg="",msgT=0;
+let sim,toks=new Map(),speed=10,playing=true,outs=[],recId=0,over=null,overDone=false,nextSurp=null,surp=false,lastDraw="",jam={},incTimer=0,snap=false,msg="",msgT=0;
 const pulses={A:null,B:null};
 const UI={strat:"w",hc:"off",iv:15,rise:2,backup:false};
 const ctx=()=>Object.assign({},sim.cfg);
-function newSim(){tokL.replaceChildren();toks=new Map();outs=[];over=null;overDone=false;nextSurp=null;$("pm").hidden=true;
+function newSim(){tokL.replaceChildren();toks=new Map();outs=[];jam={};over=null;overDone=false;nextSurp=null;$("pm").hidden=true;
   sim=makeSim(Object.assign({},UI));snap=true;
   sim.onArrive=o=>{for(const r of outs)if(r.t1==null&&(r.kind==="rush"||r.kind==="disp"))return tag(o,r)};
-  sim.onRoute=o=>{if(o.shop!=="B")return;for(const r of outs)if(r.t1==null&&BK.includes(r.kind)){if(r.det==null)r.gap++;if(!o.inc)tag(o,r);return}};
+  sim.onRoute=o=>{for(const k in jam)jam[k][o.shop]++;for(const r of outs)if(r.t1==null)r.sent[o.shop]++;
+    if(o.shop!=="B")return;for(const r of outs)if(r.t1==null&&BK.includes(r.kind)){if(r.det==null)r.gap++;else r[sim.shops.B.up?"back":"forced"]++;if(!o.inc)tag(o,r)}};
   sim.onEnd=o=>{const r=o.inc&&outs.find(x=>x.id===o.inc);
+    if(o.stage!=="served")for(const q of outs){if(q!==r)q.other[o.shop||"desk"]++;if(o.stage==="hung"&&q.t1==null)q.hung++}
     if(r){if(o.stage==="served"){r.served++;r.wsum+=o.wait}else r.lost++;return}
     if(o.stage!=="cancel")return;
-    if(over&&sim.t<=over.t1)over.lost++;
-    else if(!over&&!overDone&&!outs.length){over={kind:"over",t0:sim.t,t1:sim.t+60,lost:1,x:ctx()}}};
-  sim.onEv=(type,sh)=>{if(type==="down"&&sh.k==="B")for(const r of outs)if(r.t1==null&&BK.includes(r.kind)&&r.det==null)r.det=sim.t-r.t0};
+    if(over&&sim.t<=over.t1){over.lost++;over[o.shop]++}
+    else if(!over&&!overDone&&!outs.length){over={kind:"over",t0:sim.t,t1:sim.t+60,lost:1,A:0,B:0,x:ctx(),set:start(),jam:JSON.parse(JSON.stringify(jam))};over[o.shop]++}};
+  sim.onEv=(type,sh)=>{if(sh.k==="B")for(const r of outs)if(r.t1==null&&BK.includes(r.kind)){r[type==="down"?"outN":"inN"]++;if(type==="down"&&r.det==null){r.det=sim.t-r.t0;r.detIv=sim.cfg.iv}}};
   sim.onChk=(k,ok)=>{if(!pulses[k]||performance.now()-pulses[k].born>500)pulses[k]={ok,born:performance.now()}}}
 function tag(o,r){o.inc=r.id;r.tagged++}
-function warm(sec){for(let i=0;i<sec/.25;i++)sim.step(.25);snap=true}
+function warm(sec){for(let i=0;i<sec/.25;i++){sim.step(.25);watch(.25)}snap=true}
+const start=()=>{const o={};for(const k in SETS)o[k]=[[sim.t,SETS[k](sim.cfg)]];return o};
+// Notes what really happens, so a postmortem describes this night and not the usual one.
+function watch(h){const s=sim,B=s.shops.B,bad=!s.ok(B)||B.slow>0||B.flap>0||!B.up;
+  for(const k of["A","B"]){if(!jam[k]||!s.shops[k].line.length)jam[k]={t:s.t,A:0,B:0,rules:[],out:false,inc:null,kinds:[]};
+    const j=jam[k];if(!j.rules.includes(s.cfg.strat))j.rules.push(s.cfg.strat);if(!B.up)j.out=true;for(const r of outs)if(r.t1==null&&(r.kind==="rush"||BK.includes(r.kind)&&(k==="B"||!B.up||s.cfg.strat==="least"))){j.inc=r;if(!j.kinds.includes(r.kind))j.kinds.push(r.kind)}} // a fault at B reaches A's line only if A gets B's orders
+  for(const r of outs){if(r.t1!=null||ENDED[r.kind](s))continue;
+    for(const k in SETS){const a=r.set[k],e=a[a.length-1],v=SETS[k](s.cfg);if(e[1]!==v){if(e[0]>=s.t-h-.001)e[1]=v;else a.push([s.t-h,v]);if(a.length>1&&a[a.length-2][1]===v)a.pop()}}
+    r.dur+=h;if(!s.disp())r.empty+=h;if(!s.out(s.shops.A)&&!s.out(B))r.idle+=h;if(bad)r.odd=true;if(BK.includes(r.kind)&&(B.dead>0)+(B.slow>0)+(B.flap>0)>1)r.mixed=true}}
 function makeTok(o){const g=S("g",{},tokL),tk=S("g",{},g);
   const paper=S("rect",{x:-8,y:-10,width:16,height:20,rx:2,fill:"#f1f5f9"},tk);
   [-5,0].forEach(y=>S("line",{x1:-4,y1:y,x2:4,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
@@ -421,21 +480,28 @@ function render(rdt,now){const s=sim;
 // ---------- incidents and postmortems
 function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function fire(k){const c=DECK.find(d=>d.k===k);if(!c.ok(sim))return false;c.go(sim);
-  const r={id:++recId,kind:k,t0:sim.t,t1:null,det:null,gap:0,tagged:0,lost:0,served:0,wsum:0,fl0:sim.shops.B.flips};outs.push(r);
+  const r={id:++recId,kind:k,t0:sim.t,t1:null,det:null,gap:0,tagged:0,lost:0,served:0,wsum:0,set:start(),overlap:outs.length>0,out0:!sim.shops.B.up,inB:sim.out(sim.shops.B),mixed:false,back:0,forced:0,outN:0,inN:0,hung:0,dur:0,empty:0,idle:0,odd:false,sent:{A:0,B:0},other:{A:0,B:0,desk:0}};
+  outs.forEach(q=>q.overlap=true);if(over)over.hit=true;outs.push(r);
   if(BK.includes(k))for(const o of sim.all)if(o.shop==="B"&&o.endT==null&&!o.inc)tag(o,r);
   lastDraw=k;const K=KIND[k];showCard(K.ic,K.t,K.d);return true}
 function draw(){const pool=DECK.filter(d=>d.k!==lastDraw).sort(()=>Math.random()-.5);for(const d of pool)if(fire(d.k))return true;
   msg="Everything that can break is already broken: wait for a repair.";msgT=performance.now();return false}
 function checkOuts(){const s=sim;
-  for(const r of outs.slice()){if(r.t1==null&&ENDED[r.kind](s)){r.t1=s.t;r.x=ctx();r.flips=s.shops.B.flips-r.fl0}
+  for(const r of outs.slice()){if(r.t1==null&&ENDED[r.kind](s)){r.t1=s.t;r.x=ctx()}
     if(r.t1!=null&&s.t>=r.t1+20&&r.lost+r.served>=r.tagged){outs.splice(outs.indexOf(r),1);postmortem(r)}}
   if(over&&s.t>=over.t1){const r=over;over=null;overDone=true;postmortem(r)}
   if(surp){if(outs.some(r=>r.t1==null))nextSurp=null;else if(nextSurp==null)nextSurp=s.t+45;else if(s.t>=nextSurp){nextSurp=null;draw()}}}
+// One setting for the title: its value, or how it changed while the incident ran.
+const told=(a,say)=>a.length<3?say(a[0][1])+(a[1]?`, then ${say(a[1][1])} from ${clk(a[1][0])}`:""):`${say(a[0][1])}, changed ${a.length-1} times, ${say(a[a.length-1][1])} at the end`;
 function postmortem(r){const K=KIND[r.kind],x=r.x;
+  if(r.kind==="over"){const k=r.A>r.B?"A":"B",j=r.jam[k];r.w={k,j,rate:(j[k]*60/Math.max(1,r.t0-j.t)).toFixed(1)}}
+  const o=r.other,more=o&&[[o.A,"at Shop A"],[o.B,"at Shop B"],[r.kind==="disp"?0:o.desk,"at the desk"]].filter(e=>e[0]),n=more&&more.reduce((a,e)=>a+e[0],0);
   const imp=r.kind==="over"?`In the minute from ${clk(r.t0)}: ${r.lost} order${r.lost===1?"":"s"} cancelled at the shops (${money(r.lost*PRICE)} lost).`
-    :`${r.tagged} orders affected: ${r.lost} ${r.kind==="disp"?"rang out or were cancelled":"cancelled"} (${money(r.lost*PRICE)} lost) and ${r.served} served${r.served?`, taking ${fmtS(r.wsum/r.served)} on average`:""}.`+(BK.includes(r.kind)?(x.hc==="off"?` ${r.gap} orders were sent to B while it had the problem.`:det(r,x)):"");
-  const rows=[["What happened",K.what(r,x)],["Impact",imp],["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)],["The software name",K.sw]];
-  $("pmt").textContent=`${K.ic} ${K.t} · ${SN[x.strat]}, health checks ${x.hc==="off"?"off":x.hc+" every "+x.iv+" s"}${x.backup?", backup dispatcher":""}`;
+    :`${nOrd(r.tagged)} ${r.overlap?"counted here":"affected"}: ${r.lost} ${r.kind==="disp"&&r.hung?"rang out or were cancelled":"cancelled"} (${money(r.lost*PRICE)} lost) and ${r.served} served${r.served?`, taking ${fmtS(r.wsum/r.served)} on average`:""}.`+(BK.includes(r.kind)?det(r):"")
+      +(n?` The shops lost ${n===1?"1 more order":n+" more orders"} between ${clk(r.t0)} and ${clk(sim.t)} that ${n===1?"is":"are"} not in this count: ${more.map(e=>e.join(" ")).join(", ")}.`:"")+(r.kind==="disp"&&o&&o.desk?` ${o.desk===1?"1 caller who was":o.desk+" callers who were"} already on the line when it began rang out too.`:"")+(r.overlap?" Another incident overlapped with this one; each order is counted in only one of the reports.":"");
+  const rows=[["What happened",K.what(r,x)],["Impact",imp],["Root cause",K.root(r,x)+(BK.includes(r.kind)?twice(r):"")],["What would have prevented it",K.prev(r,x)],["The software name",r.kind==="over"?K.sw(r):K.sw]];
+  const b=r.set.backup;
+  $("pmt").textContent=`${K.ic} ${r.kind==="over"?(r.A&&r.B?"Both shops fall behind":`Shop ${r.w.k} falls behind`):K.t} · ${told(r.set.strat,v=>SN[v])}, health checks ${told(r.set.chk,v=>v)}${b.length>1?", backup dispatcher "+(b.length>2?"for part of it":(b[1][1]?"hired":"let go")+" at "+clk(b[1][0])):x.backup?", backup dispatcher":""}`;
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Ovens break and people get sick; nobody did anything wrong. The question is how the dispatcher was set up to cope.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -495,7 +561,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newSim();warm(120);
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h}checkOuts()}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);watch(h);sdt-=h}checkOuts()}
   render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 }

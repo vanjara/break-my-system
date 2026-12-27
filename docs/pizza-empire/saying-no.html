@@ -123,7 +123,7 @@ function rng(seed){let s=seed;return()=>(s=(s*16807)%2147483647)/2147483647}
 function makeShop(o){
   const R=o.rand||Math.random;
   const s={t:0,policy:o.policy,cap:o.cap,limit:!!o.limit,P:o.P,mul:1,bake:BAKE,dup:false,dupTag:null,tagNow:null,
-    queue:[],cook:null,shelf:[],oven:null,plan:{pending:0,tokens:BUCKET,tag:null},seq:0,
+    queue:[],cook:null,shelf:[],oven:null,plan:{pending:0,tokens:BUCKET,tags:[]},seq:0,
     st:{served:0,turned:0,walked:0,wasted:0,earned:0,lost:0,declined:0},recent:[],tags:{},onNew:o.onNew||null};
   const gap=()=>-Math.log(1-R())*60/(DEMAND*s.mul);
   s.nextArr=gap();
@@ -141,11 +141,11 @@ function makeShop(o){
     if(s.policy==="cap"&&s.queue.length>=s.cap){finish(o,"turned");return}
     if(s.policy==="quote"&&!o.dup&&!o.planner&&s.est()>o.pat){o.declined=true;finish(o,"turned");return}
     o.stage="q";s.queue.push(o)};
-  s.party=tag=>{s.T(tag).placed+=PARTY;s.plan.pending+=PARTY;s.plan.tag=tag};
+  s.party=tag=>{s.T(tag).placed+=PARTY;s.plan.pending+=PARTY;for(let i=0;i<PARTY;i++)s.plan.tags.push(tag)};
   s.step=dt=>{s.t+=dt;
     while(s.t>=s.nextArr){s.arrive(null,s.tagNow);if(s.dup)s.arrive("dup",s.dupTag);s.nextArr+=gap()}
     if(s.limit)s.plan.tokens=Math.min(BUCKET,s.plan.tokens+dt/REFILL);
-    while(s.plan.pending>0&&(s.policy!=="cap"||s.queue.length<s.cap)&&(!s.limit||s.plan.tokens>=1)){if(s.limit)s.plan.tokens--;s.plan.pending--;s.arrive("planner",s.plan.tag,true)}
+    while(s.plan.pending>0&&(s.policy!=="cap"||s.queue.length<s.cap)&&(!s.limit||s.plan.tokens>=1)){if(s.limit)s.plan.tokens--;s.plan.pending--;s.arrive("planner",s.plan.tags.shift(),true)}
     for(let i=s.queue.length-1;i>=0;i--){const o=s.queue[i];if(s.t-o.arr>o.pat){s.queue.splice(i,1);walk(o,false)}}
     for(const o of [s.cook,...s.shelf,s.oven])if(o&&!o.gone&&s.t-o.arr>o.pat)walk(o,true);
     if(s.oven){s.oven.rem-=dt;if(s.oven.rem<=0){const o=s.oven;s.oven=null;finish(o,o.gone||o.dup?"waste":"served")}}
@@ -156,40 +156,58 @@ function makeShop(o){
   return s}
 
 // ---------- incident deck
-const W=p=>p==="all"?"all":p==="cap"?"cap":"quote";
+// Every root and prev gets f, the facts of this incident (see facts() below): f.p is the door rule while it lasted, or "mix" if that changed.
+const NO="Cap the line or quote the wait",LIM="A per-customer limit: a token bucket that refills at a fixed rate, so one customer can't take the whole kitchen.";
+const some=(n,of)=>n>=of?"all "+of:n+" of the "+of;
+const LOW=()=>(shop.cap>2?"A lower cap or a":"A")+" quoted wait, so people who won't get a pizza in time hear no at the door.",gaveUp=f=>f.walked?` But ${f.walked} who got in line gave up after waiting.`:"";
 const DECK=[
  {k:"bus",ic:"🚌",t:"A bus of 30 fans pulls up",d:"30 orders arrive in the same second, on top of the usual 10 a minute.",dur:180,
   start:(s,tag)=>{for(let i=0;i<30;i++)s.arrive(null,tag)},
   what:"A bus of 30 fans arrived in the same second, on top of the usual 10 orders a minute.",
-  root:(p)=>({all:"The line had no limit. 30 extra tickets meant about 7½ extra minutes of oven time (30 × 15 s) for everyone behind them, so patience ran out further down the line.",cap:"The line was capped, so most of the bus read the sign and left within seconds. The people already inside barely noticed.",quote:"The quote jumped by several minutes, so fans who couldn't wait that long left at once instead of finding out the hard way."})[W(p)],
-  prev:(p)=>p==="all"?"Cap the line or quote the wait, so a burst becomes a few fast no's instead of a long wait for everyone.":"Nothing more at the door. Only a bigger kitchen would serve more of them, and that costs real money.",
+  root:f=>f.p==="all"?"The line had no limit. 30 extra tickets meant up to 7½ extra minutes of oven time (30 × 15 s) for everyone behind them"+(f.walked+f.oW?", so patience ran out further down the line.":".")
+    :(!f.turned?"The line still had room for the whole bus, so nobody was turned away. The people already inside kept their place."
+    :f.p==="cap"?`The line was capped, so ${some(f.turned,30)} read the sign and left within seconds. The people already inside barely noticed.`:`The screen showed the wait, so ${some(f.turned,30)} left at once instead of finding out the hard way.`)+gaveUp(f),
+  prev:f=>f.p==="cap"&&f.walked?LOW():f.p!=="all"?(f.walked?"":"Nothing more at the door. ")+"Only a bigger kitchen would serve more of them, and that costs real money.":f.no?`${NO} before the bus comes. The new door rule at ${f.no} came too late for this one: the bus was already in line.`:NO+", so a burst becomes a few fast no's instead of a long wait for everyone.",
   sw:"A traffic burst. Bounded queues and load shedding: answer 503 Service Unavailable with Retry-After instead of queuing forever."},
  {k:"slow",ic:"🐢",t:"The oven runs slow",d:"A door seal fails. For 3 minutes bakes take 30 s instead of 15: the kitchen drops from 4 to 2 pizzas a minute.",dur:180,window:true,
   start:s=>{s.bake=30},end:s=>{s.bake=BAKE},
   what:"The oven ran slow for 3 minutes: bakes took 30 s instead of 15, so the kitchen dropped from 4 to 2 pizzas a minute.",
-  root:(p)=>({all:"Capacity halved while demand didn't. With no limit, the line just got longer and older.",cap:"The cap kept the line short, but each place in it now took twice as long, so waits doubled for those inside.",quote:"People inside had been quoted a wait for a healthy oven. When it slowed, the quote was wrong and some ran out of patience."})[W(p)],
-  prev:()=>"Let the limit follow capacity instead of a fixed number: when the oven slows, shrink the line or re-quote. Spare ovens are lesson 5.",
+  root:f=>({all:"Capacity halved while demand didn't. With no limit on the line, it just got longer and older.",cap:(f.turned?`The cap held the line to ${f.maxQ} or fewer`:"The line still had room for everyone")+", but each place in it now took twice as long to clear, so waits grew for those inside.",quote:f.inside?"People inside had been quoted a wait for a healthy oven. When it slowed, that quote was too short"+(f.walked?` and ${many(f.walked,"customer")} ran out of patience.`:"."):"Capacity halved while demand didn't. Nobody was waiting on an old quote, and newcomers saw the longer wait on the screen.",
+    mix:"Capacity halved while demand didn't. No door rule makes an oven faster, so the people in line had to wait longer."})[f.p],
+  prev:f=>(f.now==="quote"?"The screen already gives newcomers a longer quote when the oven slows."+(f.inside?" Tell the people inside too.":""):(f.now==="all"?NO+", and let that":"Let the")+" limit follow capacity instead of a fixed number: when the oven slows, shrink the line or re-quote.")+" Spare ovens are lesson 5.",
   sw:"A degraded dependency. Adaptive concurrency limits and admission control: accept only what you can finish now. A wait estimate from the good days is a stale promise."},
  {k:"blog",ic:"📸",t:"A food blogger posts",d:"Demand doubles to 20 orders a minute for 2 minutes.",dur:120,
   start:(s,tag)=>{s.mul=2;s.tagNow=tag},end:s=>{s.mul=1;s.tagNow=null},
   what:"A food blogger posted about the shop. Demand doubled to 20 orders a minute for 2 minutes.",
-  root:(p)=>({all:"Every extra customer was let in, so the line grew by about 16 a minute and held them for a long wait.",cap:"The cap absorbed the spike: extra people were turned away at once, and those inside kept their normal wait.",quote:"The quote rose quickly and impatient newcomers chose not to wait. A fair, informed no."})[W(p)],
-  prev:(p)=>p==="all"?"Shed load at the door: cap the line or quote the wait.":"Already handled at the door. Adding staff just for rush hours is autoscaling, lesson 13.",
+  root:f=>f.p==="all"?"Every extra customer was let in: 20 orders a minute for a kitchen that makes 4, so the line held them for a long wait."
+    :f.p==="mix"?`The door rule changed during the spike. ${some(f.turned,f.placed)} got a fast no at the door`+(f.turned<f.placed?"; the others joined the line and had to wait their turn.":".")
+    :(!f.turned?"The line still had room, so everyone who came was let in or chose to wait."
+    :f.p==="cap"?(f.walked?"":"The cap absorbed the spike: ")+`${some(f.turned,f.placed)} got a fast no at the door, and the line never got longer than ${f.maxQ}.`:"The screen showed the wait, and newcomers without that much patience left at once. A fair, informed no.")+gaveUp(f),
+  prev:f=>f.open?"Shed load at the door"+(f.no||f.p==="mix"?" for the whole spike":"")+": cap the line or quote the wait.":f.p==="cap"&&f.walked?LOW():(f.walked?"":"Already handled at the door. ")+"Adding staff just for rush hours is autoscaling, lesson 13.",
   sw:"A flash crowd (sometimes called the hug of death). Load shedding keeps the service working for the requests it accepts."},
  {k:"party",ic:"🎉",t:"The party planner calls",d:"One customer orders 40 pizzas at once: 10 minutes of oven time.",dur:240,
   start:(s,tag)=>s.party(tag),
   what:"One party planner ordered 40 pizzas at once: about 10 minutes of oven time for a single customer.",
-  root:(p,lim)=>lim?"The token bucket let the planner in at 2 a minute (5 at once to start), so regulars kept getting a place in line.":({all:"Nothing stopped one customer from taking 10 minutes of the kitchen. Everyone behind the 40 tickets waited much longer.",cap:"The planner kept trying the door and grabbed every place that opened in the capped line, so for about 10 minutes almost every regular was turned away.",quote:"The planner ignored the screen, the quote shot up by about 10 minutes, and regulars stopped joining."})[W(p)],
-  prev:(p,lim)=>lim?"Working as intended. Telling the planner exactly when to come back (Retry-After) saves them phoning every few seconds.":"A per-customer limit: a token bucket that refills at a fixed rate, so one customer can't take the whole kitchen.",
+  root:f=>{const bucket="The token bucket let the planner in at 2 a minute (up to 5 at once to start), so regulars kept getting a place in line.";
+    if(f.inLim&&f.inFree)return f.lims===2&&f.lim?`Until ${f.lim} nothing limited one customer, and ${f.inFree} of the 40 orders got in. Then you turned on the per-customer limit, and the token bucket let the planner in at 2 a minute (up to 5 at once to start), so regulars got places again.`
+      :`The per-customer limit was on for only part of the time. With it, the token bucket let ${f.inLim} of the 40 orders in, a few at a time. Without it, ${f.inFree} got in as fast as the door allowed.`;
+    if(!f.inFree)return bucket;
+    return f.p==="all"?(f.served+f.wasted>=30?"Nothing stopped one customer from taking 10 minutes of the kitchen.":"Nothing stopped one customer from putting 40 tickets in the line at once.")+" Everyone behind the 40 tickets had to wait for them or give up."
+      :f.p==="quote"?"The planner ignored the screen, the quote shot up by 10 minutes or more, and "+(f.oT?"regulars who couldn't wait that long left at the door.":"every regular behind them faced a longer wait.")
+      :f.p==="mix"?`The planner kept trying the door and grabbed every place that opened in the capped line, until the door rule changed at ${f.change}. Then the rest of the 40 orders went in at once.`
+      :"The planner kept trying the door and grabbed every place that opened in the capped line, so for "+(f.shut<90?"a while":`about ${Math.round(f.shut/60)} minutes`)+" almost every regular was turned away."},
+  prev:f=>!f.inFree?"Working as intended. Telling the planner exactly when to come back (Retry-After) saves them phoning every few seconds."
+    :f.inLim||f.lim&&!f.late?"The same per-customer limit, on from the planner's first order to the last.":f.late?`The same per-customer limit, on before the planner calls. When you turned it on at ${f.lim}, all 40 orders were already in.`:LIM,
   sw:"A greedy client, also called a noisy neighbour. Per-client or per-API-key token-bucket rate limits: answer 429 Too Many Requests with Retry-After."},
  {k:"dup",ic:"👯",t:"Website bug: every order sent twice",d:"For 2 minutes each order arrives twice. Nobody is waiting for the copies.",dur:120,
   start:(s,tag)=>{s.dup=true;s.dupTag=tag},end:s=>{s.dup=false},
   what:"A website bug sent every order twice for 2 minutes. Nobody was waiting for the copies.",
-  root:(p)=>p==="cap"?"Copies took places in the capped line. Some were turned away (harmless), but the rest pushed real customers out and got baked for nobody.":"Every copy joined the line and got baked, using oven time that real customers needed.",
+  root:f=>f.turned>=f.placed?"The line was full, so every copy was turned away at the door (harmless).":(f.turned?`Copies took places in the capped line. ${f.turned} of the ${f.placed} got a no at the door (harmless), but the rest pushed real customers out`:"Every copy joined the line")
+    +(f.left?(f.wasted?`. ${f.wasted} got baked for nobody so far, using oven time that real customers needed.`:". None has been baked yet, but each one in line makes real customers wait longer."):f.turned?" and got baked for nobody.":" and got baked, using oven time that real customers needed."),
   prev:()=>"Recognise a repeat by its order ID so a copy counts once. That's idempotency, lesson 7. A line limit only caps the damage.",
   sw:"Duplicate requests from a client bug or blind retries. Idempotency keys fix the cause; load shedding limits the blast radius."}];
-const MELT={ic:"🔥",t:"Game night overload",what:"Game night overload: about 10 orders a minute for a kitchen that makes 4. The line grew by roughly 6 every minute.",
-  root:()=>"The shop said yes to everyone. A yes it couldn't keep turned into a long wait, then an angry walk-out, sometimes after the pizza was already in the oven.",
+const MELT={ic:"🔥",t:"Game night overload",what:"Game night overload: about 10 orders a minute for a kitchen that makes 4. The line kept growing until people began to give up.",
+  root:f=>(f.change?`From ${f.change} the`:"The")+" shop said yes to everyone. A yes it couldn't keep turned into a long wait, then an angry walk-out"+(f.wasted?", sometimes after the pizza was already in the oven.":"."),
   prev:()=>"Say no early: cap the line (a fast, polite no) or quote the wait (customers decide). Both serve about as many pizzas.",
   sw:"An unbounded queue leading to timeouts and wasted work (goodput collapse). Fix it with bounded queues, load shedding (503 with Retry-After) and admission control."};
 
@@ -239,10 +257,10 @@ const pX=pile(674,"🗑️ Pizzas made for nobody","#94a3b8","Customer gone, or 
 const tokL=S("g",{},svg);
 
 // ---------- live state
-let shop,toks=[],speed=10,playing=true,active=[],incSeq=0,meltShown=false,nextSurp=Infinity,incTimer=0,lastDraw="",snap=false;
+let shop,toks=[],speed=10,playing=true,active=[],incSeq=0,meltShown=false,nextSurp=Infinity,incTimer=0,lastDraw="",snap=false,rules=[];
 const UI={policy:"all",cap:8,limit:false,P:10};
-function newShop(){toks=[];tokL.replaceChildren();active=[];meltShown=false;$("pm").hidden=true;
-  shop=makeShop({policy:UI.policy,cap:UI.cap,limit:UI.limit,P:UI.P*60,onNew:o=>{o.x=o.planner?70:10;o.y=o.planner?240:190;o.op=0;toks.push(o)}});
+function newShop(){toks=[];tokL.replaceChildren();active=[];rules=[];meltShown=false;$("pm").hidden=true;
+  shop=makeShop({policy:UI.policy,cap:UI.cap,limit:UI.limit,P:UI.P*60,onNew:o=>{o.x=o.planner?70:10;o.y=o.planner?240:190;o.op=0;toks.push(o)}});noteRules();
   if($("surp").getAttribute("aria-pressed")==="true")nextSurp=200+Math.random()*100;drawCap()}
 function warm(sec){for(let i=0;i<sec/.25;i++)shop.step(.25);toks=toks.filter(o=>!term(o));snap=true}
 const term=o=>o.stage==="served"||o.stage==="turned"||o.stage==="walked"||o.stage==="waste";
@@ -294,8 +312,18 @@ function render(rdt,now){const s=shop;
   $("clock").textContent="Shop clock "+clk(s.t)}
 
 // ---------- incidents and postmortems
-function fire(def){const s=shop,tag="i"+(++incSeq);def.start(s,tag);
-  active.push({def,tag,t0:s.t,end:s.t+def.dur,ended:false,snap:Object.assign({},s.st),policy:s.policy,limit:s.limit});
+// Notes which door rules were on and when, and what the planner and the line really did, so a postmortem describes this night and not the usual one.
+function noteRules(){const s=shop,r=rules.at(-1);if(r&&r.policy===s.policy&&r.limit===s.limit)return;
+  if(r&&r.t===s.t)rules.pop();rules.push({t:s.t,policy:s.policy,limit:s.limit,walked:s.st.walked})}
+function watch(h){const s=shop;
+  for(const a of active){if(!a.ended||a.def.window)a.maxQ=Math.max(a.maxQ,s.queue.length);if(a.def.k!=="party")continue;
+    const out=s.plan.tags.filter(t=>t===a.tag).length;if(a.out){a.inT=s.t;if(s.policy==="cap"&&!s.limit)a.shut+=h}a[s.limit?"inLim":"inFree"]+=a.out-out;a.out=out}}
+// The settings of one kind ("policy" or "limit") between two times, in order, each with the time it began.
+const span=(k,from,to)=>rules.filter((r,i)=>(!rules[i+1]||rules[i+1].t>from)&&(r.t<=from||r.t<to)).filter((r,i,l)=>!i||r[k]!==l[i-1][k]);
+function facts(a,d,t1){const k=a.def.k,ps=span("policy",k==="slow"?a.oldest:a.t0,k==="bus"?a.t0:k==="party"?a.inT:a.end),after=span("policy",a.t0,t1).filter(r=>r.policy!=="all"&&r.t>a.t0),ls=span("limit",a.t0,t1),on=ls.find(r=>r.limit);
+  return Object.assign({},a,d,{p:ps.length>1?"mix":ps[0].policy,change:ps[1]&&clk(ps.at(-1).t),now:ps.at(-1).policy,open:ps.some(r=>r.policy==="all"),no:after[0]&&clk(after[0].t),lims:ls.length,lim:on&&on.t>a.t0&&clk(on.t),late:on&&on.t>=a.inT})}
+function fire(def){const s=shop,tag="i"+(++incSeq),before=Object.assign({},s.st),inside=[s.cook,...s.shelf,...s.queue].filter(Boolean),oldest=Math.min(s.t,...inside.map(o=>o.arr)),overlap=active.length>0;noteRules();def.start(s,tag);active.forEach(a=>a.overlap=true);
+  active.push({def,tag,t0:s.t,end:s.t+def.dur,ended:false,snap:before,overlap,oldest,inside:inside.length,maxQ:s.queue.length,out:def.k==="party"?PARTY:0,inT:s.t,inLim:0,inFree:0,shut:0});
   lastDraw=def.k;$("incT").textContent=def.ic+" "+def.t;$("incD").textContent=def.d;$("inc").classList.add("show");
   clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function draw(){const busy=new Set(active.map(a=>a.def.k));let pool=DECK.filter(d=>!busy.has(d.k)&&d.k!==lastDraw);if(!pool.length)pool=DECK.filter(d=>!busy.has(d.k));if(!pool.length)return;fire(pool[Math.floor(Math.random()*pool.length)])}
@@ -305,16 +333,19 @@ function checkIncidents(){const s=shop;
     if(!a.ended)continue;
     let ready=false,d;
     if(a.def.window){if(s.t>=a.end+60){ready=true;const st=s.st,p=a.snap;d={turned:st.turned-p.turned,walked:st.walked-p.walked,wasted:st.wasted-p.wasted,served:st.served-p.served,lost:st.lost-p.lost,placed:null,left:0}}}
-    else{const g=s.T(a.tag),left=g.placed-g.res;if(left<=0||s.t>=a.t0+720){ready=true;d={turned:g.turned,walked:g.walked,wasted:g.wasted,served:g.served,lost:g.lost,placed:g.placed,left:Math.max(0,left),oT:Math.max(0,s.st.turned-a.snap.turned-g.turned),oW:Math.max(0,s.st.walked-a.snap.walked-g.walked)}}}
-    if(ready){active.splice(active.indexOf(a),1);postmortem(a.def,d,a.policy,a.limit,a.t0,s.t)}}
-  if(!meltShown&&s.policy==="all"&&s.st.walked>=20&&!active.length){meltShown=true;const st=s.st;postmortem(MELT,{turned:st.turned,walked:st.walked,wasted:st.wasted,served:st.served,lost:st.lost,placed:null,left:0},"all",s.limit,0,s.t)}
+    else{const g=s.T(a.tag),left=g.placed-g.res;if(left<=0||s.t>=a.t0+720){ready=true;d={turned:g.turned,walked:g.walked,wasted:g.wasted,served:g.served,lost:g.lost,placed:g.placed,left:Math.max(0,left),out:a.out,oT:Math.max(0,s.st.turned-a.snap.turned-g.turned),oW:Math.max(0,s.st.walked-a.snap.walked-g.walked)}}}
+    if(ready){active.splice(active.indexOf(a),1);postmortem(a.def,d,a,s.t)}}
+  if(!meltShown&&s.policy==="all"&&s.st.walked-span("policy",0,Infinity).at(-1).walked>=20&&!active.length&&$("pm").hidden){meltShown=true;const st=s.st;postmortem(MELT,{turned:st.turned,walked:st.walked,wasted:st.wasted,served:st.served,lost:st.lost,placed:null,left:0},{def:MELT,t0:0,end:s.t},s.t)}
   if(s.t>=nextSurp){nextSurp=s.t+200+Math.random()*100;draw()}}
-function postmortem(def,d,policy,limit,t0,t1){
-  const lost=d.turned+d.walked,scope=def.window?`During the incident and the minute after (${clk(t0)}–${clk(t1)})`:def===MELT?`Tonight so far (to ${clk(t1)})`:`Of the ${d.placed} orders it brought`;
+const RULE={all:"accept everyone",cap:"cap the line",quote:"quote the wait"},many=(n,w)=>n+" "+w+(n===1?"":"s");
+function postmortem(def,d,a,t1){
+  if(def.k==="dup")d.turned=d.placed-d.left-d.wasted;
+  const f=facts(a,d,t1),lost=d.turned+d.walked,inside=d.left-(d.out||0),scope=def.window?`During the incident and the minute after (${clk(a.t0)}–${clk(t1)})`:def===MELT?`Tonight so far (to ${clk(t1)})`:def.k==="dup"?`Of the ${d.placed} copies it sent`:def.k==="blog"?`Of the ${d.placed} orders in those 2 minutes`:`Of the ${d.placed} orders it brought`;
   const rows=[["What happened",def.what],
-    ["Impact",`${scope}: ${lost} orders lost (${d.turned} turned away fast, ${d.walked} walked out after waiting) · ${d.wasted} pizzas made for nobody · ${money(d.lost)} lost${d.placed?` · ${d.served} served`:""}${d.left?` · ${d.left} still waiting politely outside`:""}.${d.placed&&(d.oT||d.oW)?` Meanwhile, other customers: ${d.oT} turned away at the door and ${d.oW} walked out after waiting (${money(d.oT*PRICE+d.oW*(PRICE+VOUCHER))} lost).`:""}`],
-    ["Root cause",def.root(policy,limit)],["What would have prevented it",def.prev(policy,limit)],["The software name",def.sw]];
-  $("pmt").textContent=def.ic+" "+def.t+" · door rule: "+{all:"accept everyone",cap:"cap the line",quote:"quote the wait"}[policy]+(limit?" + per-customer limit":"");
+    ["Impact",`${scope}: ${def.k==="dup"?d.turned+" turned away at the door":`${many(lost,"order")} lost (${d.turned} turned away fast, ${d.walked} walked out after waiting)`} · ${many(d.wasted,"pizza")} made for nobody · ${money(d.lost)} lost${d.placed&&def.k!=="dup"?` · ${d.served} served`:""}${d.out?` · ${d.out} still waiting outside`:""}${inside?` · ${inside} still in line or in the kitchen`:""}.${d.placed&&(d.oT||d.oW)?` Meanwhile, other customers: ${d.oT} turned away at the door and ${d.oW} walked out after waiting (${money(d.oT*PRICE+d.oW*(PRICE+VOUCHER))} in lost sales and vouchers).`:""}${a.overlap&&d.lost+(d.oT||0)+(d.oW||0)?" Another incident ran at the same time, so some of these losses may belong to it.":""}`],
+    ["Root cause",def.root(f)],["What would have prevented it",def.prev(f)],["The software name",def.sw]];
+  const ls=span("limit",a.t0,t1),limT=ls.map((r,i)=>i?(r.limit?"on":"off")+" from "+clk(r.t):"").filter(Boolean).join(", ");
+  $("pmt").textContent=def.ic+" "+def.t+" · door rule: "+span("policy",a.t0,t1).map((r,i)=>i?`then ${RULE[r.policy]} from ${clk(r.t)}`:RULE[r.policy]).join(", ")+(ls.some(r=>r.limit)?" + per-customer limit"+(limT?` (${limT})`:""):"");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Nobody did anything wrong: the shop followed its rules. This is about the rules.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -381,7 +412,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newShop();compare();
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);shop.step(h);sdt-=h}checkIncidents()}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);noteRules();shop.step(h);watch(h);sdt-=h}checkIncidents()}
   render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 }

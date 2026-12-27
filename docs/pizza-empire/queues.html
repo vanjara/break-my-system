@@ -41,20 +41,24 @@ nav.top .wrap{gap:12px}nav.top a{white-space:nowrap;flex:none}nav.top .wrap>.tag
 #own{white-space:nowrap}#own[hidden]{display:none}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.charts p{color:var(--mute);font-size:13px;margin:0 0 8px}
 @media(max-width:880px){.charts{grid-template-columns:1fr}}
+.grp[hidden]{display:none}
+.guess p{margin:0}.guess.on{margin:4px 0 12px;padding:12px 14px;background:var(--panel2);border-radius:10px;border-left:3px solid var(--amber)}.guess .picks{display:flex;flex-wrap:wrap;gap:8px}.guess .picks:not(:empty){margin-top:10px}.guess .picks button{min-height:44px;background:var(--panel)}.guess .picks .skip{background:none;border-color:transparent;color:var(--mute);text-decoration:underline}
 </style></head><body>
 <nav class="top"><div class="wrap"><a href="index.html">🍕 Pizza Shop Lab</a><span class="tag">Lesson 2 · Queues</span></div></nav>
 <main class="wrap">
 <header class="hero"><div class="tag">Lesson 2 · Queues and waiting</div><h1>Why do busy shops get slow?</h1>
-<p class="lede">The oven can bake 4 pizzas a minute. If only 3 orders arrive each minute, why does anyone wait? Because real customers don't arrive evenly. They come in clumps. The cook is quick enough (lesson 1 showed the oven is the slow step), so this lesson only watches the oven.</p></header>
+<p class="lede">The oven can bake 4 pizzas a minute. If only 3 orders arrive each minute, why does anyone wait? Watch step 1, then take a guess in step 2. The cook is quick enough (lesson 1 showed the oven is the slow step), so this lesson only watches the oven.</p></header>
 <section class="lab">
   <div class="steps" id="steps" aria-label="Guided steps"></div>
   <div class="card">
+    <div class="guess" id="guess" role="group" aria-label="Your guess" tabindex="-1"><p id="gq" aria-live="polite"></p><div class="picks" id="picks"></div></div>
     <div class="toolbar"><div class="grp"><button id="play" class="go">❚❚ Pause</button><span class="lbl">Speed</span><button data-sp="1">1×</button><button data-sp="4" aria-pressed="true">4×</button><button data-sp="10">10×</button></div><span class="tag" id="clock">Shop clock 0:00</span></div>
     <div class="vis"><svg id="shop" viewBox="0 0 1000 220" role="img" aria-label="Animated line of order tickets waiting for one oven"></svg></div>
     <div class="controls">
       <div class="grp"><label for="busy">How busy is the oven?</label><input id="busy" type="range" min="20" max="95" step="5" value="75"><output id="bv">75%</output></div>
       <div class="grp"><span class="lbl">Customers arrive</span><button id="even">Evenly spaced</button><button id="rand" aria-pressed="true">At random</button></div>
-      <p style="margin:0;flex-basis:100%;color:var(--mute);font-size:13px"><span class="chip cap" id="own" hidden style="margin-right:6px">Your own settings</span>The steps set these two controls for you. Change them yourself to try any mix.</p>
+      <div class="grp" id="nights"><span class="lbl">Tonight</span><button id="typical">Typical night</button><button id="luck">🎲 Random night</button></div>
+      <p style="margin:0;flex-basis:100%;color:var(--mute);font-size:13px"><span class="chip cap" id="own" hidden style="margin-right:6px">Your own settings</span>The steps set these controls for you. Change them yourself to try any mix.</p>
     </div>
     <p class="caption" id="caption" aria-live="polite"></p>
   </div>
@@ -87,10 +91,20 @@ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const BAKE=15;
 const STEPS=[
  {t:"Clockwork customers",d:"75% busy, orders arrive exactly evenly.",try:"Watch the line. Does anyone ever wait?",s:{b:75,r:false}},
- {t:"Real customers",d:"Same 75% busy, but arrivals are random.",try:"The average load is identical. Watch the line and the dots. The step starts 10 minutes into the evening, so the chart is already full.",s:{b:75,r:true},warm:600},
- {t:"Very busy",d:"Random arrivals, 90% busy.",try:"From 75% to 90% busy: just 20% more orders. How much longer is the wait? Waits swing a lot here, so let it run.",s:{b:90,r:true},warm:600},
- {t:"Breathing room",d:"Random arrivals, 50% busy.",try:"Half the capacity sits idle, and waits almost vanish. That's the price of short waits.",s:{b:50,r:true},warm:600}
+ {t:"Real customers",d:"Same 75% busy, but arrivals are random.",try:"The average load is identical. Watch the line and the dots. The step starts two hours into the evening, so the chart is already full.",s:{b:75,r:true},
+  ask:{q:"Same oven, same 3 orders a minute, but now people come when they like. How long does the average order wait in line?",a:["No wait at all","About 5 seconds","About 20 seconds"],right:2,say:"the average wait is about 23 seconds. Real customers don't arrive evenly. They come in clumps, and a clump has to line up."}},
+ {t:"Very busy",d:"Random arrivals, 90% busy.",try:"Just 20% more orders than step 2. How much longer is the wait? Then press Random night a few times.",s:{b:90,r:true},
+  ask:{q:"At 75% busy the average wait was about 23 seconds. Now 20% more orders come in, so the oven is 90% busy. What's the average wait?",a:["About 25 seconds","About 45 seconds","Over a minute"],right:2,say:"the average wait is about 68 seconds, three times as long. With so few gaps left, the oven rarely catches up before the next clump."}},
+ {t:"Breathing room",d:"Random arrivals, 50% busy.",try:"Half the capacity sits idle. What does the shop get in return?",s:{b:50,r:true}}
 ];
+// One short look at a random evening often misses the long-run average, so the steps and the
+// slider open on a chosen "typical" night: the luck seed below for each busy level. On these
+// nights the average on screen stays within 20% (or 3 seconds) of the long-run figure from
+// 2:00:00 to 2:20:00 on the shop clock. Nothing else is adjusted. "Random night" is real luck.
+// Every night opens two hours in: a line that starts from an empty shop takes that long to settle.
+const NIGHTS={20:2,25:44,30:78,35:33,40:229,45:314,50:2153,55:19077,60:14890,65:162492,70:90627,75:2319,80:49239,85:49542,90:7337,95:343},OPEN=7200;
+function seeded(a){return()=>{a=(a+0x6d2b79f5)|0;let x=Math.imul(a^(a>>>15),1|a);x=(x+Math.imul(x^(x>>>7),61|x))^x;return((x^(x>>>14))>>>0)/4294967296}}
+let typical=true,dice=Math.random,drawn=true;
 let busy=75,random=true,speed=4,playing=true,t,nextArr,line,inOven,orders,waits,seq;
 const svg=$("shop");
 const defs=S("defs",{},svg);const glow=S("radialGradient",{id:"heat"},defs);S("stop",{offset:"0%","stop-color":"#fb923c","stop-opacity":".6"},glow);S("stop",{offset:"100%","stop-color":"#fb923c","stop-opacity":"0"},glow);
@@ -103,13 +117,16 @@ const heat=S("ellipse",{cx:790,cy:105,rx:90,ry:60,fill:"url(#heat)",opacity:"0"}
 const ob=S("rect",{x:735,y:65,width:110,height:80,rx:14,fill:"#182131",stroke:"#263247","stroke-width":"1.5"},svg);
 S("rect",{x:750,y:130,width:80,height:5,rx:2.5,fill:"#263247"},svg);const bar=S("rect",{x:750,y:130,width:0,height:5,rx:2.5,fill:"#fb923c"},svg);
 const more=S("text",{x:130,y:190,"font-size":"13",fill:"#fbbf24"},svg,"");
+const now=S("text",{x:790,y:190,"text-anchor":"middle","font-size":"15","font-weight":"600",fill:"#fbbf24"},svg,"");
 const layer=S("g",{},svg);
 function tok(o){const g=S("g",{opacity:"0"},layer);const tk=S("g",{},g);S("rect",{x:-9,y:-12,width:18,height:24,rx:2,fill:"#f1f5f9"},tk);[-5,0,5].forEach(y=>S("line",{x1:-5,y1:y,x2:5,y2:y,stroke:"#94a3b8","stroke-width":"1.5"},tk));
   const pz=S("g",{opacity:"0"},g);o.base=S("circle",{r:12,fill:"#f3e2b8",stroke:"#c28a3a","stroke-width":"2"},pz);[[-4,-3],[4,-1],[-1,5]].forEach(([a,b])=>S("circle",{cx:a,cy:b,r:2,fill:"#c2410c"},pz));o.el=g;o.tk=tk;o.pz=pz}
-function gap(){const mean=60/(4*busy/100);return random?-Math.log(1-Math.random())*mean:mean}
+function gap(){const mean=60/(4*busy/100);return random?-Math.log(1-dice())*mean:mean}
 function reset(){t=0;nextArr=0.5;line=[];inOven=null;orders=[];waits=[];seq=0;layer.replaceChildren()}
+function openNight(){reset();dice=typical?seeded(NIGHTS[busy]):Math.random;if(!random)return;
+  drawn=false;for(let k=0;k<OPEN*4;k++)simStep(.25);orders=orders.filter(o=>o.stage!=="done");orders.forEach(tok);drawn=true}
 function simStep(dt){t+=dt;
-  while(t>=nextArr){const o={id:++seq,arr:nextArr,stage:"line",x:40,y:105,op:0};tok(o);orders.push(o);line.push(o);nextArr+=gap()}
+  while(t>=nextArr){const o={id:++seq,arr:nextArr,stage:"line",x:40,y:105,op:0};if(drawn)tok(o);orders.push(o);line.push(o);nextArr+=gap()}
   if(inOven){inOven.rem-=dt;if(inOven.rem<=0){inOven.stage="done";inOven.doneAt=t;inOven=null}}
   if(!inOven&&line.length){const o=line.shift();o.stage="oven";o.rem=BAKE;o.wait=t-o.arr;waits.push({at:t,w:o.wait});inOven=o}
   waits=waits.filter(w=>t-w.at<600)}
@@ -123,7 +140,7 @@ function render(rdt){const k=reduced?1:Math.min(1,rdt*9);
   orders=orders.filter(o=>!(o.stage==="done"&&t-o.doneAt>2.5)||(o.el.remove(),false));
   bar.setAttribute("width",inOven?80*(1-inOven.rem/BAKE):0);heat.setAttribute("opacity",inOven?1:0);ob.setAttribute("stroke",inOven?"#9a5a22":"#263247");
   more.textContent=line.length>24?"+"+(line.length-24)+" more in line":"";
-  $("clock").textContent="Shop clock "+Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")}
+  $("clock").textContent="Shop clock "+(t>=3600?Math.floor(t/3600)+":"+String(Math.floor(t/60)%60).padStart(2,"0"):Math.floor(t/60))+":"+String(Math.floor(t%60)).padStart(2,"0")}
 // charts
 const dots=$("dots"),curve=$("curve");
 const X0=44,X1=450,Y0=200,Y1=14;
@@ -141,26 +158,43 @@ S("polyline",{points:pts.join(" "),fill:"none",stroke:"#60a5fa","stroke-width":"
 S("line",{x1:cx(.2),x2:cx(.95),y1:Y0-1,y2:Y0-1,stroke:"#a78bfa","stroke-width":"2.5","stroke-dasharray":"6 4"},cG);S("text",{x:cx(.22),y:Y0-8,"font-size":"11",fill:"#a78bfa"},cG,"evenly spaced: no wait");
 const you=S("circle",{r:7,fill:"#fbbf24",stroke:"#0b0f16","stroke-width":"2",style:"transition:cx .4s,cy .4s"},curve);
 function charts(){
+  const held=asking!=null;
   const max=Math.max(30,...waits.map(w=>w.w));const ym=Math.ceil(max/30)*30;dPts.replaceChildren();dTicks.replaceChildren();
   [0,ym/2,ym].forEach(v=>{const y=Y0-v/ym*(Y0-Y1);S("text",{x:X0-6,y:y+3,"text-anchor":"end","font-size":"10",fill:"#8b9ab3"},dTicks,Math.round(v));if(v)S("line",{x1:X0,x2:X1,y1:y,y2:y,stroke:"#1e293b"},dTicks)});
-  waits.forEach(w=>S("circle",{cx:X1-(t-w.at)/600*(X1-X0),cy:Y0-w.w/ym*(Y0-Y1),r:3.5,fill:w.w<1?"#4ade80":w.w<45?"#60a5fa":"#f87171",opacity:".85"},dPts));
+  if(!held)waits.forEach(w=>S("circle",{cx:X1-(t-w.at)/600*(X1-X0),cy:Y0-w.w/ym*(Y0-Y1),r:3.5,fill:w.w<1?"#4ade80":w.w<45?"#60a5fa":"#f87171",opacity:".85"},dPts));
   const avg=waits.length?waits.reduce((a,w)=>a+w.w,0)/waits.length:0;const ay=Y0-avg/ym*(Y0-Y1);
-  dAvg.setAttribute("x1",X0);dAvg.setAttribute("x2",X1);dAvg.setAttribute("y1",ay);dAvg.setAttribute("y2",ay);dLbl.setAttribute("x",X1);dLbl.setAttribute("y",ay-5);dLbl.textContent=waits.length?"average "+fmtS(avg):"";
+  dAvg.setAttribute("x1",X0);dAvg.setAttribute("x2",X1);dAvg.setAttribute("y1",ay);dAvg.setAttribute("y2",ay);dLbl.setAttribute("x",X1);dLbl.setAttribute("y",ay-5);dLbl.textContent=waits.length?"average "+fmtS(avg):"";[dAvg,dLbl,you].forEach(e=>e.setAttribute("opacity",held?0:1));
   const r=busy/100;you.setAttribute("cx",cx(r));you.setAttribute("cy",random?cyv(wq(r)):Y0-1);
-  $("sIn").textContent=(4*r).toFixed(1).replace(".0","")+"/min";$("sQ").textContent=line.length;$("sAvg").textContent=waits.length?fmtS(avg):"—";$("sMax").textContent=waits.length?fmtS(Math.max(...waits.map(w=>w.w))):"—";
+  $("sIn").textContent=(4*r).toFixed(1).replace(".0","")+"/min";$("sQ").textContent=line.length;$("sAvg").textContent=held?"?":waits.length?fmtS(avg):"—";$("sMax").textContent=held?"?":waits.length?fmtS(Math.max(...waits.map(w=>w.w))):"—";
+  now.textContent="Average wait "+$("sAvg").textContent;
   const exp=wq(r);
-  $("caption").textContent=!random?`Orders arrive exactly every ${Math.round(60/(4*r))} seconds and each bake takes 15, so the oven is always free when the next one comes. Nobody waits, even at ${busy}% busy.`:
-   busy>=85?`At ${busy}% busy the oven almost never gets a break, so every clump of orders stacks on top of the last. Expect an average wait around ${fmtS(exp)}, with some customers waiting far longer.`:
-   busy<=55?`At ${busy}% busy the oven is often idle, so a clump of orders clears quickly. Average wait is only about ${fmtS(exp)}.`:
-   `Same average load as clockwork customers, but sometimes three orders arrive close together and form a line. Expect around ${fmtS(exp)} average wait at ${busy}% busy.`}
+  const night=typical?" This is a typical night, chosen because its average stays near that. A random night can land far above or below it.":" This night is pure luck, so its own average can land far above or below that.";
+  $("caption").textContent=held?"Take a guess above, and the shop opens.":!random?`Orders arrive exactly every ${Math.round(60/(4*r))} seconds and each bake takes 15, so the oven is always free when the next one comes. Nobody waits, even at ${busy}% busy.`:
+   busy>=85?`At ${busy}% busy the oven almost never gets a break, so every clump of orders stacks on top of the last. Expect an average wait around ${fmtS(exp)}, with some customers waiting far longer.${night}`:
+   busy<=55?`At ${busy}% busy the oven is often idle, so a clump of orders clears quickly. Average wait is only about ${fmtS(exp)}. Idle time is the price of short waits.${night}`:
+   `Same average load as clockwork customers, but sometimes three orders arrive close together and form a line. Expect around ${fmtS(exp)} average wait at ${busy}% busy.${night}`}
 function syncSteps(){const i=STEPS.findIndex(s=>s.s.b===busy&&s.s.r===random);document.querySelectorAll(".step").forEach((x,k)=>x.setAttribute("aria-pressed",k===i));$("own").hidden=i>=0}
-  function setMode(r){random=r;$("rand").setAttribute("aria-pressed",r);$("even").setAttribute("aria-pressed",!r);reset();if(document.querySelector(".step"))syncSteps()}
-$("even").onclick=()=>setMode(false);$("rand").onclick=()=>setMode(true);
-$("busy").oninput=e=>{busy=+e.target.value;$("bv").textContent=busy+"%";waits=[];nextArr=Math.min(nextArr,t+gap());syncSteps()};
-$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"};
+  function setMode(r){random=r;$("rand").setAttribute("aria-pressed",r);$("even").setAttribute("aria-pressed",!r);$("nights").hidden=!r;$("typical").setAttribute("aria-pressed",typical);$("luck").setAttribute("aria-pressed",!typical);openNight();if(document.querySelector(".step"))syncSteps();charts()}
+// Guess first: a step with an "ask" waits, with its answer held back, until the reader guesses,
+// skips, presses Play or changes something. Nothing is scored or saved.
+let asking=null;const guessed=new Set();
+function setPlaying(p){playing=p;$("play").textContent=p?"❚❚ Pause":"▶ Play"}
+function guessBox(words,picks){$("gq").textContent=words;$("guess").classList.toggle("on",!!words);$("picks").replaceChildren();picks.forEach(([t,k])=>{const b=H("button",k==null?"skip":null,t,$("picks"));b.onclick=()=>answer(k)})}
+function openStep(i){const g=STEPS[i].ask;asking=g&&!guessed.has(i)?i:null;setPlaying(asking==null);
+  if(asking==null)return guessBox("",[]);
+  guessBox(g.q,[...g.a.map((t,k)=>[t,k]),["Skip, just show me",null]]);
+  $("guess").scrollIntoView({block:"nearest"})}
+function answer(k){const g=STEPS[asking].ask;guessed.add(asking);asking=null;
+  guessBox(k==null?g.say[0].toUpperCase()+g.say.slice(1):`You guessed “${g.a[k]}”${k===g.right?", and the shop agrees":". The shop says otherwise"}: ${g.say}`,[]);
+  setPlaying(true);$("guess").focus({preventScroll:true});svg.parentElement.scrollIntoView({block:"nearest"});charts()}
+function dropGuess(){if(asking!=null)setPlaying(true);asking=null;guessBox("",[])}
+function own(r,typ){dropGuess();typical=typ;setMode(r)}
+$("even").onclick=()=>own(false,true);$("rand").onclick=()=>own(true,true);$("typical").onclick=()=>own(true,true);$("luck").onclick=()=>own(true,false);
+$("busy").oninput=e=>{busy=+e.target.value;$("bv").textContent=busy+"%";own(random,typical)};
+$("play").onclick=()=>asking!=null?answer(null):setPlaying(!playing);
 document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
-  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));busy=s.s.b;$("busy").value=busy;$("bv").textContent=busy+"%";setMode(s.s.r);if(s.warm)for(let k=0;k<s.warm*4;k++)simStep(.25);playing=true;$("play").textContent="❚❚ Pause"}});
+  b.onclick=()=>{document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));busy=s.s.b;$("busy").value=busy;$("bv").textContent=busy+"%";typical=true;openStep(i);setMode(s.s.r)}});
 busy=75;setMode(false);
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,(now-last)/1000);last=now;if(playing){let s=rdt*speed;while(s>0){const h=Math.min(.05,s);simStep(h);s-=h}}render(rdt);if((acc+=rdt)>.3){acc=0;charts()}requestAnimationFrame(frame)}

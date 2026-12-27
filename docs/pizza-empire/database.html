@@ -101,7 +101,7 @@ select{font:inherit;background:var(--panel2);color:var(--text);border:1px solid 
 <section class="lab">
   <div class="steps" id="steps" aria-label="Guided steps"></div>
   <div class="card">
-    <div class="toolbar"><div class="grp"><label for="pick" class="lbl">Find order</label><select id="pick"></select><button id="find" class="go">Find</button><button id="idx">Build index</button></div><span class="tag" id="counter">Orders checked 0 · Pages read 0</span></div>
+    <div class="toolbar"><div class="grp" id="search"><label for="pick" class="lbl">Find order</label><select id="pick"></select><button id="find" class="go">Find</button><button id="idx">Build index</button></div><span class="tag" id="counter">Orders checked 0 · Pages read 0</span></div>
     <div class="vis"><svg id="db" viewBox="0 0 1000 560" role="img" aria-label="Steps 1 to 3: a ticket rail, a lost ticket and the till that saves every order. Steps 4 to 6: the saved orders in six pages, and a sorted index of order numbers."></svg></div>
     <p class="caption" id="caption" aria-live="polite"></p>
   </div>
@@ -150,7 +150,8 @@ function focusX(x){const v=svg.parentElement;if(v.scrollWidth<=v.clientWidth)ret
 
 // ================= scene A: tickets, a lost ticket, the till =================
 const A=S("g",{},svg),B=S("g",{opacity:"0"},svg);
-const show=w=>{A.setAttribute("opacity",w==="A"?1:0);B.setAttribute("opacity",w==="B"?1:0);A.style.pointerEvents=w==="A"?"auto":"none";B.style.pointerEvents=w==="B"?"auto":"none";$("counter").style.visibility=w==="B"?"visible":"hidden"};
+// searching needs saved orders, so the search tools and the counter only show in scene B
+const show=w=>{A.setAttribute("opacity",w==="A"?1:0);B.setAttribute("opacity",w==="B"?1:0);A.style.pointerEvents=w==="A"?"auto":"none";B.style.pointerEvents=w==="B"?"auto":"none";["search","counter"].forEach(id=>$(id).style.visibility=w==="B"?"visible":"hidden")};
 function ticket(parent,x,y,label,sub){const g=S("g",{transform:`translate(${x},${y})`},parent);
   S("rect",{x:-36,y:0,width:72,height:62,rx:4,fill:"#f1f5f9"},g);S("rect",{x:-36,y:0,width:72,height:8,rx:3,fill:"#cbd5e1"},g);
   S("text",{x:0,y:28,"text-anchor":"middle","font-size":"15","font-weight":"700",fill:"#0f172a"},g,label);
@@ -193,8 +194,8 @@ async function stepRail(){show("A");await railReset();focusX(580);
 async function stepLost(){show("A");await railReset();focusX(0);
   say("A draught, a busy rush: #1027 slips off the rail and falls behind the oven. It was the only copy, so the order is simply gone. Then the questions start, and each one means reading paper.");
   const t=T[2];t.g.querySelector("rect").setAttribute("fill","#fecaca");await sleep(300);
-  await tween(1300,p=>t.g.setAttribute("transform",`translate(${t.x+(900-t.x)*p},${114+300*p*p}) rotate(${p*70})`));
-  await tween(300,p=>t.g.setAttribute("opacity",1-p*.8));t.g.querySelector("rect").setAttribute("fill","#f1f5f9");
+  await tween(1300,p=>t.g.setAttribute("transform",`translate(${t.x+(929-t.x)*p},${114+206*p*p}) rotate(${p*70})`));
+  t.g.setAttribute("opacity","0");t.g.querySelector("rect").setAttribute("fill","#f1f5f9");
   await tween(400,p=>lostNote.setAttribute("opacity",p));await sleep(500);await tween(400,p=>askNote.setAttribute("opacity",p))}
 async function stepTill(){show("A");rail.setAttribute("opacity","0");till.setAttribute("opacity","1");focusX(500);
   say("Now the till saves every order once, before anything else happens. The kitchen ticket is just a printout of that record, so a lost ticket costs nothing: print it again. The phone, the website, both cooks and the owner all read the same saved record. That record is a database.");
@@ -267,7 +268,7 @@ const STEPS=[
 STEPS.forEach((s,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute("aria-pressed",i===0);H("b",null,(i+1)+". "+s.t,b);H("span",null,s.d,b);H("span","try","Try: "+s.try,b);
   b.onclick=async()=>{if(busy)return;document.querySelectorAll(".step").forEach(x=>x.setAttribute("aria-pressed",x===b));lock(true);await s.go();lock(false)}});
 show("A");rail.setAttribute("opacity","1");
-say("Start with step 1 on the left: the ticket rail from lesson 1. Or press Find to search the saved orders.");
+say("Start with step 1 on the left: the ticket rail from lesson 1.");
 // ---- scale: pages read to find one order
 const SZ=[30,1000,10000,100000,1000000,10000000,100000000,1000000000];
 function scale(){const n=SZ[+$("size").value];$("sv").textContent=n.toLocaleString();

@@ -200,3 +200,11 @@ test('clicking dialog padding does not dismiss it, while a backdrop click does',
   dialog.onclick({ target: dialog, clientX: 20, clientY: 20 });
   assert.equal(dialog.open, false);
 });
+
+test('the old demo links to the full lab above everything else', () => {
+  const body = html.slice(html.indexOf('<body>'));
+  const link = body.match(/<a href="([^"]+)">Play the full Pizza Shop Lab<\/a>/);
+  assert.ok(link, 'the link is there');
+  assert.ok(link.index < body.indexOf('<header'), 'it comes first');
+  assert.ok(fs.existsSync(path.join(__dirname, '../docs', link[1], 'index.html')), 'it leads to the lab');
+});

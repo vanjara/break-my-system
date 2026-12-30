@@ -1,0 +1,82 @@
+{
+ "findings": [
+  {
+   "what": "Sauce recipe change pauses the dough room",
+   "slip": "wrong-room-stops",
+   "true": true,
+   "why": "Pressing the button in step 2 marked Dough “in a meeting” while Sauce kept working, under a caption saying only the sauce room pauses."
+  },
+  {
+   "what": "Time per pizza leaves out late pizzas",
+   "slip": "average-skips-late-pizzas",
+   "true": true,
+   "why": "Pizzas later than 90 s are never added to the average: in step 3 it stayed at 68 s while refunds went from 0 to 28."
+  },
+  {
+   "what": "Postmortem closes before the late pizzas come out",
+   "slip": "report-before-late-pizzas",
+   "true": true,
+   "why": "The postmortem comes 25 s after the failure, before held pizzas are out: seeded runs showed 0 late at that moment and 1 to 3 refunds after it."
+  },
+  {
+   "what": "Incident card stays after a jump",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden only by a 6.5 s timer; after a jump or a reset it still announced an incident that was no longer there."
+  },
+  {
+   "what": "Highlighted step stays lit when untrue",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when layout, stations or orders change, so step 1 stays lit over separate rooms."
+  },
+  {
+   "what": "One big kitchen labels garnish “DOWN · skipped”",
+   "slip": null,
+   "true": true,
+   "why": "With 5 sections in one room the picture read “DOWN · skipped” while every other section was stopped and the caption said the whole kitchen stops."
+  },
+  {
+   "what": "“Separate stations would cut that” false at 8 or 10 stations",
+   "slip": null,
+   "true": true,
+   "why": "The page's own formula gives 20 meetings in one kitchen and 26 after the split (8 stations, 16 people), so “Separate stations would cut that” is false there."
+  },
+  {
+   "what": "A second change cuts the all-hands meeting short",
+   "slip": null,
+   "true": true,
+   "why": "The new change overwrites the pause: Dough, Sauce and Cheese went back to work while the other five rooms were still in the meeting that needs everyone."
+  },
+  {
+   "what": "Changing the setup sends the clock back unexplained",
+   "slip": null,
+   "true": true,
+   "why": "These buttons start a new shop at 0:40, so the clock goes back and money lost is wiped, and nothing on the page says so."
+  },
+  {
+   "what": "Surprise me goes quiet after a layout change",
+   "slip": null,
+   "true": true,
+   "why": "A layout, orders or Restart press starts a new clock but keeps the old nextSurp time, so the lit button waits until the old time is reached."
+  },
+  {
+   "what": "Tracking board mid-incident changes only the words",
+   "slip": null,
+   "true": true,
+   "why": "After buying the board the caption said the rule is found fast, but 27 s into the incident it still ran, past the 15 s for a board, because its length was fixed at the start."
+  },
+  {
+   "what": "Restart button sticks out of its card at 390 px",
+   "slip": null,
+   "true": true,
+   "why": "Measured at 390 px: the button ends at 376 px and the card at 370 px, so it visibly crosses the edge, though it still works."
+  },
+  {
+   "what": "Conway's law appears only in “In software”",
+   "slip": null,
+   "true": false,
+   "why": "The terms are there and explained or related extras in the software card; where to put them is a matter of taste, not an error."
+  }
+ ]
+}

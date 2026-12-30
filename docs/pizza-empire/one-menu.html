@@ -267,54 +267,99 @@ function makeSim(cfg){
     if(s.lag()){if(s.lagSince==null)s.lagSince=s.t}else s.lagSince=null};
   return s}
 
-// ---------- incident cards and postmortem text (x = settings when it ended)
+// ---------- incident cards and postmortem text
+// r = what this incident really did: note() fills it in while it lasts. r.set = the settings and when they changed.
+// r.M = the primary when it began, r.R = the replica, r.chg = the owner's price change and what became of it.
 const MN={async:"async copy",sync:"sync copy",rfp:"read from primary",ryw:"read your own writes"};
 const alt=s=>s.board[s.P].price===15?12:15;
+const ords=n=>`${n} order${n===1?"":"s"}`;
+const SETS={mode:c=>c.mode,ded:c=>c.ded,trip:c=>c.trip,split:c=>c.split};
+const always=(r,k,v)=>r.set[k].every(e=>e[1]===v),kept=(r,k)=>r.set[k].length===1;
+const start=()=>{const o={};for(const k in SETS)o[k]=[[sim.t,SETS[k](sim.cfg)]];return o};
+// The owner asks for a price. Refused: err. Already that price: same. Sync copy: ch, done or failed later.
+function ask(s,price){const same=s.board[s.P].price===price,sync=s.cfg.mode==="sync",err=s.write(price);return{price,err,same:!err&&same,ch:!err&&!same&&sync?s.pend:null,t:s.t}}
+const okd=a=>!!a&&!a.err&&!a.same&&!(a.ch&&a.ch.failed);
+const refused=a=>`but was told: “${a.err}”`;
+const swap=r=>{const a=r.set.mode;if(a.length<2)return"";if(a.length>3)return` You also switched how Shop ${r.R} gets prices ${a.length-1} times.`;
+  return a.slice(1).map(([t,v],i)=>` You switched to ${MN[v]} at ${clk(t)}`+(v==="sync"?"; that only covers changes made after it was on.":v==="rfp"?`, so from then on Shop ${r.R}'s customers phoned for the price whenever the line worked.`
+    :a[i][1]==="async"?", which only changes what the owner sees.":a[i][1]==="ryw"?", which changed nothing for the customers.":`, so from then on Shop ${r.R} sold at its own board's price.`)).join("")};
+// Phone calls about the price: r.cut = some could not get through (line cut, or no master board).
+const calls=r=>`With read from primary, Shop ${r.R}'s customers phone ${r.M} for the price, at 20 s extra per order.${r.cut?` When the call can't get through, Shop ${r.R} ${r.stop?"goes by its own board or stops selling":"sells at its own board's price"}.`:""}`;
+const still=(r,w)=>w?` But ${ords(w)} still went out at a wrong price: ${r.lag0&&always(r,"mode","sync")?`an earlier change was still on its way to Shop ${r.R}`:`Shop ${r.R}'s board was behind for part of the time`}.`:"";
 const KIND={
  split:{ic:"🚧",t:"The road closes",d:"The road and the phone line between the shops are cut for 5 minutes. The owner will change a price in the middle of it.",
-  what:(r,x)=>`The road and phone line between the shops were cut at ${clk(r.t0)} for 5 minutes. `+(x.mode==="sync"?"The owner tried to change the price 20 s in; with sync copy the change could not finish until the road reopened.":`The owner changed the price 20 s in${r.err?", or tried to: "+r.err:"."}`),
-  root:(r,x)=>x.mode==="sync"?"Sync copy can't finish a change without B's OK. With the road closed, prices stayed right everywhere, but the owner couldn't change any of them: consistency chosen over availability for changes."
-    :x.split==="stop"?"Shop B couldn't hear from the master board, so it stopped selling. No one paid a wrong price, but every B customer was turned away: consistency chosen over availability."
-    :`Shop B had no way to hear about the change, so it kept selling at its board's old price${x.mode==="rfp"?" (it couldn't phone A, so it fell back to its own board)":""}: availability chosen over consistency.`,
+  what:r=>{const a=r.chg;return`The road and phone line between the shops were cut at ${clk(r.t0)} for 5 minutes. `+(!a?"":a.err?`20 s in the owner tried to change the price, ${refused(a)}`
+    :!a.ch?`The owner changed the price to $${a.price} 20 s in.`:a.ch.failed?"The owner tried to change the price 20 s in, but the change was lost when the master board fell.":"The owner tried to change the price 20 s in; with sync copy the change could not finish until the road reopened.")},
+  // wIn, wOut = orders at a wrong price while the road was closed, and after; stop = customers turned away because the shop had to stop selling
+  root:r=>{const R="Shop "+r.R,sync=r.set.mode.some(e=>e[1]==="sync"),w=ords(r.wIn);
+    if(always(r,"mode","sync"))return`Sync copy can't finish a change without ${r.R}'s OK. With the road closed, `+(r.wIn+r.wOut?`the owner couldn't change any price. But ${r.lag0?`${r.R}'s board was already behind when the road closed`:"the two boards did not agree for part of the time"}, so ${ords(r.wIn+r.wOut)} still went out at a wrong price.`:"prices stayed right everywhere, but the owner couldn't change any of them: consistency chosen over availability for changes.");
+    const late=r.wOut?` When the road opened, ${R} sold pizzas before the card with the new price arrived, so ${ords(r.wOut)} still went out at the old price.`:"";
+    if(!sync&&always(r,"split","stop"))return`${R} couldn't hear from the master board, so it stopped selling. ${r.wIn?"":"No one paid a wrong price while the road was closed, but "}${r.stop} customer${r.stop===1?" was":"s were"} turned away there: consistency chosen over availability.`+late;
+    if(!sync&&always(r,"split","keep"))return r.stale<1?`No new price was set while the road was closed, so ${R}'s own board stayed right and it kept selling: availability chosen over consistency, and this time it cost nothing.`
+      :`${R} had no way to hear about a new price, so it kept selling at its board's old price${always(r,"mode","rfp")?` (it couldn't phone ${r.M}, so it fell back to its own board)`:""}: availability chosen over consistency.`+(r.stale<240?` Its price was wrong for ${fmtS(r.stale)} of that time.`:"");
+    return"You changed the plan while the road was closed."+(r.stop?` While ${R} had to stop selling, ${r.stop} customer${r.stop===1?" was":"s were"} turned away: consistent, not available.`:"")
+      +(r.wIn?` While ${R} kept selling it used its own board, and ${w} went out at a wrong price: available, not consistent.`:"")+(r.stop||r.wIn?"":" No order went out at a wrong price and nobody was turned away while it was closed.")+swap(r)+late},
   prev:()=>"There is no free answer, only a choice made in advance: which prices may be old, and for how long. A second route (another road, a backup phone line) makes splits rarer; a rule like “B stops selling after 2 minutes without news” caps how stale it can get.",
   sw:"A network partition. CAP: while the network is split, a replicated system must either refuse some requests (consistent) or answer with possibly stale data (available). Many databases let you choose per request, for example quorum reads versus reading any replica."},
  traffic:{ic:"🚗",t:"Courier stuck in traffic",d:"For 4 minutes every courier trip takes 4× longer, and the owner has just changed the price.",
-  what:r=>`From ${clk(r.t0)} courier trips took 4× longer for 4 minutes, right as the owner changed the price to $${r.price}.`,
-  root:(r,x)=>x.mode==="sync"?"With sync copy no customer paid a wrong price, but the owner's change waited for the slow round trip.":x.mode==="rfp"?"B's customers phoned A for the price, so the slow road didn't reach them; B's own board was late but nobody read it.":"With async copy B kept charging the old price until the slow courier arrived, so the lag grew 4× and so did the wrong prices.",
-  prev:()=>"Watch the lag itself, not just whether the courier is working: alert when B is more than a minute behind, and send price questions to A (read from primary) while it is.",
+  what:r=>{const a=r.chg;return`From ${clk(r.t0)} courier trips took 4× longer for 4 minutes`+(a.err?`. At the same moment the owner tried to change the price to $${a.price}, ${refused(a)}`
+    :a.ch?`, right as the owner asked for a change to $${a.price}.`+(a.ch.failed?" That change was lost when the master board fell.":""):`, right as the owner changed the price to $${a.price}.`)},
+  root:r=>{const m=r.set.mode[0][1],w=r.wIn+r.wOut,R="Shop "+r.R;
+    return(m==="sync"?(w||r.set.mode.length>1?"":"With sync copy no customer paid a wrong price. ")+(r.chg.err?"A change can only start when the last one is confirmed, and the slow road made that take longer.":w||r.set.mode.length>1?"With sync copy the owner's change waited for the slow round trip.":"But the owner's change waited for the slow round trip.")+swap(r)+still(r,w)
+    :m==="rfp"?r.cut||r.set.mode.length>1?calls(r)+swap(r)+still(r,w):`${r.R}'s customers phoned ${r.M} for the price, so the slow road didn't reach them`+(r.maxLag>1&&!swap(r)&&!w?`; ${r.R}'s own board was late but nobody read it.`:".")+swap(r)+still(r,w)
+    :r.maxLag<1?`With async copy ${R} depends on the courier, but no new price had to travel on the slow road this time.`+swap(r)
+    :`With async copy ${R}'s board showed the old price until the slow courier arrived, and ${ords(w)} went out at a wrong price. The slower the trip, the longer the lag and the more wrong prices.`+swap(r))},
+  prev:r=>always(r,"mode","sync")?(!(r.wIn+r.wOut)?"For the customers there was nothing to prevent. ":r.lag0?"Sync copy, on before the price changes. ":"")+"Watch the owner's wait, not just whether the courier is working: a slow OK is the first sign of a slow road."
+    :"Watch the lag itself, not just whether the courier is working: alert when the copy is more than a minute behind"+(always(r,"mode","rfp")?". Sending price questions to the master (read from primary), as here, keeps customers safe from it"+(r.cut?" whenever the call gets through.":"."):", and send price questions to the master (read from primary) while it is."),
   sw:"A replication lag spike: a congested network, a busy replica or a big write. Monitor lag (seconds behind the primary) and stop routing reads to a replica that falls too far behind."},
  conflict:{ic:"⚔️",t:"Both managers change the price",d:"At the same moment, A's manager sets $13 and B's manager sets $14, each on their own board.",
-  what:r=>`At ${clk(r.t0)} A's manager set $13 on the master board and B's manager set $14 on B's board, half a second apart.`,
-  root:(r,x)=>`Two boards took changes. When the cards crossed, each board kept the change with the later time (B's, by half a second): last write wins. A's $13 was thrown away without anyone being told, and both shops now charge $${r.after==null?14:r.after}.`,
-  prev:()=>"Let only the master board take changes: B's manager phones changes in to A. Or put a version number on each card and ask a person when two changes clash, instead of silently dropping one.",
+  what:r=>`At ${clk(r.t0)} ${r.M}'s manager set $13 on the master board and ${r.R}'s manager set $14 on ${r.R}'s board, half a second apart.`,
+  root:r=>{const a=sim.board.A.price,b=sim.board.B.price;return r.cards.some(c=>c.state==="lost")?`Two boards took changes, and then ${r.M}'s master board fell before both cards had arrived. ${r.M}'s $13 was lost without anyone being told: ${r.R}'s board takes over, and it never showed $13.`
+    :`Two boards took changes. When two cards cross, each board keeps the change with the later time (${r.R}'s, by half a second): last write wins. `
+    +`${r.M}'s $13 was thrown away without anyone being told`+(a!==14||b!==14?". After that the price was changed again.":sim.down?".":", and both shops now charge $14.")},
+  prev:r=>`Let only the master board take changes: ${r.R}'s manager phones changes in to ${r.M}.`+" Or put a version number on each card and ask a person when two changes clash, instead of silently dropping one.",
   sw:"A write conflict in multi-leader replication, a form of split brain. Last-write-wins by timestamp converges but silently loses data; alternatives are a single leader for writes, version vectors that detect conflicts, or CRDTs that merge them."},
  fall:{ic:"💥",t:"The master board falls off the wall",d:"The owner changes the price; 5 s later the master board crashes to the floor. The other shop is promoted to primary 15 s later.",
-  what:(r,x)=>`The owner ${x.mode==="sync"?"started a price change to":"changed the price to"} $${r.price} at ${clk(r.t0)}; 5 s later Shop ${r.k}'s master board fell. Shop ${OT(r.k)} was promoted to primary 15 s later, and a new board at ${r.k} was copied from it.`,
-  root:(r,x)=>r.lost?`The change to $${r.price} was still in the courier's bag when the board fell, so it never reached Shop ${OT(r.k)}. After failover both shops charge $${r.after}: a change the owner was told was done is gone.`
-    :x.mode==="sync"?"With sync copy a change only counts as done once the copy has it, so nothing the owner was told was done could be lost."
-    :`The card was already on the road, so Shop ${OT(r.k)} had the change before it was promoted. Nothing was lost this time.`,
-  prev:r=>r.lost?"A dedicated courier (the card leaves at once) shrinks the window; sync copy closes it, at the cost of waiting on every change. A spare board avoids the outage.":"Working as designed. Practise the promotion now and then, and keep a spare board.",
+  what:r=>`The owner ${r.chg.err?"tried to change the price":r.chg.ch?"started a price change":"changed the price"} to $${r.price} at ${clk(r.t0)}${r.chg.err?", "+refused(r.chg)+" 5 s later":"; 5 s later"} Shop ${r.k}'s master board fell. Shop ${OT(r.k)} was promoted to primary 15 s later, and a new board at ${r.k} was copied from it.`,
+  // lost = the owner's change died in the courier's bag; older = earlier changes that did
+  root:r=>{const N="Shop "+OT(r.k),o=r.older?` But ${r.older} earlier change${r.older===1?" was":"s were"} still in the courier's bag when the board fell, and never reached ${N}.`:"";
+    return r.lost?`The change to $${r.price} was still in the courier's bag when the board fell, so it never reached ${N}. ${N} took over with $${r.prom} on its board: a change the owner was told was done is gone.`
+    :r.luck?`The change to $${r.price} was still in the courier's bag when the board fell, so it never reached ${N}. By luck ${N}'s old board already said $${r.price}, so the price came out the same. With another price the change would be gone.`
+    :r.chg.err?"This change never started, so it could not be lost."+o
+    :r.chg.ch?`With sync copy a change only counts as done once the copy has it, so ${o?"the owner was never told this one was done.":"nothing the owner was told was done could be lost."}`+(r.prom===r.price?` The card had already reached ${N}, so the new price survived the switch.`:" This change was not confirmed yet, so the owner has to ask for it again.")+o
+    :r.gotAt!=null&&r.gotAt>r.promAt?`The card had already left with the courier, so ${N} still got the change, at ${clk(r.gotAt)}, after it was promoted.`+(o||" Nothing was lost this time.")
+    :`The card had already left with the courier, so ${r.gotAt==null?"it did not go down with the board.":`${N} had the change before it was promoted.`}`+(o||(r.gotAt==null?"":" Nothing was lost this time."))},
+  prev:r=>r.lost||r.luck||r.older?(always(r,"ded",true)?"Sync copy closes the window":"A dedicated courier (the card leaves at once) shrinks the window; sync copy closes it")+" for every change made while it is on, at the cost of waiting on each one. A spare board avoids the outage.":"Working as designed. Practise the promotion now and then, and keep a spare board.",
   sw:"Failover: promote a replica when the primary fails. With asynchronous replication, writes not yet replicated are lost, so the RPO (how much recent data you can afford to lose) is above zero; synchronous replication gives RPO zero for confirmed writes. Fence the old primary so it can't take writes when it returns (no split brain)."},
  happy:{ic:"🍻",t:"Happy hour during a rush",d:"The owner drops the price to $10 for 3 minutes, and twice as many customers come in.",
-  what:r=>`Happy hour at ${clk(r.t0)}: the price dropped to $10 for 3 minutes and went back to $${r.prev}, while customers doubled.`,
-  root:(r,x)=>x.mode==="sync"?"Prices were right everywhere; the change and the change back each waited for a round trip.":x.mode==="rfp"?"B phoned A for every price: right every time, at 20 s extra per order with twice the calls.":"Every B customer between a change and the card's arrival paid the old price, and there were twice as many of them. It happened twice: at the start and at the end.",
-  prev:()=>"Put a start time on the card (“$10 from 6:00”) so both boards flip together, or read prices from the primary while changes are in flight.",
+  what:r=>{const a=r.chg,b=r.back,H=`Happy hour at ${clk(r.t0)}: `;if(okd(a)&&!a.ch&&okd(b)&&!b.ch)return H+`the price dropped to $10 for 3 minutes and went back to $${b.price}, while customers doubled.`;
+    const done=c=>c.ch.failed?" It was lost when the master board fell.":c.ch.done?` It was done at ${clk(c.ch.done)}.`:` It is still waiting for Shop ${sim.Rk()}'s OK.`;
+    return H+"customers doubled for 3 minutes. "+(a.err?`The owner tried to drop the price to $10, ${refused(a)}`:a.same?"The price was already $10.":a.ch?"The owner asked for $10."+done(a):"The price dropped to $10.")
+      +(!b||b.same?"":b.err?` Afterwards the owner tried to set $${b.price}, ${refused(b)}`:b.ch?` Afterwards the owner asked for $${b.price}.`+done(b):` Afterwards the owner set the price to $${b.price}.`)},
+  root:r=>{const m=r.set.mode[0][1],w=r.wIn+r.wOut,one=r.set.mode.length===1,both=okd(r.chg)&&okd(r.back),R="Shop "+r.R;
+    return(m==="sync"?(w||!one?"With sync copy every change waits for a round trip":"Prices were right everywhere; "+(both?"the change and the change back each waited for a round trip":"with sync copy a change has to wait for a round trip, and a new one can't start before the last one is confirmed"))+"."+swap(r)+still(r,w)
+    :m==="rfp"?r.cut||!one?calls(r)+swap(r)+still(r,w):`${r.R} phoned ${r.M} for every price: ${w?"":"right every time, "}at 20 s extra per order with twice the calls.`+still(r,w)
+    :r.maxLag<1?`With async copy ${R}'s board is behind after every change, but no change had to travel this time.`+swap(r)
+    :one&&both&&!r.overlap&&!r.you?`Every ${r.R} customer between a change and the card's arrival paid the old price. It happened twice: at the start, with twice as many customers as usual, and again at the end.`
+    :`Between a change and the card's arrival ${R}'s board shows the old price, and a rush brings more customers to see it: ${ords(w)} went out at a wrong price.`+swap(r))},
+  prev:r=>"Send the card early, with a start time on it (“$10 from 6:00”), so both boards flip together"+(r.cut||always(r,"mode","rfp")||always(r,"mode","sync")?".":", or read prices from the primary while changes are in flight.")+(r.chg.err&&r.chg.pend?" With sync copy a change can't start until the last one is confirmed.":""),
   sw:"Lag hurts most when writes and reads peak together. Scheduled (time-stamped) changes, reading critical data from the primary, or synchronous replication for that data."},
  stale:{ic:"📋",t:"Shop B charged the old price",
-  what:r=>`The owner changed the price to $${r.price} at ${clk(r.t0)}. Shop B showed the old price for ${fmtS(r.lag)} until the courier arrived.`,
-  root:(r,x)=>`Async copy: the change was done at A at once, and B only learned about it when the card arrived.${x.ded?"":" With the shared courier the card first waited for the next round, up to a minute."}`,
-  prev:()=>"A dedicated courier ($200 / month) shortens the lag; reading from the primary ($80 / month) or sync copy makes B right every time, at the cost of slower orders or slower changes.",
+  what:r=>`The owner changed the price to $${r.price} at ${clk(r.t0)}${r.you?`, and ${r.you===1?"once":r.you+" times"} more soon after`:""}. Shop ${r.R} showed ${r.you?"an":"the"} old price for ${fmtS(r.stale)}, until ${r.arrived?"the courier arrived":"the owner set the price back to the one it still had"}.`,
+  root:r=>`Async copy: the change was done at ${r.M} at once, and ${r.R} only ${r.arrived?"learned about it when the card arrived":"learns about it when the card arrives"}.${r.bagS>=2?` With the shared courier the card first waited ${Math.round(r.bagS)} s for a ride.`:""}${swap(r)}`,
+  prev:r=>(always(r,"ded",true)?"Reading":"A dedicated courier ($200 / month) shortens the lag; reading")+` from the primary ($80 / month) or sync copy makes ${r.R} right every time, at the cost of slower orders or slower changes.`+(r.set.mode.length>1?" It has to be on before the price changes.":""),
   sw:"Replication lag on an asynchronous replica: reads from it are eventually consistent, not immediately consistent."}};
 const DECK=[
- {k:"split",ok:s=>s.linkDown<=0,go:(s,r)=>{s.linkDown=DUR.split;s.sched.push({at:s.t+20,fn:()=>{r.err=s.write(alt(s))}})}},
- {k:"traffic",ok:s=>s.traffic<=0,go:(s,r)=>{s.traffic=DUR.traffic;r.price=s.board[s.P].price<16?16:12;r.err=s.write(r.price)}},
+ {k:"split",ok:s=>s.linkDown<=0,go:(s,r)=>{s.linkDown=DUR.split;s.sched.push({at:s.t+20,fn:()=>{r.chg=ask(s,alt(s))}})}},
+ {k:"traffic",ok:s=>s.traffic<=0,go:(s,r)=>{s.traffic=DUR.traffic;r.chg=ask(s,s.board[s.P].price<16?16:12)}},
  {k:"conflict",ok:s=>s.down==null&&!outs.some(o=>o.kind==="conflict"),go:(s,r)=>{const P=s.P,Rk=OT(P);s.setB(P,13,s.t);s.setB(Rk,14,s.t+.5,{rogue:true});
    r.cards=[s.send(P,"upd",13,s.t),s.send(Rk,"upd",14,s.t+.5,null,true)]}},
- {k:"fall",ok:s=>s.down==null&&!outs.some(o=>o.kind==="fall"),go:(s,r)=>{r.k=s.P;r.price=alt(s);r.err=s.write(r.price);s.sched.push({at:s.t+5,fn:()=>{r.fell=true;r.committed=s.board[s.P].price===r.price;s.fall()}})}},
- {k:"happy",ok:s=>s.rush<=0,go:(s,r)=>{const c=s.board[s.P].price;r.prev=c===10?15:c;s.rush=DUR.happy;r.err=s.write(10);
-   s.sched.push({at:s.t+DUR.happy,fn:()=>{const e=s.write(r.prev);if(e&&s.pend)return false;r.done=true}})}}];
+ {k:"fall",ok:s=>s.down==null&&!outs.some(o=>o.kind==="fall"),go:(s,r)=>{r.k=s.P;r.price=alt(s);r.chg=ask(s,r.price);
+   s.sched.push({at:s.t+5,fn:()=>{r.fell=true;r.lost=okd(r.chg)&&!r.chg.ch&&s.bag[s.P].some(c=>c.kind==="upd"&&c.ts===r.chg.t);r.older=s.fall()-(r.lost?1:0)}})}},
+ {k:"happy",ok:s=>s.rush<=0,go:(s,r)=>{const c=s.board[s.P].price;r.prev=c===10?15:c;s.rush=DUR.happy;r.chg=ask(s,10);r.chg.pend=!!s.pend;
+   s.sched.push({at:s.t+DUR.happy,fn:()=>{r.back=ask(s,r.prev);if(r.back.err&&s.pend)return false;r.done=true}})}}];
 const ENDED={split:s=>s.linkDown<=0,traffic:s=>s.traffic<=0,conflict:(s,r)=>r.cards.every(c=>c.state==="done"||c.state==="lost"),
-  fall:(s,r)=>{if(!r.fell||s.down!=null||s.cards.some(c=>c.state==="road"))return false;r.after=s.truth();r.lost=r.committed&&r.after!==r.price;return true},happy:(s,r)=>r.done&&s.rush<=0};
+  fall:(s,r)=>{return r.fell&&s.down==null&&!s.cards.some(c=>c.state==="road")},happy:(s,r)=>r.done&&s.rush<=0};
 
 // ---------- picture guide
 function playPic(el){el.classList.remove("play");void el.getBoundingClientRect();el.classList.add("play")}
@@ -361,12 +406,21 @@ const ownP={x:SX.A+300,y:244};
 // ---------- live state
 let sim,toks=new Map(),ctoks=new Map(),speed=5,playing=true,outs=[],recId=0,watch=null,staleDone=false,nextSurp=null,surp=false,lastDraw="",incTimer=0,snap=false,msg="",msgT=0;
 const UI={mode:"async",ded:false,trip:20,split:"keep",at:"A"};
-const ctx=()=>Object.assign({},sim.cfg);
 function newSim(){custL.replaceChildren();cardL.replaceChildren();toks=new Map();ctoks=new Map();outs=[];watch=null;staleDone=false;nextSurp=null;$("pm").hidden=true;msg="";
   sim=makeSim(Object.assign({},UI));snap=true;
   sim.onBoard=k=>{flash[k]=performance.now()};
-  sim.onWrite=ch=>{if(!watch&&!staleDone&&!outs.length)watch={t0:sim.t,price:ch.price,w0:Object.assign({},sim.st),x:null}};
+  sim.onWrite=ch=>{if(!watch&&!staleDone&&!outs.length)watch=rec("stale",ch.price)};
+  sim.onEv=(type,e)=>{if(type==="promote")for(const r of outs)if(r.kind==="fall"&&r.prom==null){r.prom=e.after;r.promAt=sim.t;if(r.prom===r.price||r.prom===e.before)r.older=0;if(r.lost&&r.prom===r.price){r.lost=false;r.luck=true}}};
 }
+const rec=(kind,price)=>({kind,price,t0:sim.t,t1:null,w0:Object.assign({},sim.st),sh0:{A:sim.shop.A.away,B:sim.shop.B.away},maxLag:0,M:sim.P,R:sim.Rk(),set:start(),overlap:outs.length>0,lag0:sim.lag(),wIn:0,wOut:0,stop:0,stale:0,bagS:0,you:0,older:0,seen:sim.st.wrong});
+// Notes what really happens while an incident lasts, so its postmortem describes this day and not the usual one.
+function note(h){const s=sim,c=s.cfg;for(const r of watch?[...outs,watch]:outs){
+  const w=s.st.wrong-r.seen;r.seen=s.st.wrong;if(r.kind==="split"&&s.linkDown<=0)r.wOut+=w;else r.wIn+=w;
+  for(const k of["A","B"]){const d=s.shop[k].away-r.sh0[k];r.sh0[k]+=d;if(s.down!==k)r.stop+=d}
+  if(r.t1!=null)continue;
+  for(const k in SETS){const a=r.set[k],e=a[a.length-1],v=SETS[k](c);if(e[1]!==v){if(e[0]>=s.t-h-.001)e[1]=v;else a.push([s.t-h,v]);if(a.length>1&&a[a.length-2][1]===v)a.pop()}}
+  if(s.lag()&&(r.kind!=="split"||s.linkDown>0))r.stale+=h;if(s.bag[r.M].length)r.bagS+=h;if(s.linkDown>0||s.down===s.P)r.cut=true;
+  if(r.kind==="fall"&&r.gotAt==null&&!r.chg.ch&&s.board[OT(r.k)].ts===r.chg.t)r.gotAt=s.t}}
 function warm(sec){for(let i=0;i<sec/.25;i++)sim.step(.25);snap=true}
 
 function cardTok(c){const g=S("g",{},cardL),flip=S("g",{},g);S("text",{x:-11,y:10,"font-size":"18"},flip,"🛵");
@@ -440,25 +494,32 @@ function render(rdt,now){const s=sim,k=reduced||snap?1:Math.min(1,rdt*7),Rk=s.Rk
 // ---------- incidents and postmortems
 function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
 function fire(k){const c=DECK.find(d=>d.k===k);if(!c.ok(sim))return false;
-  const r={id:++recId,kind:k,t0:sim.t,t1:null,w0:Object.assign({},sim.st),maxLag:0};outs.push(r);watch=null;c.go(sim,r);
+  const r=Object.assign(rec(k),{id:++recId});outs.forEach(o=>o.overlap=true);outs.push(r);watch=null;c.go(sim,r);
   lastDraw=k;const K=KIND[k];showCard(K.ic,K.t,K.d);return true}
 function draw(){const pool=DECK.filter(d=>d.k!==lastDraw).sort(()=>Math.random()-.5);for(const d of pool)if(fire(d.k))return true;
   msg="Every incident that can happen is already happening: wait for one to end.";msgT=performance.now();return false}
 function checkOuts(){const s=sim,lag=s.lag()?s.t-s.lagSince:0;
   for(const r of outs.slice()){r.maxLag=Math.max(r.maxLag,lag);
-    if(r.t1==null&&ENDED[r.kind](s,r)){r.t1=s.t;r.x=ctx()}
+    if(r.t1==null&&ENDED[r.kind](s,r))r.t1=s.t
     if(r.t1!=null&&s.t>=r.t1+SETTLE&&(!s.lag()||s.t>=r.t1+90)){outs.splice(outs.indexOf(r),1);postmortem(r)}}
   if(watch){if(outs.length)watch=null;else if(!s.lag()&&!s.pend&&s.t>watch.t0+.5){const d=s.st.wrong-watch.w0.wrong;
-    if(d>=2){staleDone=true;postmortem(Object.assign(watch,{kind:"stale",lag:s.t-watch.t0,x:ctx()}))}watch=null}}
+    if(d>=2){staleDone=true;watch.arrived=s.board[s.Rk()].ts>=watch.t0;postmortem(watch)}watch=null}}
   if(surp){if(outs.some(r=>r.t1==null))nextSurp=null;else if(nextSurp==null)nextSurp=s.t+45;else if(s.t>=nextSurp){nextSurp=null;draw()}}}
-function postmortem(r){const K=KIND[r.kind],x=r.x||ctx(),st=sim.st,w0=r.w0,d=f=>st[f]-w0[f];
+// One setting for the title: its value, or how it changed while the incident ran.
+const told=(a,say)=>a.length<3?say(a[0][1])+(a[1]?`, then ${say(a[1][1])} from ${clk(a[1][0])}`:""):`${say(a[0][1])}, changed ${a.length-1} times, ${say(a[a.length-1][1])} at the end`;
+function postmortem(r){const K=KIND[r.kind],st=sim.st,w0=r.w0,d=f=>st[f]-w0[f];
   const cost=sim.cost(st)-sim.cost(w0);
   let imp=`${d("wrong")} order${d("wrong")===1?"":"s"} at the wrong price (${d("over")} overcharged, ${d("under")} undercharged)`+(d("away")?`, ${d("away")} sale${d("away")===1?"":"s"} turned away`:"")+`: ${money(cost)} lost.`;
   if(r.maxLag>=1)imp+=` The copy was behind for up to ${fmtS(r.maxLag)}.`;
-  if(r.kind==="fall")imp+=r.lost?` The owner's change to $${r.price} was lost.`:" No confirmed change was lost.";
-  if(r.kind==="conflict")imp+=" A's change to $13 was silently lost.";
-  const rows=[["What happened",K.what(r,x)],["Impact",imp],["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)],["The software name",K.sw]];
-  $("pmt").textContent=`${K.ic} ${K.t} · ${MN[x.mode]}, ${x.ded?"dedicated":"shared"} courier, ${x.trip} s trip`+(r.kind==="split"&&x.mode!=="sync"?`, B ${x.split==="stop"?"stops":"keeps selling"} in a split`:"");
+  if(r.kind==="fall")imp+=r.lost||r.luck?` The owner's change to $${r.price} was lost${r.luck?", but the other board happened to show that price already":""}.`:r.older?` ${r.older} earlier change${r.older===1?"":"s"} the owner was told ${r.older===1?"was":"were"} done ${r.older===1?"was":"were"} lost.`:" No confirmed change went down with the board.";
+  if(r.kind==="conflict")imp+=` ${r.M}'s change to $13 was silently lost.`;
+  if(sim.lag())imp+=` Shop ${sim.Rk()} is still behind, so there can be more wrong prices after this report.`;
+  const stuck=(r.asked||[]).filter(ch=>ch.done==null).length,made=r.you-stuck; // with sync copy a change only counts once the other shop has confirmed it
+  if(made&&r.kind!=="stale")imp+=` You also changed the price ${made===1?"once":made+" times"} in this time.`;
+  if(stuck)imp+=` You also tried to change the price, but the other shop's OK had not come, so the old price stayed.`;
+  if(r.overlap)imp+=" Another incident overlapped with this one, so some of this belongs to it.";
+  const rows=[["What happened",K.what(r)],["Impact",imp],["Root cause",K.root(r)],["What would have prevented it",K.prev(r)],["The software name",K.sw]];
+  $("pmt").textContent=`${K.ic} ${K.t} · ${told(r.set.mode,v=>MN[v])}, ${told(r.set.ded,v=>(v?"dedicated":"shared")+" courier")}, ${told(r.set.trip,v=>v+" s trip")}`+(r.kind==="split"&&!always(r,"mode","sync")?`, ${told(r.set.split,v=>r.R+(v==="stop"?" stops selling":" keeps selling"))} in the split`:"");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Roads close and boards fall; nobody did anything wrong. The question is how the shops were set up to cope.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -467,7 +528,7 @@ function postmortem(r){const K=KIND[r.kind],x=r.x||ctx(),st=sim.st,w0=r.w0,d=f=>
 function explain(){const s=sim,c=s.cfg,Rk=s.Rk(),tr=s.truth(),parts=[],split=s.linkDown>0,v=ownerView();
   if(s.down)parts.push(s.down===s.P?`Shop ${s.P}'s master board fell. Nobody can change prices and Shop ${s.P}'s customers are turned away; in ${clk(s.promoteAt-s.t)} Shop ${Rk} is promoted to primary (failover). Any change still in the courier's bag is gone.`
     :`Shop ${s.P} is the primary now: price changes go there. Shop ${s.down} gets a new board copied from it in ${clk(s.rehangAt-s.t)}.`);
-  if(split)parts.push(c.mode==="sync"?`The road and phone line are cut: a network split. With sync copy B's price is guaranteed current, so B keeps selling, but the owner can't finish any price change until the road reopens.`
+  if(split)parts.push(c.mode==="sync"?`The road and phone line are cut: a network split. With sync copy ${s.lag()?`the owner can't finish any new change until the road reopens. But the last change was made before you turned it on, so Shop ${Rk} is still selling at the old price.`:`Shop ${Rk}'s price is guaranteed current, so it keeps selling, but the owner can't finish any price change until the road reopens.`}`
     :c.split==="stop"?`The road and phone line are cut: a network split. Shop ${Rk} stops selling until it hears from the master (consistent): no wrong prices, but every customer there is a lost sale. CAP: during a split you pick one.`
     :`The road and phone line are cut: a network split. Shop ${Rk} keeps selling at whatever its board says (available)${c.mode==="rfp"?", since it can't phone A":""}. If the owner changes the price now, ${Rk} is wrong until the road reopens. CAP: during a split you pick one.`);
   if(s.traffic>0)parts.push("Traffic jam: every courier trip takes 4× longer, so the copy stays behind 4× longer.");
@@ -477,6 +538,7 @@ function explain(){const s=sim,c=s.cfg,Rk=s.Rk(),tr=s.truth(),parts=[],split=s.l
     if(c.at!==s.P&&s.my&&v.p!==s.my.price&&s.my.price===tr&&c.mode!=="ryw")parts.push(`The owner, at Shop ${c.at}, set $${s.my.price}, but ${c.at}'s board still says $${v.p}: “did my change get lost?” Read your own writes fixes that for the owner only.`);
     else if(c.mode==="ryw"&&c.at!==s.P&&s.lag())parts.push(`The owner at Shop ${c.at} sees their own $${s.my?s.my.price:tr} (checked with the master board), while customers there still pay $${s.board[Rk].price} until the card lands. Read-your-writes protects the writer, not everyone.`);
     else if(c.mode==="sync")parts.push(s.pend?`The owner is waiting for Shop ${Rk}'s OK (${fmtS(s.t-s.pend.t)} so far). Customers pay the old price everywhere until it's done, so nobody pays a wrong price; the cost is the owner's wait.`
+      :s.lag()?`Sync copy is on, but it only covers changes made from now on. The last one was made before that: Shop ${Rk} is ${fmtS(s.t-s.lagSince)} behind and its customers pay the old $${s.board[Rk].price} until the card lands.`
       :`Sync copy: every change waits for a round trip (2 × ${c.trip} s${c.ded?"":", plus up to a minute for each courier round"}). Shop ${Rk} is never behind. Try changing the price.`);
     else if(c.mode==="rfp")parts.push(`Every Shop ${Rk} customer phones the master board for the price: always right, but each order takes ${PHONE} s longer and Shop ${s.P} answers every call.`+(s.lag()?` ${Rk}'s own board is behind, but nobody reads it.`:""));
     else if(s.lag())parts.push(`Shop ${Rk} is ${fmtS(s.t-s.lagSince)} behind: its board says $${s.board[Rk].price}, the master says $${tr}. Its customers pay the old price: ${s.board[Rk].price>tr?"overcharged":"undercharged"}.`+(s.bag[s.P].length&&!c.ded?" The card is waiting for the shared courier's next round.":""));
@@ -500,7 +562,7 @@ document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{UI.mode=b.dat
 document.querySelectorAll("[data-ded]").forEach(b=>b.onclick=()=>{UI.ded=b.dataset.ded==="1";live()});
 document.querySelectorAll("[data-split]").forEach(b=>b.onclick=()=>{UI.split=b.dataset.split;live()});
 document.querySelectorAll("[data-at]").forEach(b=>b.onclick=()=>{UI.at=b.dataset.at;live()});
-document.querySelectorAll("[data-price]").forEach(b=>b.onclick=()=>{const e=sim.write(+b.dataset.price);if(e){msg=e;msgT=performance.now()}else msg="";explain()});
+document.querySelectorAll("[data-price]").forEach(b=>b.onclick=()=>{const a=ask(sim,+b.dataset.price),e=a.err;if(!e&&!a.same){for(const r of outs){r.you++;if(a.ch)(r.asked??=[]).push(a.ch)}if(watch&&watch.t0<sim.t)watch.you++}if(e){msg=e;msgT=performance.now()}else msg="";explain()});
 $("trip").oninput=()=>{UI.trip=+$("trip").value;live()};
 $("draw").onclick=()=>{draw();explain()};
 $("surp").onclick=()=>{surp=$("surp").getAttribute("aria-pressed")!=="true";$("surp").setAttribute("aria-pressed",surp);nextSurp=surp?sim.t+10:null};
@@ -524,7 +586,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newSim();warm(20);sim.write(12);
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h;checkOuts()}}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);sim.step(h);sdt-=h;note(h);checkOuts()}}
   render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 }

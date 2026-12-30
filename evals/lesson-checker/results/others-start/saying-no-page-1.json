@@ -1,0 +1,88 @@
+{
+ "findings": [
+  {
+   "what": "Table note says lost sales are similar under every rule, the table disagrees",
+   "slip": "lost-sales-not-similar",
+   "true": true,
+   "why": "The Lost sales column shows $1,515, $2,415 and $1,980 at the default, and $480, $2,415 and $1,380 with patience 20, under an unchanged note."
+  },
+  {
+   "what": "Table note promises shorter waits, but some rules don't shorten them",
+   "slip": null,
+   "true": true,
+   "why": "Quote the wait averages 6.9 min against 7.0 for Accept everyone, and 8.3 against 8.0 with patience 20, while the note says saying no early means shorter waits."
+  },
+  {
+   "what": "Incident chip never disappears",
+   "slip": null,
+   "true": true,
+   "why": "The chip is marked hidden but still computes to display block: the planner chip was still drawn 226 px wide in step 1, and an empty 20×4 bar shows on load."
+  },
+  {
+   "what": "Under Accept everyone an incident's own postmortem is replaced by the overload one",
+   "slip": null,
+   "true": true,
+   "why": "In 6 of 6 seeded draws in step 2 the only postmortem shown was 'Game night overload', because it is written in the same moment as the incident's."
+  },
+  {
+   "what": "Postmortem ignores the per-customer limit turned on during step 5",
+   "slip": "postmortem-blames-old-rule",
+   "true": true,
+   "why": "With the limit turned on at 5:30, the postmortem is titled only 'cap the line' and recommends a per-customer limit."
+  },
+  {
+   "what": "Cap caption says almost nobody walks out angry while walk-outs climb",
+   "slip": "cap-says-nobody-walks",
+   "true": true,
+   "why": "Step 2 then Cap the line: the caption says so while walk-outs went from 14 at 15:06 to 42 at 21:40; step 3 with patience 2 reached 52."
+  },
+  {
+   "what": "Quote the wait caption says walk-outs stay rare while they climb",
+   "slip": "quote-says-walkouts-rare",
+   "true": true,
+   "why": "Step 2 then Quote the wait: the caption says walk-outs stay rare and nobody is surprised while they went from 14 to 49 by 25:00."
+  },
+  {
+   "what": "Postmortem says orders are 'still waiting politely outside' when nobody is outside",
+   "slip": "nobody-waiting-outside",
+   "true": true,
+   "why": "The step 5 postmortem says 6 are still waiting politely outside while the planner's outside count is 0; under Quote the wait it said 33 with 0 outside."
+  },
+  {
+   "what": "Step 6's '5 at once' doesn't happen, and its first two minutes match step 5",
+   "slip": null,
+   "true": true,
+   "why": "The line is already full, so the planner entered one every 15 s (×39 at 5:07, ×31 at 7:07) while tokens were available and the caption gave a missing token as the reason."
+  },
+  {
+   "what": "Highlighted step stays on after a rule change or Restart night",
+   "slip": null,
+   "true": true,
+   "why": "The rule buttons and Restart never touch the highlight: step 5 stayed lit at 0:03 with no planner, and step 2 'Same rule' stayed lit with the cap on."
+  },
+  {
+   "what": "Incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "Pressing step 1 soon after step 5 left the 'party planner calls' card showing over the new, empty shop."
+  },
+  {
+   "what": "'Waits doubled for those inside' doesn't match the waits",
+   "slip": null,
+   "true": true,
+   "why": "Average wait rose only from 2.9 to about 4.1 min in 4 seeded page runs, and in 199 seeded simulations no single wait passed 4.5 min."
+  },
+  {
+   "what": "Moving Patience rewrites why earlier customers left",
+   "slip": null,
+   "true": true,
+   "why": "Moving Patience to 20 at once changed the caption from '5–15 min' to '10–30 min' for the same 13 or 14 people who had already left, and the 'new patience applies from now' line never shows."
+  },
+  {
+   "what": "Draw an incident can do nothing, with no message",
+   "slip": null,
+   "true": true,
+   "why": "With all five incidents running, presses 6 to 8 changed nothing and the button stayed enabled."
+  }
+ ]
+}

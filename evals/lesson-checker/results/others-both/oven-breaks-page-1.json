@@ -1,0 +1,88 @@
+{
+ "findings": [
+  {
+   "what": "Breaking only the idle spare says every oven is down, then credits the spare",
+   "slip": "idle-spare-breaks",
+   "true": true,
+   "why": "With only the spare broken the caption said every oven is down while Ovens 1 and 2 were baking at 8 a minute, and the postmortem said the spare took over and N+1 did its job."
+  },
+  {
+   "what": "Step 5 postmortem says no fixes and no plan B after Cash fallback was turned on",
+   "slip": "cash-fallback-not-credited",
+   "true": true,
+   "why": "With Cash fallback turned on during the outage, the postmortem says 'fixes: none' and 'no plan B' beside 155 sent to the ATM."
+  },
+  {
+   "what": "Spare bought mid-outage is ignored by the postmortem",
+   "slip": null,
+   "true": true,
+   "why": "Step 2 plus a spare: capacity returned to 8 and 0 orders were lost, but the postmortem says 'fixes: none' and recommends a spare."
+  },
+  {
+   "what": "'1 part down' badge never clears",
+   "slip": null,
+   "true": true,
+   "why": "After the repair the badge is marked hidden but still computes to display block, 93 px wide with '1 part down', and an empty 20×4 bar shows on load."
+  },
+  {
+   "what": "'The line only grows' and 'grows by about 2 a minute' stay on while the line levels off or shrinks",
+   "slip": null,
+   "true": true,
+   "why": "In 3 seeded runs each, step 3's line fell while the caption said it only grows (39 at 35 min to 20 at 60 min in one), and step 2's levelled off or dropped."
+  },
+  {
+   "what": "Power flicker during another outage is reported as a 60-minute outage",
+   "slip": null,
+   "true": true,
+   "why": "The postmortem says the ovens were back after 1 min, then gives the outage as 2:02 to 64:02 with 62 orders lost."
+  },
+  {
+   "what": "Several ovens down at once is called 'one part' and a single point of failure",
+   "slip": null,
+   "true": true,
+   "why": "During a power flicker the badge says 2 parts down while the caption says 'One part stopped everything: a single point of failure', against the postmortem's lesson that copies failed together."
+  },
+  {
+   "what": "Highlighted step stays on after Restart or a changed shop or fix",
+   "slip": null,
+   "true": true,
+   "why": "Step 2 'An oven dies mid-rush' stayed lit after Restart with all parts working, and step 1 '2 cooks, 2 ovens' stayed lit in the one-oven shop."
+  },
+  {
+   "what": "Postmortem money and impact leave out the ruined pizza",
+   "slip": null,
+   "true": true,
+   "why": "In step 4 Money lost said $4, but the postmortem said $0 lost and listed no ruined pizza while its root cause says one was ruined."
+  },
+  {
+   "what": "Says a pizza was ruined when the oven was empty",
+   "slip": null,
+   "true": true,
+   "why": "In 15 of 40 seeded presses of step 2 the oven was empty and $0 was lost, yet the card and postmortem say the pizza inside was ruined."
+  },
+  {
+   "what": "Both main ovens down, page still praises the spare and N+1",
+   "slip": "spare-alone-celebrated",
+   "true": true,
+   "why": "With Ovens 1 and 2 down the caption said capacity is back to 4 a minute, 'That's N+1', while the line reached 27 and 73 orders were lost."
+  },
+  {
+   "what": "'Minutes degraded' doesn't count a part that is down but covered",
+   "slip": null,
+   "true": true,
+   "why": "In step 4 Oven 2 was down for 60 min, but the stat labelled 'a part down, or capacity short' showed 1 min."
+  },
+  {
+   "what": "Last incident's card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "Pressing step 1 half a second after step 2 left the 'Oven element fails' card showing over 'A normal rush'."
+  },
+  {
+   "what": "Buying the repair contract mid-outage does nothing and the page doesn't say so",
+   "slip": null,
+   "true": true,
+   "why": "Turned on during step 2 it added $120/mo, but the timer carried on from 59:42 (40:12 left at 22:02) with no message."
+  }
+ ]
+}

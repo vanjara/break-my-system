@@ -204,35 +204,38 @@ const DECK=[{k:"storm",ic:"⛈",t:"Storm hits City A",d:"Water floods the office
 {k:"untested",ic:"💾",t:"The backup won't restore",d:"The storm hits, and the newest copy has never been tested."},
 {k:"drift",ic:"📋",t:"City B has last month's menu",d:"The storm hits. City B's standby was set up months ago and never updated."},
 {k:"corr",ic:"🚚",t:"Both cities lose the same supplier",d:"The storm also closes the only dough supplier for both cities. It is in City A."},
-{k:"phone",ic:"☎️",t:"Phone forwarding is slow",d:"The storm hits, and the new number takes 30 minutes to reach every caller."}];
+{k:"phone",ic:"☎️",t:"Phone forwarding is slow",d:"The storm hits, and the new number takes at least 30 minutes to reach every caller."}];
 const TITLE=Object.fromEntries(DECK.map(c=>[c.k,c.ic+" "+c.t]));
 const B=o=>o.plan==="night"||o.plan==="warm";
+// with the only backup in the flooded office, nothing but a copy elsewhere would have helped, whatever the card
+const COPY="A copy of the records in another city (another region).";
 const KIND={
 storm:{what:"A storm flooded the City A office and cut the city's power for 4 hours.",
 root:o=>({same:"The only backup sat in the same office as the records, so the flood took both.",
 night:`The last copy outside City A was made at midnight, so every record since opening (${N(o.lost)}) was lost, and restoring it in City B took 3 hours.`,
-warm:`Copies every 5 minutes meant only ${N(o.lost)} records were lost. City B took 15 minutes to switch on, then callers moved over as their phones updated (${o.fwd} min).`,
+warm:`Copies every 5 minutes meant ${o.lost?"only "+N(o.lost)+(o.lost===1?" record was":" records were"):"no records were"} lost. City B took 15 minutes to switch on, then callers moved over as their phones updated (${o.fwd} min).`,
 hot:"Both offices were already taking orders and copying each other, so City B never stopped."})[o.plan],
-prev:o=>({same:"A copy in another city (another region).",night:"Nothing, if a lost day and 3 hours closed are acceptable. If not, a warm standby.",warm:"A shorter phone-forwarding time (TTL), set before the storm.",hot:"Nothing. Check the business really needs to pay for it."})[o.plan],
+prev:o=>({same:COPY,night:"Nothing, if a lost day and 3 hours closed are acceptable. If not, a warm standby.",warm:o.ttl>1?"A shorter phone-forwarding time (TTL), set before the storm.":"Little more: phone forwarding (TTL) is already at 1 minute. Only two active cities close the last gap.",hot:"Nothing. Check the business really needs to pay for it."})[o.plan],
 sw:"Disaster recovery across regions. RPO: how much data you can lose. RTO: how long you can be down. Backups give an RPO of hours, replication minutes or seconds."},
-untested:{what:o=>o.drill&&(o.plan==="night"||o.plan==="warm")?"The storm hit. The newest backup had a fault, but last month's drill had already found it.":"The storm hit, and the newest backup had never been restored.",
-root:o=>o.plan==="same"?"It didn't matter: the backup was in the flooded office.":o.plan==="hot"?"Both offices serve real orders every day, so the switch is tested all the time.":o.drill?"Last month's drill restored the backup, found the fault and got it fixed.":
+untested:{what:o=>o.plan==="hot"?"The storm hit. This plan has no backup to restore: City B already had the records.":o.drill?(o.plan==="warm"?"The storm hit. The written steps for the switch had been out of date, but last month's drill had already fixed them.":"The storm hit. The newest backup had a fault, but last month's drill had already found it."):"The storm hit, and the newest backup had never been restored.",
+root:o=>o.plan==="same"?"It didn't matter: the backup was in the flooded office.":o.plan==="hot"?"Both offices serve real orders every day, so the switch is tested all the time.":o.drill?(o.plan==="warm"?"Last month's drill made the switch for real, found the old steps and got them fixed.":"Last month's drill restored the backup, found the fault and got it fixed."):
 o.plan==="night"?`Nobody had ever restored this backup, so nobody knew it was broken. The night before was restored instead: ${N(DAY)} more records lost, 3 more hours closed.`:"The copy was fine, but nobody had ever switched over: the written steps were out of date, costing an extra hour.",
-prev:o=>o.drill&&(o.plan==="night"||o.plan==="warm")?"It was prevented: the monthly DR drill restored for real and caught the fault before the storm.":"A monthly DR drill: restore or switch over for real, and time it.",
+prev:o=>o.plan==="same"?COPY+" A drill can't save a backup that drowns with the office.":o.plan==="hot"?"Nothing went wrong here. Keep both cities serving real orders, so the switch stays tested.":o.drill?"It was prevented: the monthly DR drill did it for real and caught the problem before the storm.":"A monthly DR drill: restore or switch over for real, and time it.",
 sw:"Untested backups. Only a restore proves a backup. DR drills and game days rehearse failover so the RTO is measured, not guessed."},
-drift:{what:"The storm hit, and City B's standby had last month's menu.",
-root:o=>o.plan==="same"?"Everything was lost anyway.":o.plan==="hot"?"City B serves real orders daily, so an old menu would have been noticed at once.":o.drill?"The monthly drill compared both setups and caught the old menu.":
-`The standby was never updated with menu changes, so after the switch ${N(o.refund)} orders were wrong and refunded before someone noticed (30 min).`,
-prev:"Build the standby from the same setup as the main office (configuration as code) and check it in every drill.",
+drift:{what:o=>o.drift?"The storm hit, and City B had last month's menu.":o.plan==="same"?"The storm hit. City B had no standby, so there was no old menu to serve from.":"The storm hit. City B's menu was up to date.",
+root:o=>o.plan==="same"?"Everything was lost anyway.":o.plan==="hot"?"City B serves real orders daily, so an old menu would have been noticed at once.":o.drill?"The monthly drill had compared both setups, caught the old menu and fixed it.":
+`City B was never told about the menu changes, so after the switch ${N(o.refund)} orders were wrong and refunded before someone noticed (30 min).`,
+prev:o=>o.plan==="same"?COPY:o.drift?"Build the standby from the same setup as the main office (configuration as code) and check it in every drill.":o.plan==="hot"?"Nothing went wrong here: an office that works every day can't fall a month behind.":"It was prevented: the drill caught the old menu before the storm did.",
 sw:"Configuration drift: a standby's settings slowly differ from production. Infrastructure as code and regular failover tests catch it."},
 corr:{what:"The storm also closed the one dough supplier both cities use. It is in City A.",
-root:()=>"City B had its own shops and records, but the same supplier, so it couldn't bake for 90 minutes whatever the plan. Redundancy that shares a dependency isn't redundancy.",
-prev:"A second supplier outside City A, or a day of dough in stock. List everything both cities depend on.",
+root:o=>(o.plan==="same"?"City B had its own shops, but its records, its order desk and its dough all came from City A, so one storm took all three. The dough was back after 90 minutes; the desk took "+fmtM(o.D)+", and the records are gone for good."
+:"City B had its own shops and a copy of the records, but the same supplier, so it couldn't bake for 90 minutes whatever the plan."+(o.D>90?" Restoring the backup took longer still: "+fmtM(o.D)+".":""))+" Redundancy that shares a dependency isn't redundancy.",
+prev:o=>(o.plan==="same"?COPY+" Then a":o.D>90?"First a faster way back, like a warm standby: the restore took longer than the dough did. Then a":"A")+" second supplier outside City A, or a day of dough in stock. List everything both cities depend on.",
 sw:"Correlated failure: two regions that share one dependency (an identity provider, a DNS provider, a cloud control plane) fail together."},
-phone:{what:"The storm hit, and phone forwarding took 30 minutes to reach every caller.",
-root:o=>B(o)?`City B was ready, but phones kept the old number for up to ${o.fwd} min, so about ${N(o.fwd/2)} calls rang the dark office.`:o.plan==="hot"?"City B's callers already rang City B's desk: nothing had to move.":"Nothing moved: the desk came back in City A with the power.",
-prev:"Lower the forwarding time (TTL) well before you need it.",
-sw:"DNS TTL: clients keep the old address until its TTL runs out, so failover isn't finished until caches expire. Lower TTLs ahead of time."}};
+phone:{what:o=>B(o)?`The storm hit, and phone forwarding took ${o.fwd} minutes to reach every caller.`:"The storm hit on a night when phone forwarding was slow.",
+root:o=>B(o)?`Once City B was ready, phones still kept the old number for up to ${o.fwd} min, so about ${N(o.fwd/2)} more calls rang the dark office.`+(o.fwd>o.ttl?` You had set forwarding to ${o.ttl} min, but tonight the phone company held on to the old number longer than it was told to.`:""):o.plan==="hot"?"City B's callers already rang City B's desk: nothing had to move.":"There was nowhere to forward calls to: the only desk was in City A, and it took "+fmtM(o.D)+" to open again.",
+prev:o=>o.plan==="same"?COPY+" Then there is somewhere to forward the calls to.":o.plan==="hot"?"Nothing went wrong here: a desk in each city leaves no calls to move.":o.ttl<=30?`A lower forwarding time (TTL) wouldn't have helped: yours was ${o.ttl} min, and tonight the phone company needed 30. Expect some phones to update late, and test the switch with your phone company. With both cities active, no number has to move.`:"Lower the forwarding time (TTL) well before you need it. Even tonight's slow phone company could do it in 30 min.",
+sw:"DNS TTL: clients keep the old address until its TTL runs out, and a few keep it longer than the TTL says, so failover isn't finished until caches expire. Lower TTLs ahead of time, and plan for the late ones."}};
 const svg=$("map");
 S("rect",{x:4,y:4,width:992,height:372,rx:14,fill:"#121926",stroke:"#263247","stroke-width":"1.5"},svg);
 [[16,"City A"],[532,"City B"]].forEach(([x,n])=>{S("rect",{x,y:48,width:452,height:232,rx:12,fill:"#0e141f",stroke:"#263247"},svg);S("text",{x:x+14,y:70,"font-size":"14","font-weight":"700",fill:"#cbd5e1"},svg,n)});
@@ -334,7 +337,7 @@ function draw(){hit(DECK[Math.floor(Math.random()*DECK.length)].k)}
 function check(){if(sim.rolled){sim.rolled=false;msg="23:00, closing time. The clock skips to 17:00 the next day, so “today's records” count from this morning's opening again.";msgT=now()}if(sim.last&&shown!==sim.last){shown=sim.last;postmortem(sim.last);nextSurp=sim.t+45}if(surp&&!sim.storm&&sim.t>=nextSurp)draw()}
 function postmortem(o){const K=KIND[o.k],L=cost(o),pc=planCost(o);
 const f=v=>typeof v==="function"?v(o):v,rows=[["What happened",f(K.what)],["Impact",`${lostTxt(o)} lost · City B closed ${fmtM(o.Dshow)} · ${N(o.missed)} calls missed`+(o.refund>.5?` · ${N(o.refund)} orders refunded (old menu)`:"")+` · ${$$(L)} lost, ${L<pc?"less than a month":"about "+N(L/pc)+(N(L/pc)==="1"?" month":" months")} of this plan.`],
-["Root cause",f(K.root)],["What would have prevented it",f(K.prev)],["The software name",K.sw],["Blameless note","Nobody here did anything wrong on the night. The plan decided the outcome before the storm arrived."]];
+["Root cause",f(K.root)+(o.plan==="night"&&/untested|drift|phone/.test(o.k)?" The rest comes with this plan: nothing since midnight had been copied, and restoring takes 3 hours.":"")],["What would have prevented it",f(K.prev)],["The software name",K.sw],["Blameless note","Nobody here did anything wrong on the night. The plan decided the outcome before the storm arrived."]];
 $("pmt").textContent=TITLE[o.k]+" · "+PLANS[o.plan].n+(o.drill?" · drilled monthly":"");
 const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
 const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -352,7 +355,7 @@ if(o.plan==="same")P.push(el<o.D?`The office is flooded: the records and the bac
 else if(o.plan==="hot"){if(!o.corr||el>=90)P.push("City B never stopped: its callers already ring its own desk, and its copy of the records was seconds behind.")}
 else if(el<o.D)P.push(o.old?"The newest backup won't restore! Restoring the night before instead: another day of records lost, 3 more hours closed.":o.slow?"Nobody had practised this switch: the written steps are out of date and it takes an extra hour.":
 o.plan==="night"?`City B is restoring last night's backup onto a fresh machine: ${fmtM(o.D-el)} to go. Every order since opening (${N(o.lost)}) is gone.`:`Failover: City B's standby is being switched on, ${fmtM(o.D-el)} left. Only ${N(o.lost)} records written after the last copy are lost.`);
-else{const m=miss(o,el);if(m>0&&!(o.corr&&el<90))P.push(`City B is taking orders, but ${Math.round(100*m)}% of callers still dial the dead office: their phones remember the old number for up to ${o.fwd} min (TTL).`);
+else{const m=miss(o,el);if(m>0&&!(o.corr&&el<90))P.push(`City B is taking orders, but ${Math.round(100*m)}% of callers still dial the dead office: ${o.fwd>o.ttl?`the phone company is holding on to the old number for up to ${o.fwd} min, longer than the ${o.ttl} min (TTL) you set`:`their phones remember the old number for up to ${o.fwd} min (TTL)`}.`);
 if(driftOn(o,el))P.push("City B's standby still has last month's menu: orders come out wrong and are refunded until someone notices (30 min).");
 if(m===0&&!driftOn(o,el)&&!(o.corr&&el<90))P.push("City B is taking every order.")}
 if(!out&&B(o))P.push("City A's power is back. Failback: copy the new records home, then move the desk back at a quiet moment.");

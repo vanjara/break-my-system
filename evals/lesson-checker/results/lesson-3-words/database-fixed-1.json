@@ -1,0 +1,58 @@
+{
+ "findings": [
+  {
+   "what": "Phone: steps 2 and 3 play their key moment off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: #1027 lands past 740 px and the printout ends at 427-465 px, both outside the 316 px view."
+  },
+  {
+   "what": "Swipe hint disappears before the learner swipes",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: the page's own scrolling in step 1 fires the one-time scroll listener and removes the hint."
+  },
+  {
+   "what": "Highlighted step stays on when controls make it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Played it: step 4 stays pressed after Build index and an index lookup, and step 5 stays pressed after Remove index and a full scan."
+  },
+  {
+   "what": "Step 1's taken ticket comes back to the rail",
+   "slip": null,
+   "true": true,
+   "why": "Played step 1: #1025 goes to the cook, vanishes, then fades back in its old place, so the rail ends as it began."
+  },
+  {
+   "what": "Keyboard focus is lost after pressing a control",
+   "slip": null,
+   "true": true,
+   "why": "Pressed Enter on Find and on step 4: the button is disabled during the run and focus is on the page body afterwards."
+  },
+  {
+   "what": "Slider and lab differ for the same 30 orders",
+   "slip": null,
+   "true": false,
+   "why": "The slider does show 1 and 2 pages against the lab's 6 and 2, but the small print beside it says it assumes about 100 orders per page and real numbers vary, so it is an admitted simplification."
+  },
+  {
+   "what": "Counter mislabels index checks and keeps the old search during the build",
+   "slip": null,
+   "true": true,
+   "why": "Played it: 'Orders checked 29 · Pages read 6' stays during and after Build index, and an index search shows 'Orders checked 3' for 3 list entries."
+  },
+  {
+   "what": "Step 2's text contradicts itself (nobody knows, yet a caller asks; Cook 2, which rail)",
+   "slip": null,
+   "true": false,
+   "why": "The words are there, but the same line names 'an angry caller', so 'nobody' plainly means the shop, and the page's opening lines already add a second cook."
+  },
+  {
+   "what": "Opening caption says 'step 1 on the left' on a phone",
+   "slip": null,
+   "true": false,
+   "why": "At 390 px the steps are a row above the picture, but step 1 is the leftmost card in that row and visible, so the words still lead to it."
+  }
+ ]
+}

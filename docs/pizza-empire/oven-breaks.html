@@ -183,28 +183,45 @@ function makeShop(o){
     s.all=s.all.filter(o=>!(o.endT!=null&&s.t-o.endT>30))};
   return s}
 
-// ---------- incident cards and postmortem text (ctx = choices at the time)
-const fxTxt=x=>x.contract?" The repair contract got it fixed in 15 min instead of 60.":"";
+// ---------- incident cards and postmortem text
+// r = what this outage really did (watch() fills it in while it lasts); x = the fixes in place when it began
+const ruined=n=>n===1?" The pizza inside was ruined.":n?` ${n} pizzas inside were ruined.`:"";
+// how a fix k was used while the outage ran: "no", "all" of it, bought "late", "cut" short, or "mix" (on and off)
+const used=(r,k)=>{const f=r.f[k];return f.on<1?"no":f.off<1?"all":f.n>1?"mix":f.first?"cut":"late"};
+const covered=r=>r.cover>=1&&r.shortC<60&&r.short<=(r.f.spare.first?0:r.f.spare.at-r.t0)+WARM+35; // short of ovens only until the spare was warm
+const noSpare=(r,x)=>x.setup==="one"?"It was the only oven: a single point of failure. With it down nothing could bake, so nobody else got a pizza until it was fixed."
+  :"With one of two ovens down, the kitchen could bake 4 a minute while 6 arrived. Two ovens were enough for the rush, with no room for one to fail."+(r.dark>=60?` For ${mins(r.dark)} no oven worked at all, so nothing could bake.`:"");
+const fxTxt=(r,x)=>x.contract&&r.t1-r.t0>890?" The repair contract got it fixed in 15 min instead of 60.":"";
 const KIND={
  oven:{ic:"🔥",t:"Oven element fails",d:"An oven's heating element burns out mid-rush. The pizza inside is ruined. A technician is on the way.",
-  what:(r,x)=>`${r.name} ${r.clicked?"broke (you clicked it)":"lost its heating element"} and was out for ${mins(r.t1-r.t0)}. The pizza inside was ruined.`,
-  root:(r,x)=>(x.spare?"The spare oven warmed up for a minute, then took over, so capacity came back to normal. Only the first minute and one ruined pizza were lost."
-    :x.setup==="one"?"It was the only oven: a single point of failure. With it down nothing could bake, so the line only grew and customers walked out after waiting."
-    :"With one of two ovens down, the kitchen could bake 4 a minute while 6 arrived. Two ovens were enough for the rush, with no room for one to fail.")+fxTxt(x),
-  prev:(r,x)=>x.spare?"Nothing more needed: N+1 did its job. Test the spare now and then; a spare that has never been switched on may not start."
-    :x.setup==="one"?"A second oven or a spare (N+1). A repair contract alone would have cut the outage from 60 to 15 min."
-    :"A spare oven (N+1, $300/month) keeps capacity at 8 when one fails; a repair contract ($120/month) cuts the outage to 15 min. The calculator below shows which pays.",
+  what:(r,x)=>`${r.name} ${r.clicked?"broke (you clicked it)":"lost its heating element"} and was out for ${mins(r.t1-r.t0)}.${ruined(r.ruined)}`,
+  root:(r,x)=>(r.name==="Spare oven"?(r.cov?"It was covering for a broken oven, so when it broke too the kitchen lost its last backup.":r.need>1?"It was on standby when it broke. Later another oven was down too, and there was no spare to cover for it.":"It was only the spare, and the ovens in use kept baking without it. But until the repair came the shop had no spare.")
+    :r.cover<1?(used(r,"spare")==="no"?"":"The spare oven never got to help: it was down, switched off or still warming up. ")+noSpare(r,x)
+    :r.shortC>=60?"The spare oven took over, but more than one oven was down, so the kitchen still couldn't keep up. N+1 covers one failure, not two."
+    :!covered(r)?"The spare oven took over for part of the outage, but not all of it. The rest of the time the kitchen couldn't keep up."
+    :used(r,"spare")==="late"?`There was no spare when it broke. You bought one at ${clk(r.f.spare.at)}; it warmed up for a minute, then took over, and capacity came back to normal.`
+    :"The spare oven warmed up for a minute, then took over, so capacity came back to normal."+(r.ruined?" Only the first minute and one ruined pizza were lost.":" Only the first minute was lost."))+fxTxt(r,x),
+  prev:(r,x)=>r.name==="Spare oven"?(r.need>1?"A second spare, or a faster repair, so two failures don't overlap for long.":"Get a broken spare fixed quickly: it can't cover for anything while it's down.")
+    :used(r,"spare")==="all"?(covered(r)?"Nothing more needed: N+1 did its job. Test the spare now and then; a spare that has never been switched on may not start."
+      :"One spare covers one oven at a time. "+(x.contract?"A second spare would cover two.":"A repair contract ($120/month) shortens every repair to 15 min, so failures overlap less."))
+    :used(r,"spare")!=="no"?(x.spare?"The same spare, kept on until the repair was done.":"The same spare, bought before the breakdown: it only needs a minute to warm up.")
+    :x.setup==="one"?"A second oven or a spare (N+1)."+(x.contract?"":" A repair contract alone would have cut the outage from 60 to 15 min.")
+    :"A spare oven (N+1, $300/month) keeps capacity at 8 when one fails"+(x.contract?".":"; a repair contract ($120/month) cuts the outage to 15 min. The calculator below shows which pays."),
   sw:"A single point of failure. N+1 redundancy: run one more replica than you need. Health checks spot the dead one and failover sends work to a standby. A shorter MTTR (mean time to repair) shrinks every outage, spare or not."},
  power:{ic:"⚡",t:"Power flicker",d:"The lights blink. Every oven resets for 1 minute, the spare too. Pizzas inside are ruined.",
-  what:(r,x)=>"A power flicker reset every oven at once"+(x.spare?", the spare too":"")+". They were back after 1 min, but every pizza inside was ruined.",
-  root:(r,x)=>"All the ovens share one electrical circuit, so one problem hit them all at once."+(x.spare?" The spare sat on the same circuit, so it failed with the others and couldn't help.":""),
-  prev:()=>"Put the spare on a different circuit, or add backup power (a UPS). Copies only help if they don't share the thing that failed.",
+  what:(r,x)=>"A power flicker reset every oven at once"+(x.spare?", the spare too":"")+(r.t1-r.t0>65?". The power was back after 1 min, but an oven that was already broken stayed down longer.":". They were back after 1 min.")+ruined(r.ruined),
+  root:(r,x)=>(x.setup==="one"&&!x.spare?"The only oven lost its power, and nothing else could bake.":"All the ovens share one electrical circuit, so one problem hit them all at once.")+(x.spare?" The spare sat on the same circuit, so it failed with the others and couldn't help.":""),
+  prev:()=>"Backup power (a UPS) for the ovens, or ovens on separate circuits. Copies only help if they don't share the thing that failed.",
   sw:"A correlated (common-cause) failure. Replicas in the same rack, zone or region can fail together, so spread them across failure domains such as availability zones."},
  card:{ic:"💳",t:"Card reader offline",d:"The card terminal can't reach the bank. Card customers can't pay. Cash still works.",
   what:(r,x)=>`The card reader ${r.clicked?"was switched off (you clicked it)":"lost its connection to the bank"} for ${mins(r.t1-r.t0)}.`,
-  root:(r,x)=>(x.cash?"Only card payments depended on the reader. With the cash fallback, card customers walked to the ATM next door: slower, and about 1 in 4 gave up, but the rest came back. The shop stayed open."
-    :"Only card payments depended on the reader, so cash customers still got pizza and the kitchen kept going. But 7 in 10 walk-ins pay by card, and there was no plan B for them.")+fxTxt(x),
-  prev:(r,x)=>x.cash?"Working as designed. A second payment provider or an offline card mode would win back the ones who gave up.":"A cash fallback ($0, slower): a 'cash only for now' sign and directions to the ATM. Partial service beats a closed counter.",
+  root:(r,x)=>({late:`Only card payments depended on the reader, so cash customers still got pizza. Until ${clk(r.f.cash.at)} there was no plan B for the 7 in 10 walk-ins who pay by card. Then you turned on the cash fallback, and card customers walked to the ATM next door: about 1 in 4 gave up, but the rest came back.`,
+    cut:`Only card payments depended on the reader. The cash fallback sent card customers to the ATM until you turned it off at ${clk(r.f.cash.at)}; after that they couldn't pay.`,
+    mix:`Only card payments depended on the reader. For ${mins(r.f.cash.on)} the cash fallback sent card customers to the ATM, and about 3 in 4 came back. For the other ${mins(r.f.cash.off)} it was off, and they couldn't pay.`,
+    all:"Only card payments depended on the reader. With the cash fallback, card customers walked to the ATM next door: slower, and about 1 in 4 gave up, but the rest came back. The shop stayed open.",
+    no:"Only card payments depended on the reader, so cash customers still got pizza and the kitchen kept going. But 7 in 10 walk-ins pay by card, and there was no plan B for them."})[used(r,"cash")]+fxTxt(r,x),
+  prev:(r,x)=>/late|cut|mix/.test(used(r,"cash"))?"The same cash fallback, on the whole time. It costs $0, so it can always be ready: a 'cash only for now' sign and directions to the ATM."
+    :used(r,"cash")==="all"?"Working as designed. A second payment provider or an offline card mode would win back the ones who gave up.":"A cash fallback ($0, slower): a 'cash only for now' sign and directions to the ATM. Partial service beats a closed counter.",
   sw:"Graceful degradation: when a dependency fails, serve what you still can (cached or partial results, fewer features) instead of failing every request. That keeps the blast radius small."},
  phone:{ic:"📵",t:"Phone line cut",d:"Roadworks cut the phone cable. Phone orders can't get through. Walk-ins are fine.",
   what:(r,x)=>`The phone line was ${r.clicked?"cut (you clicked it)":"cut by roadworks"} for ${mins(r.t1-r.t0)}.`,
@@ -213,12 +230,12 @@ const KIND={
   sw:"A third-party dependency outage with a limited blast radius. A second provider or another entry point reduces it; the provider's SLA, not your effort, sets the repair time."},
  cook:{ic:"🤒",t:"A cook calls in sick",d:"One cook goes home. Cover arrives in 60 minutes.",
   what:(r,x)=>`${r.name} ${r.clicked?"went home (you clicked them)":"called in sick"}. Cover arrived after ${mins(r.t1-r.t0)}.`,
-  root:(r,x)=>x.setup==="one"?"It was the only cook, so nothing got prepped. People can be single points of failure too.":"One cook preps 6 a minute and 6 arrived: exactly at capacity, with no slack. Every small burst made the line longer, and it never really shrank (lesson 2).",
-  prev:()=>"Someone on call who can come in, or a third cook at rush hour. N+1 applies to people too.",
+  root:(r,x)=>x.setup==="one"?"It was the only cook, so nothing got prepped. People can be single points of failure too.":"One cook preps 6 a minute and 6 arrived: exactly at capacity, with no slack. Every small burst made the line longer, and it took a long time to clear (lesson 2)."+(r.dark>=60?` For ${mins(r.dark)} both cooks were out, so nothing got prepped.`:""),
+  prev:(r,x)=>"Someone on call who can come in, or a "+(x.setup==="one"?"second cook.":"third cook at rush hour.")+" N+1 applies to people too.",
   sw:"Running at 100% utilisation leaves no headroom, so queues keep growing. For teams: an on-call rotation with a backup, so no single person is a single point of failure."},
  inspect:{ic:"🧯",t:"Fire inspection",d:"An inspector closes one oven for 5 minutes to check it.",
   what:(r,x)=>`A fire inspection closed ${r.name} for 5 min.`,
-  root:(r,x)=>x.spare?"The spare warmed up and covered for it, so a planned check didn't hurt service.":x.setup==="one"?"It was the only oven, so the whole kitchen stopped for 5 minutes.":"One of two ovens was out, so capacity dropped to 4 a minute for 5 minutes and the line grew.",
+  root:(r,x)=>covered(r)?(used(r,"spare")==="late"?`You bought a spare at ${clk(r.f.spare.at)}, and once it had warmed up it covered for the closed oven.`:"The spare warmed up and covered for it, so a planned check barely touched service."):(r.cover>=1?"The spare helped for only part of the check. ":"")+(x.setup==="one"?`It was the only oven, so the kitchen stopped for ${mins(r.dark)}.`:r.dark>=60?`For ${mins(r.dark)} no other oven worked either, so nothing could bake.`:"With one of two ovens out, the kitchen bakes 4 a minute while 6 arrive."),
   prev:()=>"With N+1 you can take one oven out for checks or cleaning without customers noticing. Schedule it outside the rush.",
   sw:"Planned maintenance. With N+1 you drain one replica at a time (a rolling restart or upgrade) with no downtime."}};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -341,26 +358,34 @@ function render(rdt,now){const s=shop;
   $("clock").textContent="Shop clock "+clk(s.t)}
 
 // ---------- outages, incidents, postmortems
+const now0=()=>Object.assign({cov:shop.C("spare").mode==="on"&&shop.needSpare()},shop.st); // the counts just before something breaks
 function ctx(){return{setup:shop.setup,spare:shop.fx.spare,contract:shop.fx.contract,cash:shop.fx.cash}}
-function begin(kind,cs,clicked){const s=shop,ov=outs.length>0;outs.forEach(o=>o.overlap=true);outs.push({overlap:ov,kind,ids:cs.map(c=>c.id),name:cs[0].name,clicked,t0:s.t,t1:null,snap:Object.assign({},s.st),x:ctx()})}
+function begin(kind,cs,clicked,before){const s=shop,ov=outs.length>0;outs.forEach(o=>o.overlap=true);outs.push({overlap:ov,kind,ids:cs.map(c=>c.id),name:cs[0].name,clicked,t0:s.t,t1:null,snap:before,ruined:s.st.ruined-before.ruined,x:ctx(),cov:before.cov,f:Object.fromEntries(Object.keys(FIX).map(k=>[k,{first:!!s.fx[k],last:!!s.fx[k],on:0,off:0,n:0,at:0}])),cover:0,need:0,dark:0,short:0,shortC:0})}
+// Notes what really happens during each outage, so its postmortem describes this night and not the usual one.
+function watch(h){const s=shop,ov=s.comps.filter(c=>c.kind==="oven"&&s.usable(c)).length,sp=s.C("spare"),covers=s.fx.spare&&sp.mode==="on"&&sp.down<=0&&s.needSpare();
+  for(const r of outs){if(r.t1!=null)continue;
+    for(const k in FIX){const f=r.f[k],on=!!s.fx[k];if(on!==f.last){f.last=on;f.n++;f.at=s.t}f[on?"on":"off"]+=h}
+    if(covers)r.cover+=h;if(s.mains().some(c=>c.down>0))r.need+=h;
+    if(r.kind==="cook"?s.cooks().every(c=>c.down>0):!ov)r.dark+=h;
+    if(ov*4<s.D){r.short+=h;if(covers)r.shortC+=h}}}
 function showCard(ic,t,d){$("incT").textContent=ic+" "+t;$("incD").textContent=d;$("inc").classList.add("show");clearTimeout(incTimer);incTimer=setTimeout(()=>$("inc").classList.remove("show"),reduced?9000:6500)}
-function fire(card,id){const cs=card.go(shop,id);if(!cs||!cs.length)return false;const K=KIND[card.k];begin(card.k,cs,false);lastDraw=card.k;showCard(K.ic,K.t,K.d);return true}
+function fire(card,id){const before=now0(),cs=card.go(shop,id);if(!cs||!cs.length)return false;const K=KIND[card.k];begin(card.k,cs,false,before);lastDraw=card.k;showCard(K.ic,K.t,K.d);return true}
 function draw(){const pool=DECK.filter(d=>d.k!==lastDraw).sort(()=>Math.random()-.5);for(const d of pool)if(fire(d))return;msg="Nothing left to break right now: wait for a repair.";msgT=performance.now()}
 function breakByClick(id){const c=shop.C(id);
   if(c.spare&&!shop.fx.spare){msg="The spare oven isn't bought yet. Turn on Spare oven under Fixes.";msgT=performance.now();explain();return}
   if(c.down>0){msg=c.name+" is already down. "+(c.kind==="cook"?"Cover":"The repair")+" arrives in "+clk(c.down)+".";msgT=performance.now();explain();return}
-  shop.breakC(c);begin(c.kind,[c],true);snap=false;explain()}
+  const before=now0();shop.breakC(c);begin(c.kind,[c],true,before);snap=false;explain()}
 function checkOuts(){const s=shop;
   for(const r of outs.slice()){if(r.t1==null&&r.ids.every(id=>s.C(id).down<=0))r.t1=s.t;
     if(r.t1!=null&&s.t>=r.t1+120){outs.splice(outs.indexOf(r),1);postmortem(r)}}
   if(playing&&performance.now()>=nextSurp){nextSurp=performance.now()+40000+Math.random()*10000;draw()}}
 function postmortem(r){const K=KIND[r.kind],st=shop.st,p=r.snap,x=r.x;
   const d={phone:st.phone-p.phone,card:st.card-p.card,walked:st.walked-p.walked,ruined:st.ruined-p.ruined,lost:st.lost-p.lost,atm:st.atm-p.atm,served:st.served-p.served};
-  const lost=d.phone+d.card+d.walked,aff=lost+d.atm;
+  const lost=d.phone+d.card+d.walked;
   const rows=[["What happened",K.what(r,x)],
-    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+120)} (the outage and 2 min after): ${lost} orders lost (${d.phone} by phone, ${d.card} couldn't pay, ${d.walked} walked out after waiting)${d.atm?`, ${d.atm} sent to the ATM`:""}${d.ruined?`, ${d.ruined} pizzas ruined`:""} · ${aff} customers affected · ${money(d.lost)} lost · ${d.served} still served.${r.overlap?" Other parts were down at the same time, so some of these losses belong to them.":""}`],
-    ["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)],["The software name",K.sw]];
-  $("pmt").textContent=K.ic+" "+K.t+" · fixes: "+([x.spare&&"spare oven",x.contract&&"repair contract",x.cash&&"cash fallback"].filter(Boolean).join(", ")||"none");
+    ["Impact",`From ${clk(r.t0)} to ${clk(r.t1+120)} (the outage and 2 min after): ${lost} order${lost===1?"":"s"} lost (${d.phone} by phone, ${d.card} couldn't pay, ${d.walked} walked out after waiting)${d.atm?`, ${d.atm} sent to the ATM`:""}${d.ruined?`, ${d.ruined} pizza${d.ruined>1?"s":""} ruined`:""} · ${money(d.lost)} lost · ${d.served} still served.${r.overlap?" Other parts were down at the same time, so some of these losses belong to them.":""}`],
+    ["Root cause",K.root(r,x)],["What would have prevented it",K.prev(r,x)+(used(r,"contract")==="late"&&/oven|card/.test(r.kind)?" The repair contract came too late for this one: it only speeds up repairs that start after you buy it.":"")],["The software name",K.sw]];
+  $("pmt").textContent=K.ic+" "+K.t+" · fixes: "+([["spare","spare oven"],["contract","repair contract"],["cash","cash fallback"]].filter(([k])=>x[k]||used(r,k)!=="no").map(([k,n])=>n+({late:` (added at ${clk(r.f[k].at)})`,cut:` (off at ${clk(r.f[k].at)})`,no:" (off)",mix:" (on and off)"}[used(r,k)]||"")).join(", ")||"none");
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,b])=>{H("dt",null,a,dl);H("dd",null,b,dl)});
   H("dt",null,"Blameless note",dl);H("dd",null,"Parts break; nobody did anything wrong. The question is how the shop was set up to cope.",dl);
   const pm=$("pm");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
@@ -374,7 +399,7 @@ function explain(){const s=shop,st=s.st,cap=s.cap(),norm=s.normal(),q=s.queue.le
     else if(s.fx.spare&&sp.mode==="warm")parts.push(`${nm} is down. The spare oven is warming up (${clk(WARM-sp.warm)} left): failover is quick, but not instant.`);
     else if(s.fx.spare&&sp.mode==="on")parts.push(`${nm} is down, but the spare took over: capacity is back to ${cap} a minute. That's N+1: one more than you need, idle until the worst day.`);
     else parts.push(`${nm} is down (fix in ${clk(Math.max(...mainsDown.map(c=>c.down)))}). The kitchen can finish ${cap} a minute but ${s.D} arrive, so the line grows by about ${Math.max(0,s.D-cap)} a minute. The red ring is the blast radius: everyone waits longer, and people who wait over about 10 min walk out.`)}
-  else if(down.some(c=>c.kind==="oven"))parts.push("Every oven is down for a moment (the spare too). Pizzas inside are ruined.");
+  else if(down.some(c=>c.kind==="oven"))parts.push(`The spare oven is down (fix in ${clk(sp.down)}). The ovens in use still bake ${cap} a minute, so customers notice nothing, but nothing is standing by.`);
   if(down.some(c=>c.kind==="cook"))parts.push(cooksUp===0?"No cook is in, so nothing gets prepped and the whole shop stops.":`A cook is out. One cook preps 6 a minute and ${s.D} arrive: 100% busy, so the line wobbles and never shrinks.`);
   if(s.C("card").down>0)parts.push(`The card reader is down. Cash customers still pay and eat; card customers (blue stripe) ${s.fx.cash?"walk to the ATM next door and come back 2 min later, and about 1 in 4 give up":"can't pay and leave"}. The shop stays partly open: graceful degradation.`);
   if(s.C("phone").down>0)parts.push(`The phone line is down: phone orders (about ${Math.round(s.D*PHONE)} a minute) are lost, but walk-ins are fine. A small blast radius.`);
@@ -435,7 +460,7 @@ STEPS.forEach((st,i)=>{const b=H("button","step",null,$("steps"));b.setAttribute
 syncUI();newShop();warm(60);calc();
 let last=performance.now(),acc=0;
 function frame(now){const rdt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
-  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);shop.step(h);sdt-=h}checkOuts()}
+  if(playing){let sdt=rdt*speed;while(sdt>0){const h=Math.min(.1,sdt);shop.step(h);watch(h);sdt-=h}checkOuts()}
   render(rdt,now);if((acc+=rdt)>.25){acc=0;explain()}requestAnimationFrame(frame)}
 explain();requestAnimationFrame(frame);
 }

@@ -1,0 +1,64 @@
+{
+ "findings": [
+  {
+   "what": "Step 4 badge says 'Charged twice' for a customer charged once",
+   "slip": null,
+   "true": true,
+   "why": "After step 4 the red chip read 'Charged twice' beside 'Customer charged $15, should be $15' and one charge; the chip turns bad for any extra pizza."
+  },
+  {
+   "what": "Step 4 makes one pizza if you come from step 5 or 6",
+   "slip": null,
+   "true": true,
+   "why": "Step 6 then step 4 gave 1 pizza and a 'handled' postmortem, because kitchen memory stays on, though the step promises two pizzas."
+  },
+  {
+   "what": "Blameless note says the customer tried again when they didn't",
+   "slip": null,
+   "true": true,
+   "why": "Step 4's postmortem says 'they tried again' although the customer paid once; the note is fixed text, so app retries and double taps get it too."
+  },
+  {
+   "what": "Printer jam with Lose the reply on: 'paid once' beside 'Charged $30', no kitchen fix",
+   "slip": "printer-jam-wrong-cause",
+   "true": true,
+   "why": "The postmortem said the order was paid once, then Charged $30, blamed only the repeated payment and advised only the order key."
+  },
+  {
+   "what": "Highlighted step stays on after a control makes it false",
+   "slip": null,
+   "true": true,
+   "why": "Step 2 stayed highlighted with the order key off while the card was charged $30; the control buttons never touch the highlight."
+  },
+  {
+   "what": "'should be $0' in red during a correct order",
+   "slip": "charge-flashes-red",
+   "true": true,
+   "why": "On a fresh load Customer charged showed $15 in red with 'should be $0' for about a second before the order was saved."
+  },
+  {
+   "what": "Caption asks for a tap just before the incident taps by itself",
+   "slip": null,
+   "true": true,
+   "why": "In 'The reply got lost' the caption said 'Press Tap Pay again' at the timeout and the page tapped 0.6 s later; obeying gave a third charge."
+  },
+  {
+   "what": "Phone shows Order #104 though the only reply it got says #105",
+   "slip": null,
+   "true": true,
+   "why": "In step 1 the only reply that arrived was labelled 'Got it! Order #105', and the phone then showed 'Order #104'."
+  },
+  {
+   "what": "Kitchen memory switched on late: title says on, root cause says it doesn't remember",
+   "slip": null,
+   "true": true,
+   "why": "Played it: the title read 'kitchen memory on' while the root cause said the kitchen doesn't remember its order numbers."
+  },
+  {
+   "what": "Step 3's old postmortem stays under the successful second try",
+   "slip": null,
+   "true": true,
+   "why": "After the order key was on, the caption said the repeats were harmless while 'Paid twice for one pizza · order key off' still stood below it."
+  }
+ ]
+}

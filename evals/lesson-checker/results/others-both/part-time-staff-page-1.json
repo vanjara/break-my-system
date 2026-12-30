@@ -1,0 +1,82 @@
+{
+ "findings": [
+  {
+   "what": "Peak postmortems give a false root cause",
+   "slip": null,
+   "true": true,
+   "why": "In three seeded runs a dinner rush on six cooks lost 454 to 594 customers with 0 idle time, yet the fixed root cause says the idle cooks absorbed it. The closing card also says help came late, though this plan calls nobody."
+  },
+  {
+   "what": "Pressing a strategy after closing freezes the lab",
+   "slip": "day-stops-at-closing",
+   "true": true,
+   "why": "A strategy button after 22:00 rebuilds the finished day with endAt = 0, so the new-day timer never runs and the clock stays at 22:00."
+  },
+  {
+   "what": "Cost per pizza is not wages ÷ pizzas served",
+   "slip": "cost-per-order",
+   "true": true,
+   "why": "The box divides wages by st.orders, not by pizzas served, so with walkouts it shows less than the caption and the table."
+  },
+  {
+   "what": "Caption and amber area call cooks idle while a line waits",
+   "slip": "busy-cooks-called-idle",
+   "true": true,
+   "why": "Caption and chart compare capacity only with new orders; in a seeded step 3 run they called wages wasted with up to 64 orders in line."
+  },
+  {
+   "what": "Step 6 caption states the normal rules",
+   "slip": null,
+   "true": true,
+   "why": "The caption's opening is built from the sliders and always states line over 10, a 10-min cooldown and 15 quiet minutes, while the tight rules card runs 1 order, no cooldown and 2 minutes."
+  },
+  {
+   "what": "Highlighted step stays after its setup is gone",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when the strategy, a slider or the day changes, so its text no longer matches the shop."
+  },
+  {
+   "what": "Line threshold is not the rule the lab follows",
+   "slip": null,
+   "true": true,
+   "why": "The script multiplies the threshold by one plus the cooks on the way: with threshold 40 and 60 min delay a line of 71 waited about an hour with no call, and the page never says so."
+  },
+  {
+   "what": "Scheduled + reactive goes over Max cooks",
+   "slip": null,
+   "true": true,
+   "why": "Booked calls don't check the maximum after the line rule has called: 9 cooks worked with max 8 in 8 of 20 seeded runs with a rush."
+  },
+  {
+   "what": "Switching strategy after a no-answer day drops the incident",
+   "slip": null,
+   "true": true,
+   "why": "The replay resets the answer limit to 9 and restores it to 1 only for incidents without a postmortem yet, so after the postmortem the replayed shortage no longer bites."
+  },
+  {
+   "what": "Incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden only by a 6.5 s timer, not by a step or Restart, so it covers a day without that incident."
+  },
+  {
+   "what": "Surprise me silent for a day after Restart",
+   "slip": null,
+   "true": true,
+   "why": "Restart day puts the clock back but keeps the old nextSurp time; only the next day resets it."
+  },
+  {
+   "what": "Tight-rules text wrong for students and a changed threshold",
+   "slip": null,
+   "true": true,
+   "why": "Only part-time cooks get the 1-hour minimum in the script: 17 student calls cost $135 in a seeded run, though caption and postmortem say every call pays at least an hour. The postmortem's “line over 10” is fixed text too."
+  },
+  {
+   "what": "Morning rain is blamed on dinner",
+   "slip": null,
+   "true": true,
+   "why": "The rain card can come in the morning; its root cause always says part-timers came “for a dinner that didn't happen”, though the window ended before dinner."
+  }
+ ]
+}

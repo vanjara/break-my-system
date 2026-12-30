@@ -1,0 +1,88 @@
+{
+ "findings": [
+  {
+   "what": "After switching plan mid-run the result is credited to the old plan",
+   "slip": "run-credits-old-plan",
+   "true": true,
+   "why": "Switching from Redial to jitter mid-run saved 'Redial instantly: 200 of 200 through' and a postmortem saying the line never got back on its feet; the reverse switch blamed jitter for 26 re-crashes."
+  },
+  {
+   "what": "Lines bought mid-run are missing from the saved run",
+   "slip": "lines-bought-not-counted",
+   "true": true,
+   "why": "Ten lines bought during the run were saved as '$0/mo' with no lines in the title, while the cost stat said $1,000/mo."
+  },
+  {
+   "what": "'You'd need N extra lines' is wrong when followed",
+   "slip": null,
+   "true": true,
+   "why": "Step 3 says 2 extra lines would survive the wave, but with 2 lines the line re-crashed at 96 calls and then asked for 3; Wait 5 s asked for 4 and re-crashed 3 times with 4."
+  },
+  {
+   "what": "'Low hill under the green line' while the calls are above the green line",
+   "slip": null,
+   "true": true,
+   "why": "From 0:25 to 0:32 the caption said the calls are a low hill under the green line while 21 to 36 calls a second arrived against a line at 20."
+  },
+  {
+   "what": "Postmortem describes a crash when the run had none",
+   "slip": "crash-that-never-happened",
+   "true": true,
+   "why": "Exponential backoff with 4, 6 or 10 lines had 0 re-crashes but the postmortem says the waves knocked the line over again; the radio, coupon and menu postmortems did the same with 10 lines."
+  },
+  {
+   "what": "Postmortem quotes the limits for no extra lines (20 and 40)",
+   "slip": null,
+   "true": true,
+   "why": "Redial instantly with 10 lines: the root cause says the line takes 20 and falls over above 40, while the line really took 120 and crashed above 240."
+  },
+  {
+   "what": "Jitter re-crashes on some runs but the postmortem says the line stayed up",
+   "slip": "jitter-recrash-denied",
+   "true": true,
+   "why": "In 5 of 60 seeded New runs jitter re-crashed, and the postmortem said 're-crashed 1 time' and 'the line stayed up' together."
+  },
+  {
+   "what": "Radio postmortem's blameless note contradicts its root cause",
+   "slip": null,
+   "true": true,
+   "why": "The root cause says the first calls, not the retries, knocked the line over, while the note in the same box says the outcome came from how the retries were designed."
+  },
+  {
+   "what": "Highlighted step stays on after its controls change",
+   "slip": null,
+   "true": true,
+   "why": "Step 4 'Each caller waits a random time' stayed highlighted after choosing Redial instantly."
+  },
+  {
+   "what": "A new crowd's first crash is explained as a returning crowd",
+   "slip": null,
+   "true": true,
+   "why": "A radio ad on a healthy, quiet line gave 'Re-crash! ... the crowd that waited for the line knocks it down the moment it's back', though nobody had been waiting."
+  },
+  {
+   "what": "Surprise me goes silent after Restart or New run",
+   "slip": null,
+   "true": true,
+   "why": "After Restart or New run at 3:20 the button stayed on but no card came until 3:35 on the new clock, instead of about 0:40."
+  },
+  {
+   "what": "Step 5's 'Then pick Redial instantly' shows nothing without Restart",
+   "slip": null,
+   "true": true,
+   "why": "Picked after the crowd is through, with 10 lines, the line stayed up with still 1 re-crash until 3:40, and the Try text never says to press Restart."
+  },
+  {
+   "what": "The crowd count stops at 480",
+   "slip": null,
+   "true": true,
+   "why": "Six incidents at once showed '480 still trying' while 902 calls hit the line in one second, because callers without a dot are left out with no note."
+  },
+  {
+   "what": "Step 4 names a stat that isn't there",
+   "slip": null,
+   "true": true,
+   "why": "The Try text says 'Everyone through in', but the stat is labelled 'Latest crowd through in'."
+  }
+ ]
+}

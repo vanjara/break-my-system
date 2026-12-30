@@ -1,0 +1,88 @@
+{
+ "findings": [
+  {
+   "what": "Extra oven listed as never fired",
+   "slip": "oven-never-fired",
+   "true": true,
+   "why": "The advice counts a defence as fired only if its own card was dealt; without the oven seed 396250 falls from $7,721 to $5,593 and seed 214 from 3 stars to 1."
+  },
+  {
+   "what": "Part-timers make the ovens bake faster",
+   "slip": null,
+   "true": true,
+   "why": "With two ovens and part-timers a shop showed “bakes 12”, though the page says two ovens at 4 a minute limit it to 8 and never says the ovens grow."
+  },
+  {
+   "what": "“Hurt most” names the wrong incident",
+   "slip": "hurt-most-not-highest",
+   "true": true,
+   "why": "The sentence looks only at uncovered incidents: seed 723 names Overtime at $321 while the table has the storm at $2,347 and halftime at $1,362."
+  },
+  {
+   "what": "Kick off scrolls Pause under the top bar on a phone",
+   "slip": null,
+   "true": true,
+   "why": "At 390 px Pause sat at 17 to 55 px under a bar ending at 53 px, and the point at its middle belonged to the home link; the results heading is hidden the same way."
+  },
+  {
+   "what": "Sales jump at the whistle unexplained",
+   "slip": null,
+   "true": true,
+   "why": "Pizzas still in line are added to sales at the whistle, so seed 48501 jumps from $7,774 to $10,468 with no word on the page about it."
+  },
+  {
+   "what": "Overlapping rushes don't match their cards",
+   "slip": null,
+   "true": true,
+   "why": "In seed 119 the two rushes multiply, so every shop shows 49 orders a minute while the card says 24."
+  },
+  {
+   "what": "“Only helps against its own kind of trouble” is untrue",
+   "slip": null,
+   "true": true,
+   "why": "With only the Extra oven, seed 428's Overtime card says no defence but costs $0, because the oven's extra baking absorbed it."
+  },
+  {
+   "what": "Advice on Gold-plated is refused by the budget",
+   "slip": null,
+   "true": false,
+   "why": "It happens ($150 left, cache $200), but the page says at once why and to switch something off first; choosing within the budget is the game."
+  },
+  {
+   "what": "Storm takes about $500 that nothing explains",
+   "slip": null,
+   "true": true,
+   "why": "An uncovered storm adds a flat $500 at once to a box described as refunds, vouchers and lost regulars; no text gives the lost records a price."
+  },
+  {
+   "what": "Burnt pizza costs $20, not $23",
+   "slip": null,
+   "true": true,
+   "why": "The script charges $20 per burnt pizza, though the page says refunded with a voucher and prices the pizza at $15 and the voucher at $8."
+  },
+  {
+   "what": "Warm standby faster than in lesson 15",
+   "slip": null,
+   "true": false,
+   "why": "The night squeezes a 4-hour outage into 4 minutes and labels its money illustrative, so a quicker, differently priced standby is a harmless simplification of the game."
+  },
+  {
+   "what": "“Every lesson so far” is not true",
+   "slip": null,
+   "true": true,
+   "why": "The opening line says every lesson so far, but the twelve incidents and defences link only to lessons 1, 4 to 13 and 15."
+  },
+  {
+   "what": "Profit sum can be $1 out",
+   "slip": null,
+   "true": true,
+   "why": "Each part is rounded on its own, so the printed sum is wrong by $1, as in $9,985 − $1,800 − $839 = $7,347."
+  },
+  {
+   "what": "Watching a night again adds it to the history",
+   "slip": null,
+   "true": true,
+   "why": "Every replay ends in finish(), which adds another identical row to “Your nights so far” though no new night was played."
+  }
+ ]
+}

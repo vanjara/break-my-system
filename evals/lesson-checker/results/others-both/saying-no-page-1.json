@@ -1,0 +1,106 @@
+{
+ "findings": [
+  {
+   "what": "Postmortem ignores the per-customer limit turned on during step 5",
+   "slip": "postmortem-blames-old-rule",
+   "true": true,
+   "why": "With the limit turned on at 5:30, the postmortem is titled only 'cap the line' and recommends a per-customer limit."
+  },
+  {
+   "what": "Under Accept everyone an incident's own postmortem is replaced by the overload one",
+   "slip": null,
+   "true": true,
+   "why": "In 6 of 6 seeded draws in step 2 the only postmortem shown was 'Game night overload', because it is written in the same moment as the incident's."
+  },
+  {
+   "what": "Cap caption says almost nobody walks out angry while walk-outs climb",
+   "slip": "cap-says-nobody-walks",
+   "true": true,
+   "why": "Step 2 then Cap the line: the caption says so while walk-outs went from 14 at 15:06 to 42 at 21:40; step 3 with patience 2 reached 52."
+  },
+  {
+   "what": "Table note says lost sales are similar under every rule, the table disagrees",
+   "slip": "lost-sales-not-similar",
+   "true": true,
+   "why": "The Lost sales column shows $1,515, $2,415 and $1,980 at the default, and $480, $2,415 and $1,380 with patience 20, under an unchanged note."
+  },
+  {
+   "what": "Table note promises shorter waits, but some rules don't shorten them",
+   "slip": null,
+   "true": true,
+   "why": "Quote the wait averages 6.9 min against 7.0 for Accept everyone, and 8.3 against 8.0 with patience 20, while the note says saying no early means shorter waits."
+  },
+  {
+   "what": "Restart night leaves the step highlighted without its story",
+   "slip": null,
+   "true": true,
+   "why": "After step 5 and Restart the clock is at 0:03 with no planner, yet '5. The party planner: 40 pink tickets grab every place' stays highlighted."
+  },
+  {
+   "what": "Step stays highlighted after its rule is switched off or changed",
+   "slip": null,
+   "true": true,
+   "why": "Step 2 'Same rule' stayed highlighted after pressing Cap the line, and the rule buttons never touch the step highlight."
+  },
+  {
+   "what": "Postmortem says orders are 'still waiting politely outside' when nobody is outside",
+   "slip": "nobody-waiting-outside",
+   "true": true,
+   "why": "The step 5 postmortem says 6 are still waiting politely outside while the planner's outside count is 0; under Quote the wait it said 33 with 0 outside."
+  },
+  {
+   "what": "Incident card stays over the next step",
+   "slip": null,
+   "true": true,
+   "why": "Pressing step 1 soon after step 5 left the 'party planner calls' card showing over the new, empty shop."
+  },
+  {
+   "what": "With Surprise me on, steps open with a random incident already running",
+   "slip": null,
+   "true": true,
+   "why": "With Surprise me on, steps 2 to 4 opened at 15:04 with a bus incident already active, and step 5 got a second incident on top of the planner."
+  },
+  {
+   "what": "Website-bug postmortem under Cap the line contradicts its own numbers",
+   "slip": null,
+   "true": true,
+   "why": "In 6 of 12 seeded runs it said 0 pizzas made for nobody and 0 lost while the root cause says copies 'got baked for nobody', and turned-away copies are counted nowhere."
+  },
+  {
+   "what": "Step 5 and 6 numbers don't show that the limit helps",
+   "slip": null,
+   "true": false,
+   "why": "Over 30 seeded runs each, regulars turned away averaged 114 in step 5 and 102 in step 6 and the planner's share fell from 35 to 22 pizzas, so the numbers do move the right way and no page text is wrong."
+  },
+  {
+   "what": "Going from step 2 to step 3 the money lost looks worse under the cap",
+   "slip": null,
+   "true": false,
+   "why": "The money is counted correctly (people still in line are not lost yet), and the page's table note already explains that the open-door line is full of people who will mostly walk out."
+  },
+  {
+   "what": "Step 3 caption and door sign disagree and the caption flips quickly",
+   "slip": null,
+   "true": true,
+   "why": "In 12 s at 10× the caption swapped texts 11 times and disagreed with the door sign in 24 of 240 looks."
+  },
+  {
+   "what": "First walk-outs often come later than step 1 says",
+   "slip": null,
+   "true": true,
+   "why": "Step 1 says around 8 to 10 minutes; in 30 seeded runs the first walk-out came between 7:33 and 12:12, after 10:00 in 13 of them."
+  },
+  {
+   "what": "Draw an incident can do nothing, with no message",
+   "slip": null,
+   "true": true,
+   "why": "With all five incidents running, presses 6 to 8 changed nothing and the button stayed enabled."
+  },
+  {
+   "what": "'Backpressure' is in the title but never explained",
+   "slip": null,
+   "true": true,
+   "why": "The word appears only in the lesson labels at the top; no sentence on the page says what it means."
+  }
+ ]
+}

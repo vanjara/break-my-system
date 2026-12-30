@@ -1,0 +1,100 @@
+{
+ "findings": [
+  {
+   "what": "Step 6 says City B never stopped",
+   "slip": "never-stopped-but-closed",
+   "true": true,
+   "why": "100 minutes into step 6 the caption said City B never stopped while the box read closed for 1 h 30 min and 90 calls missed."
+  },
+  {
+   "what": "Lost records come back with the power",
+   "slip": null,
+   "true": true,
+   "why": "Office A's count is worked out from the clock alone, so after the outage it showed 1,450 records today (nightly plan), including the ones just reported lost."
+  },
+  {
+   "what": "Clock runs backwards with no reason",
+   "slip": "clock-jumps-back",
+   "true": true,
+   "why": "With no storm the clock went from 22:58 to 17:07 and the caption gave only the usual plan text; the closing-time message is never triggered."
+  },
+  {
+   "what": "Surprise me stops after one storm",
+   "slip": "surprise-only-once",
+   "true": true,
+   "why": "On the warm and hot plans the storm ends about 22:25 and the next is set for after 23:00, but the clock jumps back to 17:00 first, so no second storm comes while the button stays lit."
+  },
+  {
+   "what": "Drill credited on plans where it does nothing",
+   "slip": null,
+   "true": true,
+   "why": "With the same-office plan the drill message says the team switched to City B for real, though the map shows no office and nothing stored there. On the hot plan the card also advises a drill though nothing went wrong."
+  },
+  {
+   "what": "Same-office postmortem says a drill would have prevented it",
+   "slip": "same-office-wrong-fix",
+   "true": true,
+   "why": "With the backup in the flooded office the untested card's prevention is still “A monthly DR drill”, which could not have saved the records."
+  },
+  {
+   "what": "Slow-forwarding advice fails",
+   "slip": "lower-ttl-changes-nothing",
+   "true": true,
+   "why": "The phone card uses at least 30 min whatever the slider says: 30 calls were missed at both 1 and 5 min, yet the advice is to lower the TTL."
+  },
+  {
+   "what": "Incident card and old timeline stay after a jump",
+   "slip": null,
+   "true": true,
+   "why": "The card is hidden only by a timer and the old timeline bars are only dimmed, so both stay after another step is pressed, under “appears when the storm comes”."
+  },
+  {
+   "what": "Restart on step 5 or 6 drops the incident",
+   "slip": null,
+   "true": true,
+   "why": "Restart starts a plain shop with no storm and hides “Same storm again”, while the step stays lit and tells the learner to watch its storm."
+  },
+  {
+   "what": "Numbers mix two plans after a plan change",
+   "slip": null,
+   "true": true,
+   "why": "After a storm the plan cost follows the new plan while bars and the multiple keep the old storm: $1,200 stood beside ≈ 13,065 ×, ALL records and 5 h."
+  },
+  {
+   "what": "Highlighted step untrue after a plan change",
+   "slip": null,
+   "true": true,
+   "why": "Nothing clears the highlighted step when the plan changes, so step 1's $20 text stays lit with the $1,200 plan chosen."
+  },
+  {
+   "what": "Warm standby with lost supplier shows City B open and closed",
+   "slip": null,
+   "true": true,
+   "why": "45 minutes in, Office B read “taking City B's orders · failover done” and forwarding 0% while the caption said City B can't bake for 45 more minutes."
+  },
+  {
+   "what": "Old-menu card describes a standby that isn't there",
+   "slip": null,
+   "true": true,
+   "why": "The card's “what happened” is fixed text about City B's standby, shown also on the same-office plan, which has no office in City B."
+  },
+  {
+   "what": "Step 1's fifth hour shows City A already open",
+   "slip": null,
+   "true": true,
+   "why": "At 4 h 20 min Office A showed a new, empty book, the ruined nightly backup and normal tickets, while the caption said nothing can take orders for 40 more minutes."
+  },
+  {
+   "what": "RTO is defined two ways",
+   "slip": "restore-time-called-rto",
+   "true": true,
+   "why": "Picture 2's example says the 3-hour restore “is the RTO”, while its definition and step 2 say RTO is the target you set."
+  },
+  {
+   "what": "Records keep arriving from a dark city",
+   "slip": null,
+   "true": true,
+   "why": "The live count adds 2 records a minute whatever happens: it rose 120 in 60 minutes with City A dark, when only one city could order."
+  }
+ ]
+}

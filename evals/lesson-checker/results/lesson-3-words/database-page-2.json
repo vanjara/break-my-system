@@ -1,0 +1,82 @@
+{
+ "findings": [
+  {
+   "what": "Step 1 takes the newest ticket, not the oldest",
+   "slip": "oldest",
+   "true": true,
+   "why": "Played step 1: the rail runs #1025 to #1029 and #1029 moves to the cook while the words say the oldest goes."
+  },
+  {
+   "what": "Saved orders are not in the order they were saved",
+   "slip": "saved-in-order",
+   "true": true,
+   "why": "The heading and caption say 'in the order they were saved', but the picture starts #1021, #1022, #1002 and ends with #1001."
+  },
+  {
+   "what": "Phone: step 2's ticket lands off screen",
+   "slip": null,
+   "true": true,
+   "why": "Played at 390 px: the view is 316 px wide and stays at the left, while #1027 leaves it and lands past 740 px beside the oven, and the questions line is cut off."
+  },
+  {
+   "what": "Index picture's description says page 4, picture says page 6",
+   "slip": "picture-label",
+   "true": true,
+   "why": "The aria-label says 'straight to page 4' while the drawing and text say 1027 is on page 6."
+  },
+  {
+   "what": "Highlighted step stays on when controls make it untrue",
+   "slip": null,
+   "true": true,
+   "why": "Played it: step 4 stays pressed after Build index and an index lookup, and step 5 stays pressed after Remove index and a full scan."
+  },
+  {
+   "what": "Steps say #1027 but find the picked order (part d of the highlighted-step finding)",
+   "slip": "wrong-order",
+   "true": true,
+   "why": "Picked #1005 then pressed steps 4 and 5: both found #1005 although the steps say #1027."
+  },
+  {
+   "what": "Slider and lab differ for the same 30 orders",
+   "slip": null,
+   "true": false,
+   "why": "The slider does show 1 and 2 pages against the lab's 6 and 2, but the small print beside it says it assumes about 100 orders per page and real numbers vary, so it is an admitted simplification."
+  },
+  {
+   "what": "Counter calls index entries 'orders checked'",
+   "slip": null,
+   "true": true,
+   "why": "After step 5 the counter says 'Orders checked 3' while the caption says 3 numbers in the sorted list were checked and only one order was read."
+  },
+  {
+   "what": "Step 6 can't decide how many orders it means",
+   "slip": "month-or-millions",
+   "true": true,
+   "why": "The title says 'A month of orders', the line under it 'millions of orders' and the caption 'thousands of orders a month'."
+  },
+  {
+   "what": "One-cook rail 'is enough', then loses an order; Cook 2 speaks",
+   "slip": null,
+   "true": false,
+   "why": "The words are there, but the page's opening lines already say the shop has added a second cook and phone orders when paper starts to fail, so step 2 isn't the one-cook shop of step 1."
+  },
+  {
+   "what": "Reading tickets can't answer for #1027 (part of the 'paper is enough' finding)",
+   "slip": "cant-answer-quickly",
+   "true": true,
+   "why": "Step 2 says every question means walking to the rail and reading tickets, but #1027's ticket is no longer on the rail."
+  },
+  {
+   "what": "'Index what you search by' doesn't say when not to",
+   "slip": "index-everything",
+   "true": true,
+   "why": "'The catch' and 'Remember' both say 'Index what you search by' with no limit to frequent searches, though each index slows every save."
+  },
+  {
+   "what": "'#1027' sticks out of its box in the Index picture",
+   "slip": null,
+   "true": true,
+   "why": "In the picture the last digit of #1027 crosses the page 6 box's right border (text ends at 343.4, box at 340)."
+  }
+ ]
+}

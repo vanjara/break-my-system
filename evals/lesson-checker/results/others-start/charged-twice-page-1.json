@@ -1,0 +1,64 @@
+{
+ "findings": [
+  {
+   "what": "Step 4 badge says 'Charged twice' for a customer charged once",
+   "slip": null,
+   "true": true,
+   "why": "After step 4 the red chip read 'Charged twice' beside 'Customer charged $15, should be $15' and one charge; the chip turns bad for any extra pizza."
+  },
+  {
+   "what": "Second incident drawn early gives a 'handled' postmortem with no fix on",
+   "slip": "false-handled-report",
+   "true": true,
+   "why": "Drawing a second card early gave 'handled · order key off', 'It was prevented' and a second tap that never happened."
+  },
+  {
+   "what": "Printer jam with Lose the reply on: 'paid once' beside 'Charged $30', no kitchen fix",
+   "slip": "printer-jam-wrong-cause",
+   "true": true,
+   "why": "The postmortem said the order was paid once, then Charged $30, blamed only the repeated payment and advised only the order key."
+  },
+  {
+   "what": "Step 4 makes one pizza if you come from step 5 or 6",
+   "slip": null,
+   "true": true,
+   "why": "Step 6 then step 4 gave 1 pizza and a 'handled' postmortem, because kitchen memory stays on, though the step promises two pizzas."
+  },
+  {
+   "what": "Surprise me never draws while an order waits for a second tap",
+   "slip": null,
+   "true": true,
+   "why": "From a fresh load no card came by 1:59 while the opening order waited, and nothing on the page says so."
+  },
+  {
+   "what": "Highlighted step stays on after a control makes it false",
+   "slip": null,
+   "true": true,
+   "why": "Step 2 stayed highlighted with the order key off while the card was charged $30; the control buttons never touch the highlight."
+  },
+  {
+   "what": "'should be $0' in red during a correct order",
+   "slip": "charge-flashes-red",
+   "true": true,
+   "why": "On a fresh load Customer charged showed $15 in red with 'should be $0' for about a second before the order was saved."
+  },
+  {
+   "what": "Blameless note says the customer tried again when they didn't",
+   "slip": null,
+   "true": true,
+   "why": "Step 4's postmortem says 'they tried again' although the customer paid once; the note is fixed text, so app retries and double taps get it too."
+  },
+  {
+   "what": "Kitchen memory switched on late: title says on, root cause says it doesn't remember",
+   "slip": null,
+   "true": true,
+   "why": "Played it: the title read 'kitchen memory on' while the root cause said the kitchen doesn't remember its order numbers."
+  },
+  {
+   "what": "'Made safe' button ends on a wrong ticket in red",
+   "slip": null,
+   "true": true,
+   "why": "Pressing the three buttons in the listed order ended at 6 pizzas in red against 4 asked for, left over from the 'add' button."
+  }
+ ]
+}

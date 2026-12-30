@@ -219,9 +219,10 @@ function stepMsgs(){for(const m of msgs.slice()){const end=m.t0+m.dur*(m.lose?1.
 // ---------- the shop's logic
 function startOrder(o){o=o||{};if(cur&&!cur.paid)cur.abandoned=true;
   const ord={id:orders.length+1,key:"k-"+hex4(),useKey:UI.key,lostLeft:o.lose!=null?o.lose:(UI.lose?1:0),auto:o.auto||0,autoUsed:0,app:!!o.app,printerDup:!!o.printerDup,cardSlow:!!o.cardSlow,inc:o.inc||null,
-    attempts:0,charges:0,created:[],pizzas:0,ignored:0,saved:0,working:0,lostTotal:0,cardRetry:0,paid:false,state:"idle",pend:0,last:T,settled:false,kmemAt:UI.kmem};
+    attempts:0,charges:0,created:[],pizzas:0,ignored:0,saved:0,working:0,lostTotal:0,cardRetry:0,paid:false,state:"idle",pend:0,last:T,settled:false,
+    timeouts:0,late:0,autoSent:0,remade:0,kmem:UI.kmem}; // for the postmortem: phone time-outs, taps after one, automatic retries sent, repeat tickets baked, kitchen memory at the last ticket
   orders.push(ord);cur=ord;tap(ord);if(o.double)at(.18,()=>tap(ord,true),ord);return ord}
-function tap(ord,dbl){ord.attempts++;const a=ord.attempts;if(!ord.paid){ord.state="waiting";ord.waitT=T}
+function tap(ord,dbl){ord.attempts++;if(ord.timeouts)ord.late++;const a=ord.attempts;if(!ord.paid){ord.state="waiting";ord.waitT=T}
   send({lane:"req",dur:TR,col:BLUE,ord,label:"Pay $15"+(ord.useKey?" · "+ord.key:""),arrive:()=>srvGet(ord,a)});
   if(a===1)say(ord.useKey?`The app makes a key for this order, ${ord.key}, and sends it with the payment. Every retry of this order will carry the same key.`:"The customer taps Pay. The request flies to the shop's server.");
   else if(dbl)say("A second tap, a split second later: another payment request leaves the phone."+(ord.useKey?" It carries the same key.":" It looks exactly like a brand-new order."));
@@ -249,9 +250,9 @@ function srvApproved(job){const ord=job.ord,no=nextNo++;const rep=ord.created.le
   kitchen(ord,no);if(ord.printerDup&&!ord.printed){ord.printed=true;at(.7,()=>{say("The printer jammed and restarted, and it prints the same “Make pizza #"+no+"” ticket again. Message queues do this too: at-least-once delivery.");kitchen(ord,no,true)},ord)}
   reply(ord,"Got it! Order #"+no,false)}
 function kitchen(ord,no,again){send({lane:"kit",dur:KT,ord,label:"Make pizza #"+no+(again?" (again)":""),arrive:()=>kGet(ord,no)})}
-function kGet(ord,no){
+function kGet(ord,no){ord.kmem=UI.kmem;
   if(UI.kmem&&kSeen.has(no)){ignored++;ord.ignored++;kMsg="#"+no+" made already: ignored";flash.k=T;flash.kc=GREEN;say(`The kitchen keeps a list of order numbers it has made. #${no} is on it, so the repeat ticket goes in the bin. No extra pizza.`);return}
-  const extra=ord.pizzas>=1,seen=kSeen.has(no);kSeen.add(no);ord.pizzas++;tot.made++;kMsg=extra?"making an EXTRA pizza":"making pizza #"+no;if(extra){flash.k=T;flash.kc=AMBER}
+  const extra=ord.pizzas>=1,seen=kSeen.has(no);kSeen.add(no);ord.pizzas++;if(seen)ord.remade++;tot.made++;kMsg=extra?"making an EXTRA pizza":"making pizza #"+no;if(extra){flash.k=T;flash.kc=AMBER}
   if(extra&&seen)say(`The kitchen doesn't remember order numbers, so it makes #${no} a second time: $5 of ingredients for a pizza nobody ordered.`);
   else if(extra)say(`Order #${no} is a separate order to the kitchen, so it makes another pizza. Remembering order numbers wouldn't catch this one: the duplicate got a new number at the server.`);
   addPizza(extra)}
@@ -272,29 +273,36 @@ function settle(ord){ord.settled=true;if(!ord.created.length&&!ord.charges)retur
   if(dup||extra||ord.inc)postmortem(ord)}
 
 // ---------- incidents and postmortems
+// o = the order as it really went: taps, time-outs, lost replies, charges and tickets
+const reTaps=o=>o.attempts-1-(o.app?o.autoSent:0); // Pay taps by the customer after the first
+const lateTaps=o=>o.late-(o.app?o.autoSent:0); // of those, after the phone had timed out
+const again=o=>{const n=reTaps(o);return!n?(o.abandoned?" A new order started before the customer tried this one again.":""):n>1?` The customer tapped Pay ${plural(n+1,"time")} in all.`:lateTaps(o)?" The phone timed out and the customer tapped Pay again.":" The customer tapped Pay again before the phone gave up."};
+const lostTx=o=>o.lostTotal?` ${plural(o.lostTotal,"“Got it!” reply","“Got it!” replies")} got lost on the way back to the phone.`:"";
 const KIND={
- manual:{ic:"📶",t:"Paid twice for one pizza",
+ manual:{ic:"📶",t:"Paid twice for one pizza",tt:o=>o.charges>2?`Paid ${o.charges} times for one pizza`:"Paid twice for one pizza",
   what:o=>`The customer tapped Pay ${plural(o.attempts,"time")} for one pizza.`+(o.lostTotal?` ${plural(o.lostTotal,"“Got it!” reply","“Got it!” replies")} got lost on the way back, so the phone couldn't tell the payment had worked.`:" The second tap left before the first one was answered."),
   prev:"Send one order key with every attempt at the same order (an idempotency key), and have the server return the saved result for a key it has seen. Disabling the Pay button while a request is in flight helps too, but can't fix a lost reply.",
   sw:"Duplicate requests from a client retry after a lost response. Fix: idempotency keys, for example an Idempotency-Key header."},
  lost:{ic:"📶",t:"The reply got lost",d:"The server charges the card and sends “Got it!”, but the phone's Wi-Fi drops it. The customer will tap Pay again.",
-  what:o=>"The server charged the card and saved the order, but its “Got it!” reply was lost. The phone timed out and the customer tapped Pay again.",
+  what:o=>"The server charged the card and saved the order, but its “Got it!” reply was lost."+again(o),
   prev:"An idempotency key on every attempt: the retry finds the key and gets the saved “Got it!” back.",
   sw:"A lost response: the request succeeded but the reply never arrived, so the client can't know the outcome and retries. Fix: idempotency keys."},
  double:{ic:"👆",t:"Double tap",d:"A shaky thumb taps Pay twice, a split second apart. Two payment requests leave the phone.",
-  what:o=>"The customer tapped Pay twice, 0.2 s apart. Two payment requests reached the server.",
+  what:o=>(o.attempts===2?"The customer tapped Pay twice, 0.2 s apart. Two":`The customer tapped Pay ${o.attempts} times, the first two 0.2 s apart. ${o.attempts}`)+" payment requests reached the server."+lostTx(o),
   prev:"One key per checkout, generated when the order starts, so both taps carry the same key; disable the button while a request is in flight as a second line of defence.",
   sw:"A double submit. Fix: an idempotency key per logical action. A repeat that arrives while the first is still running gets “in progress” (Stripe answers 409 Conflict) or waits for the first result."},
  auto3:{ic:"🔁",t:"The app retries 3 times",d:"Bad signal: three replies in a row are lost, and the app quietly retries after every timeout, up to 3 times.",
-  what:o=>`Three replies in a row were lost and the app retried automatically ${plural(o.autoUsed,"time")}. The customer never tapped twice.`,
+  what:o=>(o.lostTotal===1?"One reply was lost":(o.lostTotal===3?"Three":"Two")+" replies in a row were lost")+(o.autoSent?` and the app retried automatically ${plural(o.autoSent,"time")}.`:".")
+    +(o.abandoned?` A new order started before the app could retry${o.autoSent?" again":""}.`:"")+(reTaps(o)?` The customer also tapped Pay again${reTaps(o)>1?` ${reTaps(o)} times`:""}.`:o.autoSent?" The customer never tapped twice.":""),
   prev:"Automatic retries are fine, and needed, as long as every retry sends the same idempotency key. Pair them with backoff and jitter (lesson 6).",
   sw:"Automatic client retries: the client side of at-least-once. Only retry requests that are idempotent, or made idempotent with a key."},
  printer:{ic:"🖨",t:"The kitchen printer jams",d:"The printer jams mid-ticket, restarts, and prints the last “Make pizza” ticket again.",
-  what:o=>`The order was paid once, but the printer delivered “Make pizza #${o.created[0]}” twice after a jam.`,
+  what:o=>(o.charges>1?"The":"The order was paid once, but the")+` printer delivered “Make pizza #${o.created[0]}” twice after a jam.`+lostTx(o)+(reTaps(o)?again(o):""),
   prev:"Make the kitchen an idempotent consumer: it keeps a list of order numbers it has made and ignores a ticket it has seen.",
   sw:"At-least-once delivery: queues such as SQS (standard), Kafka and RabbitMQ can deliver a message more than once after a failure. Fix: deduplicate by message ID in the consumer."},
  card:{ic:"🏦",t:"The card company times out",d:"The card company charges the card, but its “Approved” reply never arrives. The server gives up waiting and tries again.",
-  what:o=>"The card company charged the card but its “Approved” reply was lost. The server retried the charge, and the slow answer made the phone time out and retry too.",
+  what:o=>(o.cardRetry>1?`The card company charged the card, but its “Approved” replies were lost ${o.cardRetry} times. The server retried each charge`:"The card company charged the card but its “Approved” reply was lost. The server retried the charge")
+    +(lateTaps(o)&&reTaps(o)===1?", and the slow answer made the phone time out and retry too.":"."+again(o))+lostTx(o),
   prev:"Pass the idempotency key on to the card company. Payment APIs accept one for exactly this: a retried charge with the same key returns the original result.",
   sw:"A timeout on a call that actually succeeded: the outcome is unknown, so it must be safe to retry. Fix: idempotency keys on downstream calls too, not only at the front door."}};
 const DECK=[{k:"lost",o:{lose:1,auto:1}},{k:"double",o:{double:true}},{k:"auto3",o:{lose:3,auto:3,app:true}},{k:"printer",o:{printerDup:true}},{k:"card",o:{cardSlow:true,auto:1}}];
@@ -304,18 +312,26 @@ function fire(card){lastDraw=card.k;showCard(KIND[card.k]);$("pm").hidden=true;s
 function draw(){const pool=DECK.filter(d=>d.k!==lastDraw);fire(pool[Math.floor(Math.random()*pool.length)])}
 function postmortem(o){const K=KIND[o.inc||"manual"],dup=Math.max(0,o.charges-1),extra=Math.max(0,o.pizzas-1),bad=dup||extra;
   const impact=bad?`1 customer. Charged ${money(o.charges*PRICE)} for one $15 pizza`+(dup?` (${plural(dup,"duplicate charge")}, refunded)`:"")+`. ${plural(o.pizzas,"pizza")} made for 1 ordered`+(extra?` (${money(extra*ING)} of ingredients wasted)`:"")+"."+(dup?" A support call to sort out the refund ($8).":"")+(o.charges>=3?" The customer also disputed a charge with their bank: a $15 chargeback fee.":"")+` Money lost: ${money(o.lost)} (illustrative).`
-    :`None. 1 customer, charged $15 once, 1 pizza.`+(o.saved?` ${plural(o.saved,"repeat")} got the saved answer.`:"")+(o.working?` ${plural(o.working,"repeat")} got “still working”.`:"")+(o.ignored?" The kitchen ignored a repeat ticket.":"");
+    :`None. 1 customer, charged $15 once, 1 pizza.`+(o.saved?` ${plural(o.saved,"repeat")} got the saved answer.`:"")+(o.working?` ${plural(o.working,"repeat")} got “still working”.`:"")+(o.ignored?" The kitchen ignored a repeat ticket.":"")+(o.paid?"":" But the phone never showed “Paid”: a new order started first.");
+  const caught=o.saved||o.working||o.ignored||(o.useKey&&o.cardRetry); // a repeat came, and a fix recognised it
   const root=[];
-  if(dup&&!o.useKey)root.push(o.inc==="card"&&o.cardRetry&&o.attempts===1?"The server retried a charge that had already gone through, and nothing in the charge said “this is the same one”, so the card company charged again.":"The repeat requests carried nothing that said “this is the same order”, so the server treated each as new and charged again."+(o.cardRetry?" The server's own retry to the card company had no key either.":""));
-  if(extra&&o.created.length>1)root.push(`Each duplicate became its own order (${o.created.map(n=>"#"+n).join(", ")}), so the kitchen made each one.`);
-  if(extra&&o.created.length===1)root.push("The kitchen doesn't remember which order numbers it has made, so it made the repeated ticket again.");
-  if(!bad)root.push("Nothing went wrong for the customer. "+(o.useKey&&(o.saved||o.working||o.cardRetry)?"The order key let the server"+(o.cardRetry?" and the card company":"")+" recognise repeats and return the saved result. ":"")+(o.ignored?"The kitchen recognised the repeated order number. ":"")+(!o.saved&&!o.working&&!o.ignored&&!o.cardRetry?"The repeat never reached anything that could double up.":""));
-  const fixes=[];if(!o.useKey&&dup)fixes.push("Turn on the order key ($2 / month).");if(extra&&o.created.length===1&&!UI.kmem)fixes.push("Turn on Kitchen remembers order numbers ($1 / month).");
-  const rows=[["What happened",K.what(o)],["Impact",impact],["Root cause",root.join(" ")],["What would have prevented it",bad?K.prev+(fixes.length?" Here: "+fixes.join(" "):""):"It was prevented. "+K.prev],["The software name",K.sw]];
-  $("pmt").textContent=K.ic+" "+K.t+(bad?"":" · handled")+" · order key "+(o.useKey?"on":"off")+" · kitchen memory "+(UI.kmem?"on":"off");
+  if(dup&&!o.useKey)root.push(o.cardRetry&&o.attempts===1?"The server retried a charge that had already gone through, and nothing in the charge said “this is the same one”, so the card company charged again.":"The repeat requests carried nothing that said “this is the same order”, so the server treated each as new and charged again."+(o.cardRetry?` The server's own ${o.cardRetry>1?"retries":"retry"} to the card company had no key either and charged the card again too.`:""));
+  const more=o.created.slice(1);
+  if(more.length)root.push(`The server saved ${more.length>1?`the ${more.length} repeats as new orders`:"the repeat as a new order"} (${more.map(n=>"#"+n).join(", ")}), so the kitchen made ${more.length>1?"those":"that one"} too.`);
+  if(o.remade)root.push(dup?`The printer jam added one more: the kitchen didn't remember it had made #${o.created[0]}, so it made the reprinted ticket too.`:"The kitchen doesn't remember which order numbers it has made, so it made the repeated ticket again.");
+  if(bad&&o.ignored)root.push("The reprinted ticket did no harm: the kitchen recognised its order number.");
+  if(!bad)root.push(!caught?"The card was charged once and one pizza was made. Nobody retried this order, so the lost reply doubled nothing.":(o.abandoned?"One charge, one pizza: the repeats did no harm. ":"Nothing went wrong for the customer. ")+(o.useKey&&(o.saved||o.working||o.cardRetry)?`The order key let ${[o.saved||o.working?"the server":"",o.cardRetry?"the card company":""].filter(Boolean).join(" and ")} recognise repeats and ${o.saved||o.cardRetry?"return the saved result":"answer “still working”"}. `:"")+(o.ignored?"The kitchen recognised the repeated order number.":""));
+  const prev=[],fixes=[];
+  if(!bad)prev.push(caught?"It was prevented. "+K.prev:"No repeat came, so there was nothing to prevent. "+(o.useKey?"The order key was ready for one.":"A repeat would have been charged again. "+K.prev));
+  if(o.remade)prev.push(KIND.printer.prev);if(dup)prev.push(o.inc==="printer"?KIND.manual.prev:K.prev);
+  if(dup)fixes.push(UI.key?"The order key is on now, but this order started without one.":"Turn on the order key ($2 / month).");
+  if(o.remade)fixes.push(UI.kmem?"The kitchen remembers order numbers now, but it started too late for this ticket.":"Turn on Kitchen remembers order numbers ($1 / month).");
+  const rows=[["What happened",K.what(o)],["Impact",impact],["Root cause",root.join(" ").trim()],["What would have prevented it",prev.join(" ")+(fixes.length?" Here: "+fixes.join(" "):"")],["The software name",K.sw]];
+  const km=o.kmem&&!o.remade,later=(was,is)=>was===is?"":` (turned ${is?"on":"off"} later)`;
+  $("pmt").textContent=K.ic+" "+(K.tt?K.tt(o):K.t)+(bad?"":caught?" · handled":" · no repeat this time")+" · order key "+(o.useKey?"on":"off")+later(o.useKey,UI.key)+" · kitchen memory "+(km?"on":"off")+later(km,UI.kmem);
   const dl=$("pmd");dl.replaceChildren();rows.forEach(([a,c])=>{H("dt",null,a,dl);H("dd",null,c,dl)});
-  H("dt",null,"Blameless note",dl);H("dd",null,"Everyone did something reasonable: the customer couldn't see the payment had worked, so they tried again. Networks lose messages; the outcome came from how repeats were handled, not from anyone's mistake.",dl);
-  const pm=$("pm");pm.className="pm"+(bad?"":" good");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
+  H("dt",null,"Blameless note",dl);H("dd",null,"Everyone did something reasonable"+(lateTaps(o)?": the customer couldn't see the payment had worked, so they tried again. ":". ")+(bad||caught?"Networks lose messages; the outcome came from how repeats were handled, not from anyone's mistake.":"Networks lose messages, so the next lost reply may well bring a repeat."),dl);
+  const pm=$("pm");pm.className="pm"+(caught&&!bad?" good":"");pm.hidden=false;pm.style.animation="none";void pm.offsetWidth;pm.style.animation=""}
 
 // ---------- render
 const mix=(a,b,f)=>{const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const A=p(a),B=p(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*f).toString(16).padStart(2,"0")).join("")};
@@ -370,8 +386,8 @@ function explain(){const o=cur;let hint="";
 function tick(){for(const e of evs.slice().sort((a,b)=>a.at-b.at)){if(e.at>T)break;evs.splice(evs.indexOf(e),1);if(e.ord){e.ord.pend--;touch(e.ord)}e.fn()}
   stepMsgs();
   for(const o of orders){if(o.settled)continue;
-    if(o===cur&&o.state==="waiting"&&T-o.waitT>=TO){o.state="timeout";touch(o);
-      if(o.autoUsed<o.auto){o.autoUsed++;say(o.app?"Timed out. The app retries on its own in a moment.":"No answer after 5 s. The customer frowns and taps Pay again.");at(.6,()=>{if(cur===o&&!o.paid)tap(o)},o)}
+    if(o===cur&&o.state==="waiting"&&T-o.waitT>=TO){o.state="timeout";o.timeouts++;touch(o);
+      if(o.autoUsed<o.auto){o.autoUsed++;say(o.app?"Timed out. The app retries on its own in a moment.":"No answer after 5 s. The customer frowns and taps Pay again.");at(.6,()=>{if(cur===o&&!o.paid){o.autoSent++;tap(o)}},o)}
       else say("No answer after 5 s. The phone gives up: “Something went wrong. Try again?” But did the payment go through?")}
     if((o.paid||o.abandoned)&&o.pend===0&&T-o.last>1.2)settle(o)}
   if(T>=nextSurp){if(!cur||cur.settled){nextSurp=T+40+Math.random()*10;draw()}else nextSurp=T+3}}

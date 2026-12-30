@@ -176,3 +176,168 @@ test('restart resets the whole-shop counters and the crowd card', () => {
   assert.equal(a.text('sWaste'), '0');
   assert.equal(a.text('sThru'), '—');
 });
+
+// ---------- The postmortem and "Your runs" must describe the run the reader just watched.
+const { openLesson, openWithIncident } = require('./helpers/lesson.cjs');
+const CAUSE = 'Root cause', ADVICE = 'What would have prevented it';
+
+function shopAt(stepNo, { seed = 1, lines = 0, plan } = {}) {
+  const shop = openLesson('call-back', { seed });
+  shop.step(stepNo);
+  shop.speed(10); // one frame = 1 shop second
+  if (plan) shop.press(`[data-st="${plan}"]`);
+  for (let i = 0; i < lines; i++) shop.press('#lplus');
+  if (plan || lines) shop.press('#restart');
+  return shop;
+}
+const runs = shop => shop.find('#runs li').map(li => li.textContent);
+const recrashes = pm => Number(pm.Impact.match(/re-crashed (\d+) times?/)[1]);
+
+// Defect: lines bought during the crash were left out of the run: "none, $0 a month".
+test('lines bought mid-crash are in the run, with what they cost', () => {
+  const shop = shopAt(3);
+  shop.frames(15);
+  for (let i = 0; i < 10; i++) shop.press('#lplus');
+  const pm = shop.nextReport();
+  assert.match(pm.title, /exponential backoff · 10 extra lines \(bought at 0:14\)$/);
+  assert.match(pm[CAUSE], /You changed the lines at 0:14: the line took 20 calls a second at first and 120 in the end/);
+  assert.match(pm[ADVICE], /10 extra lines cost \$1,000 a month/);
+  assert.equal(runs(shop).length, 1);
+  assert.match(runs(shop)[0], /^Exponential backoff \+ 10 extra lines \(bought at 0:14\): 200 of 200 through .* lines \$1,000\/mo$/);
+});
+
+// Defect: a plan picked during the crash got no credit; the first plan was praised and blamed for it.
+test('a plan picked mid-crash is named in the run and the postmortem', () => {
+  const shop = shopAt(1);
+  shop.frames(15);
+  shop.press('[data-st="jitter"]');
+  const pm = shop.nextReport();
+  assert.match(pm.Impact, /200 got through/);
+  assert.match(pm.title, /redial instantly, then backoff \+ jitter from 0:14$/);
+  assert.doesNotMatch(pm[CAUSE], /never got back on its feet/);
+  assert.match(pm[CAUSE], /You switched to backoff \+ jitter at 0:14/);
+  assert.match(pm[ADVICE], /full jitter, from the first busy signal to the last/);
+  assert.match(runs(shop)[0], /^Redial instantly, then Backoff \+ jitter from 0:14: 200 of 200 through/);
+});
+
+// Defect: the causes were ready-made for no extra lines, with crashes that never happened.
+test('with extra lines the cause tells the crashes that happened, and the real limits', () => {
+  for (const plan of ['instant', 'fixed', 'exp', 'jitter']) for (const lines of [0, 1, 3, 4, 6, 10]) {
+    const pm = shopAt(1, { plan, lines }).nextReport(), n = recrashes(pm), about = `${plan} + ${lines}: ${n} re-crashes / ${pm[CAUSE]}`;
+    if (!n) assert.doesNotMatch(pm[CAUSE], /knocked (the line|it) (over again|down)|and fell over|never got back/, about);
+    if (n && plan !== 'instant') assert.match(pm[CAUSE], new RegExp(`${['once', 'twice'][n - 1] ?? n + ' times'}`), about);
+    if (plan === 'instant') assert.match(pm[CAUSE], new RegExp(`takes ${20 + 10 * lines} calls a second and falls over above ${40 + 20 * lines}`), about);
+    if (lines) assert.doesNotMatch(pm[CAUSE], /takes 20 calls|above 40\b/, about);
+    if (n || !lines || plan === 'jitter') assert.doesNotMatch(pm[ADVICE], /That was enough this time/, about);
+  }
+});
+
+// Defect: about one jitter run in seven re-crashes, and was still told as "the line stayed up".
+test('backoff + jitter: "stayed up" and "did its job" only when the line really did', () => {
+  let calm = 0, unlucky = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const shop = shopAt(4, { seed });
+    shop.press('#newrun');
+    const pm = shop.nextReport();
+    if (recrashes(pm)) {
+      unlucky++;
+      assert.doesNotMatch(pm.all, /stayed up|jitter did its job/);
+      assert.match(pm[CAUSE], /calls still landed in the same second, more than the 40 the line can survive, so it fell over/);
+    } else {
+      calm++;
+      assert.match(pm[CAUSE], /so it stayed up and worked through the crowd/);
+      assert.match(pm[ADVICE], /jitter did its job/);
+    }
+  }
+  assert.ok(calm > unlucky && unlucky > 0, `${calm} calm runs, ${unlucky} with a re-crash`);
+});
+
+test('plain runs keep their story', () => {
+  assert.match(shopAt(1).nextReport()[CAUSE], /never got back on its feet: the retries themselves were the outage/);
+  assert.match(shopAt(2).nextReport()[CAUSE], /a wall of calls every 5 s and fell over 21 times/);
+  const pm = shopAt(3).nextReport();
+  assert.match(pm.title, /retry plan: exponential backoff$/);
+  assert.match(pm[CAUSE], /big synchronized waves, and the waves knocked the line over again, 3 times/);
+  assert.match(pm[ADVICE], /^Exponential backoff with full jitter: a free code change/);
+});
+
+// Also on the later list: the first calls crashed the line, but the last note blamed the retries.
+// And with enough extra lines the first calls did not crash it at all.
+test('radio, cache and coupon crowds: the first burst is blamed only when it knocked the line over', () => {
+  for (const [card, who] of [['Radio ad', '150 callers'], ['Menu cache', '160 callers'], ['Coupon email', '180 callers']]) for (const lines of [0, 10]) {
+    const shop = openWithIncident('call-back', card, s => {
+      s.step(4); s.speed(10);
+      s.until('the first crowd is through', () => s.report());
+      s.press('#pmx');
+      for (let i = 0; i < lines; i++) s.press('#lplus');
+    });
+    const pm = shop.nextReport();
+    assert.ok(pm.Impact.includes(who));
+    assert.doesNotMatch(pm['Blameless note'], /how the retries were designed/);
+    if (lines) {
+      assert.equal(recrashes(pm), 0);
+      assert.match(pm[CAUSE], /takes 120 calls a second and only falls over above 240, so they didn't knock it over/);
+    } else assert.match(pm[CAUSE], /first calls arrived together and pushed the line past the 40 calls a second/);
+  }
+});
+
+// Defect: with two crowds at once, the line "fell over 26 times before it worked through the crowd"
+// although 186 of 200 had hung up, and the other crowd's crashes were pinned on this one.
+test('overlapping crowds: no claim that a crowd was worked through when it hung up', () => {
+  for (const [seed, step] of [[1, 4], [4, 2]]) {
+    const shop = shopAt(step, { seed });
+    shop.frames(7);
+    shop.press('#draw');
+    const pm = shop.nextReport(), about = `${pm.Impact} / ${pm[CAUSE]}`;
+    assert.match(pm.Impact, /[1-9]\d* hung up for good .* Other crowds were calling at the same time/);
+    assert.doesNotMatch(pm[CAUSE], /worked through|crowd was through|the crowd alone|let 0 through|exactly 5 s/, about);
+    assert.match(pm[CAUSE], /Other crowds were calling too, so these crashes may not be this crowd's alone\.$/, about);
+  }
+});
+
+// Defect: jitter had already spread the callers when they began to redial every second, and
+// the cause still said they "came back in step".
+test('from jitter to redial instantly: the crashes come from too many calls, not from calling in step', () => {
+  const shop = shopAt(4);
+  shop.frames(20);
+  shop.press('[data-st="instant"]');
+  const pm = shop.nextReport();
+  assert.match(pm.title, /backoff \+ jitter, then redial instantly from 0:\d\d$/);
+  assert.ok(recrashes(pm) > 5);
+  assert.doesNotMatch(pm[CAUSE], /in step\. *$|still came back in step/);
+  assert.match(pm[CAUSE], /With every caller redialling every second, there were simply too many calls\.$/);
+});
+
+// Random nights: plans and lines pressed at any time, crowds on top of each other.
+test('on random nights the title names every change made while the crowd was calling', () => {
+  let reports = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const shop = shopAt(1 + seed % 5, { seed });
+    let roll = seed * 7919;
+    const luck = () => (roll = (roll * 16807) % 2147483647) / 2147483647;
+    const names = { instant: 'redial instantly', fixed: 'wait 5 s', exp: 'exponential backoff', jitter: 'backoff + jitter' };
+    const seen = []; // the last few settings on screen: the report comes 1.5 seconds after the crowd is through
+    for (let i = 0; i < 350; i++) {
+      seen.unshift({ plan: names[shop.find('[data-st]').find(b => b.getAttribute('aria-pressed') === 'true').dataset.st], lines: Number(shop.text('lout')) });
+      seen.length = Math.min(seen.length, 4);
+      shop.frames(1);
+      const pm = shop.report();
+      if (pm) {
+        reports++;
+        const told = pm.title.split('retry plan: ')[1].split(' · ')[0].split(', then ').at(-1).split(' from ')[0];
+        assert.ok(seen.some(x => x.plan === told), `${pm.title} / on screen: ${seen[0].plan}`);
+        assert.ok(seen.some(x => (x.lines ? pm.title.includes(`${x.lines} extra line`) : !/extra line/.test(pm.title))), `${pm.title} / on screen: ${seen[0].lines} lines`);
+        if (!recrashes(pm)) assert.doesNotMatch(pm[CAUSE], /knocked the line over again|and fell over|pushed the line past/);
+        const split = pm[CAUSE].match(/The line re-crashed (?:once|twice|\d+ times): (.*?)\.(?: |$)/);
+        if (split) assert.equal(split[1].match(/\d+/g).reduce((sum, n) => sum + Number(n), 0), recrashes(pm));
+        else if (/changed midway/.test(pm[CAUSE])) assert.equal(recrashes(pm), 0);
+        assert.doesNotMatch(pm.all, /undefined|NaN|null/);
+        shop.press('#pmx');
+      }
+      if (luck() < 0.01) shop.press('#draw');
+      if (luck() < 0.01) shop.press(`[data-st="${Object.keys(names)[Math.floor(luck() * 4)]}"]`);
+      if (luck() < 0.01 && !shop.el('lplus').disabled) shop.press('#lplus');
+    }
+  }
+  assert.ok(reports > 15, `${reports} postmortems read`);
+});

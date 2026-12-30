@@ -37,7 +37,7 @@ input[type=range]{accent-color:#4ade80;width:170px;vertical-align:middle}svg{dis
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 nav.top .wrap{gap:12px}nav.top a{white-space:nowrap;flex:none}nav.top .wrap>.tag{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lab>*,.charts>*{min-width:0}.vis{overflow-x:auto;border-radius:10px}
-@media(max-width:600px){#kitchen{min-width:700px}}
+@media(max-width:600px){#kitchen{min-width:700px}}@media(max-width:380px){#kitchen{min-width:625px}}
 .capbars{margin-top:16px}.capbars h3{display:flex;justify-content:space-between;align-items:baseline}
 .cb{display:grid;grid-template-columns:150px 1fr 90px;align-items:center;gap:12px;margin:10px 0}
 .cb .name{font-size:14px}.cb .name small{display:block;color:var(--mute);font-size:12px}
@@ -100,10 +100,10 @@ const STEPS=[
  {t:"A quiet shop",d:"One cook, one oven, one order a minute.",try:"Follow one ticket: the cook turns it into a pizza, the oven bakes it, then it's served.",s:{d:1,c:1,o:1}},
  {t:"A bit busier",d:"Three orders a minute.",try:"Look at the bars below the kitchen. Which step is closest to full?",s:{d:3,c:1,o:1}},
  {t:"The rush",d:"Six orders a minute.",try:"Press 10× and watch where the pile forms.",s:{d:6,c:1,o:1},
-  ask:{q:"Six orders a minute are about to hit one cook and one oven. Where will they pile up?",a:["In front of the cook","In front of the oven","Nowhere, they'll keep up"],right:1,look:470,say:"they pile up in front of the oven. It bakes 4 a minute and 6 arrive, so it holds everything up. Engineers call that step the bottleneck."}},
+  ask:{q:"Six orders a minute are about to hit one cook and one oven. Where will they pile up?",a:["In front of the cook","In front of the oven","Nowhere, they'll keep up"],right:1,say:"they pile up in front of the oven. It bakes 4 a minute and 6 arrive, so it holds everything up. Engineers call that step the bottleneck."}},
  {t:"Fix it",d:"Same rush. You can hire cooks or add ovens.",try:"Hire a cook first. Did the pile shrink? Now add an oven instead.",s:{d:6,c:1,o:1}},
- {t:"Catch up",d:"The rush left 20 orders waiting.",try:"Press 10× and watch how long the old pile takes to clear.",s:{d:6,c:2,o:2,b:20},
-  ask:{q:"The kitchen can finish 8 orders a minute now, and 6 a minute keep arriving. How long until the 20 waiting orders are cleared?",a:["About 2 minutes","About 5 minutes","About 10 minutes"],right:2,look:100,say:"it takes about 10 minutes. Only spare capacity clears a pile: 8 − 6 = 2 a minute."}},
+ {t:"Catch up",d:"The rush left 20 orders waiting.",try:"Press 10× and watch how long the old pile takes to clear.",s:{d:6,c:2,o:2,b:20},look:130,
+  ask:{q:"The kitchen can finish 8 orders a minute now, and 6 a minute keep arriving. How long until the 20 waiting orders are cleared?",a:["About 2 minutes","About 5 minutes","About 10 minutes"],right:2,say:"it takes about 10 minutes. Only spare capacity clears a pile: 8 − 6 = 2 a minute."}},
  {t:"The ceiling",d:"Fifteen orders a minute, kitchen full.",try:"The kitchen fits 4 cooks and 3 ovens. Can it keep up? What would you do instead?",s:{d:15,c:4,o:3}}
 ];
 let cfg,speed=1,playing=true,t,nextArr,orders,queue,ovenQ,cooks,ovens,seq,doneLog;
@@ -207,12 +207,13 @@ function setCount(kind,delta){const key=kind==="cook"?"c":"o",arr=kind==="cook"?
 let asking=null;const guessed=new Set();
 function setPlaying(p){playing=p;$("play").textContent=p?"❚❚ Pause":"▶ Play";$("play").hidden=asking!=null}
 function guessBox(words,picks){$("gq").textContent=words;$("guess").classList.toggle("on",!!words);$("picks").replaceChildren();picks.forEach(([t,k])=>{const b=H("button",k==null?"skip":null,t,$("picks"));b.onclick=()=>answer(k)})}
-function openStep(i){const g=STEPS[i].ask;asking=g&&!guessed.has(i)?i:null;setPlaying(asking==null);
+// A phone shows about half the picture: open on the cooks and ovens, or where a step's pile starts.
+function view(x){const v=svg.parentElement;v.scrollLeft=v.scrollWidth*x/1000}
+function openStep(i){view(STEPS[i].look??335);const g=STEPS[i].ask;asking=g&&!guessed.has(i)?i:null;setPlaying(asking==null);
   if(asking==null)return guessBox("",[]);
   guessBox(g.q,[...g.a.map((t,k)=>[t,k]),["Skip, just show me",null]]);
   $("guess").scrollIntoView({block:"nearest"})}
 function answer(k){const g=STEPS[asking].ask;guessed.add(asking);
-  const v=svg.parentElement;v.scrollTo({left:v.scrollWidth*g.look/1000,behavior:reduced?"auto":"smooth"}); // on a phone, bring the pile into view
   asking=null;told=true;
   guessBox(k==null?g.say[0].toUpperCase()+g.say.slice(1):`You guessed “${g.a[k]}”${k===g.right?", and the shop agrees":". The shop says otherwise"}: ${g.say}`,[]);
   setPlaying(true);$("guess").focus({preventScroll:true});svg.parentElement.scrollIntoView({block:"nearest"});explain()}
@@ -233,4 +234,5 @@ function frame(now){const rdt=Math.min(.1,(now-last)/1000);last=now;
 explain();requestAnimationFrame(frame);
 </script>
 <script>document.querySelectorAll(".vis").forEach(v=>{if(v.scrollWidth<=v.clientWidth+4)return;const h=document.createElement("p");h.textContent="← swipe the picture sideways →";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h);v.addEventListener("scroll",()=>h.remove(),{once:true})});</script>
+<script>{view(335);const v=svg.parentElement;if(v.scrollWidth>v.clientWidth+4)setTimeout(()=>{const n=v.nextElementSibling;if(/swipe/.test(n.textContent))n.remove();const h=document.createElement("p");h.textContent="Swipe the picture to see the door and the served pizzas.";h.style.cssText="margin:4px 0 0;text-align:center;font-size:12px;color:var(--mute)";v.after(h)},300)}</script>
 </body></html>

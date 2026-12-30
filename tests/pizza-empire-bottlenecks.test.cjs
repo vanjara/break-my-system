@@ -103,3 +103,15 @@ test('step 4: that more cooks won\'t help is said only once the reader has tried
   shop.press('#op');
   assert.match(shop.text('caption'), /Catching up|flow straight/);
 });
+
+test('on a phone the picture opens on the cooks and ovens, and step 5 on its pile of tickets', () => {
+  const shop = openLesson('bottlenecks');
+  const frame = shop.el('kitchen').parentElement;
+  frame.scrollWidth = 1000; // one pixel per unit of the picture
+  shop.step(3);
+  assert.equal(frame.scrollLeft, 335, 'just left of the first cook');
+  shop.step(5);
+  assert.equal(frame.scrollLeft, 130, 'just left of the waiting tickets');
+  shop.step(6);
+  assert.equal(frame.scrollLeft, 335);
+});
